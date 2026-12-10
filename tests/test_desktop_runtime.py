@@ -92,7 +92,8 @@ class DesktopRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_recycle_delete_in_scope_runs_without_speaking(self):
         target = self.make_file(self.project)
-        result = await self.tools.execute("file_delete", {"path": str(target)}, TurnContext.fresh("t"))
+        with mock.patch("jarvis.adapters.tools.desktop._IS_WINDOWS", False):  # keep out of the owner's Recycle Bin
+            result = await self.tools.execute("file_delete", {"path": str(target)}, TurnContext.fresh("t"))
         self.assertTrue(result.ok)
         self.assertFalse(target.exists())
         self.assertEqual([], self.spoken)

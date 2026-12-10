@@ -128,7 +128,7 @@ class MainCliTest(unittest.TestCase):
         record_mock.assert_called_once()
         recording_path = profile.parent / f"{profile.name}-recording.wav"
         self.assertFalse(recording_path.exists())
-        meta = json.loads((profile / "profile.json").read_text())
+        meta = json.loads((profile / "profile.json").read_text(encoding="utf-8"))
         self.assertEqual(meta["ref_text"], vp.READ_ALOUD)
 
     def test_record_cli_rejection_still_cleans_temp(self):

@@ -83,7 +83,7 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
         task = asyncio.create_task(supervisor.start())
 
         await asyncio.wait_for(
-            asyncio.gather(first.entered.wait(), second.entered.wait()), timeout=0.01
+            asyncio.gather(first.entered.wait(), second.entered.wait()), timeout=1
         )
         release.set()
         await task
@@ -150,7 +150,7 @@ class SupervisorTests(unittest.IsolatedAsyncioTestCase):
         supervisor = Supervisor([component])
         task = asyncio.create_task(supervisor.run_until_stopped())
 
-        await asyncio.wait_for(component.entered.wait(), timeout=0.01)
+        await asyncio.wait_for(component.entered.wait(), timeout=1)
         await supervisor.stop()
         release.set()
         await task

@@ -307,18 +307,19 @@ class WiringTests(unittest.IsolatedAsyncioTestCase):
                 runtime=RuntimeSettings(),
                 memory=MemorySettings(db_path=str(Path(tmp) / "memory.db")),
             )
-            with mock.patch.dict(sys.modules, {"sounddevice": fake_sd, "numpy": fake_np}), mock.patch.dict(
-                os.environ, {"LOCALAPPDATA": tmp}
-            ):
+            with mock.patch.dict(os.environ, {"LOCALAPPDATA": tmp}):
                 runtime = build_runtime(config, use_fakes=False)
-                self.assertIsNot(runtime.components.audio_output._render, _silent_render)
+            runtime.components.memory.close()  # Windows cannot delete an open database
+            self.assertIsNot(runtime.components.audio_output._render, _silent_render)
 
-                blob, _ = make_sine_wav()
-                context = TurnContext.fresh("s03")
+            blob, _ = make_sine_wav()
+            context = TurnContext.fresh("s03")
 
-                async def audio():
-                    yield blob
+            async def audio():
+                yield blob
 
+            # Only around playback: the build probes Whisper and torch, which break on a fake numpy.
+            with mock.patch.dict(sys.modules, {"sounddevice": fake_sd, "numpy": fake_np}):
                 await runtime.components.audio_output.play(audio(), context)
 
         state = runtime.components.audio_output.state()

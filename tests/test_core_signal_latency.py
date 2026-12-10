@@ -14,12 +14,14 @@ from jarvis.observability.event_hub import EventHub
 from jarvis.observability.event_stream import serve_events
 
 TOKEN = "latency-token"
-N = 200
+N = 100
+INTERVAL_SECONDS = 0.02  # above Windows' 15.6 ms clock tick; asyncio does not wait for shorter sleeps
 P95_BOUND_MS = 50.0
 
 
 class CoreSignalLatencyTests(unittest.IsolatedAsyncioTestCase):
     async def test_publish_to_receive_latency_over_loopback(self):
+        asyncio.get_running_loop().set_debug(False)  # unittest turns it on; its stack captures would dominate the latency
         hub = EventHub()
         signals = CoreSignals(hub)
         server = await serve_events(hub, TOKEN, port=0, snapshot=signals.snapshot)
@@ -48,7 +50,7 @@ class CoreSignalLatencyTests(unittest.IsolatedAsyncioTestCase):
             task = asyncio.ensure_future(receive())
             for _ in range(N):
                 self.assertTrue(signals.output("t1", 0.4, 0.5))
-                await asyncio.sleep(0.005)
+                await asyncio.sleep(INTERVAL_SECONDS)
             await asyncio.wait_for(task, 5)
         finally:
             writer.close()

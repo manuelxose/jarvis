@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from jarvis.adapters.tools.windows import build_windows_tools
+from jarvis.adapters.tools.windows import _NO_WINDOW, build_windows_tools
 from jarvis.core.turn import TurnContext
 
 
@@ -78,7 +78,7 @@ class WindowsToolsTests(unittest.IsolatedAsyncioTestCase):
                 "jarvis.adapters.tools.windows.subprocess.Popen"
             ) as popen:
                 await self.tools["open_application"].execute({"application": app}, self.context())
-                popen.assert_called_once_with(expected)
+                popen.assert_called_once_with(expected, **_NO_WINDOW)
 
     async def test_open_url_only_allows_http_and_https(self):
         with patch("jarvis.adapters.tools.windows.webbrowser.open", return_value=True) as open_browser:
