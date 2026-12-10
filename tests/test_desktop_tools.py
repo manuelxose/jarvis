@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -120,13 +122,28 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
     async def test_recycle_delete_is_medium_and_recoverable(self):
         victim = self.env.project / "draft.txt"
         victim.write_text("keep me")
-        result = await self.env.run("file_delete", {"path": str(victim)})
+        with mock.patch("jarvis.adapters.tools.desktop._IS_WINDOWS", False):
+            result = await self.env.run("file_delete", {"path": str(victim)})
         self.assertEqual(self.env.confirmer.asked, [])
         self.assertFalse(victim.exists())
-        if sys.platform == "win32":
-            self.assertEqual(result.data["recycled_to"], "recycle_bin")  # real shell Recycle Bin
-        else:
-            self.assertEqual(Path(result.data["recycled_to"]).read_text(), "keep me")
+        self.assertEqual(Path(result.data["recycled_to"]).read_text(), "keep me")
+
+    async def test_recycle_delete_on_windows_asks_the_shell_for_an_undoable_delete(self):
+        victim = self.env.project / "draft.txt"
+        victim.write_text("keep me")
+        # A fake shell: the real one would fill the owner's Recycle Bin.
+        shellcon = SimpleNamespace(FO_DELETE=3, FOF_ALLOWUNDO=64, FOF_NOCONFIRMATION=16, FOF_SILENT=4, FOF_NOERRORUI=1024)
+        shell = mock.Mock()
+        shell.SHFileOperation.return_value = (0, False)
+        package = SimpleNamespace(shell=shell, shellcon=shellcon)
+        with mock.patch("jarvis.adapters.tools.desktop._IS_WINDOWS", True), mock.patch.dict(
+            sys.modules, {"win32com": SimpleNamespace(shell=package), "win32com.shell": package}
+        ):
+            result = await self.env.run("file_delete", {"path": str(victim)})
+        self.assertEqual(result.data["recycled_to"], "recycle_bin")
+        _, operation, path, _, flags, _, _ = shell.SHFileOperation.call_args.args[0]
+        self.assertEqual((operation, Path(path)), (shellcon.FO_DELETE, victim.resolve()))
+        self.assertTrue(flags & shellcon.FOF_ALLOWUNDO)
 
     async def test_refuses_to_delete_a_whole_scope(self):
         result = await self.env.run("file_delete", {"path": str(self.env.project)})

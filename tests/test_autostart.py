@@ -105,7 +105,7 @@ class AutostartTests(unittest.TestCase):
         with mock.patch.object(autostart, "unc", side_effect=lambda p: Path(mapped.get(Path(p), str(p)))):
             autostart.install(self.root / "config.json")
         shortcut = FakeShell.created[0]
-        self.assertIn('"//srv/jarvis/launcher.pyw" --config', shortcut.Arguments)
+        self.assertIn(f'"{Path("//srv/jarvis/launcher.pyw")}" --config', shortcut.Arguments)
         self.assertEqual(Path(shortcut.WorkingDirectory), Path("//srv/jarvis"))
 
     def test_unc_replaces_an_ephemeral_drive_letter_but_keeps_local_disks(self):

@@ -232,6 +232,8 @@ class StartupSequence:
         if task is not None and not task.done():
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+            if self.phase is StartupPhase.CANCELLED:  # already announced by _run
+                return
         if self._mixer is not None:
             self._mixer.fade_out(0.4)
         self._set_phase(StartupPhase.CANCELLED)
@@ -312,7 +314,8 @@ class StartupSequence:
         except asyncio.CancelledError:
             if self._mixer is not None:
                 self._mixer.fade_out(0.4)
-            self.report.phase = StartupPhase.CANCELLED
+            # Announced here, not in cancel(): whoever awaits trigger() may finish its cleanup first.
+            self._set_phase(StartupPhase.CANCELLED)
             raise
 
     def _play_activation_sound(self) -> None:

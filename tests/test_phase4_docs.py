@@ -586,7 +586,7 @@ class AcceptanceNegativeCases(unittest.TestCase):
         runs = []
         for n in (1, 2):
             text = f"  {self.SCENARIO}\n  60 skipped\n  154 passed (2.1m)\n"
-            (ev / f"acceptance-run-{n}.txt").write_text(text, encoding="utf-8")
+            (ev / f"acceptance-run-{n}.txt").write_text(text, encoding="utf-8", newline="\n")
             runs.append({
                 "run": n, "started_at": f"2026-10-16T21:0{n}:00Z", "finished_at": f"2026-10-16T21:0{n}:30Z",
                 "exit_code": 0, "passed": 154, "failed": 0, "flaky": 0, "skipped": 60,

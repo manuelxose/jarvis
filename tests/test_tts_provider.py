@@ -239,6 +239,7 @@ class TTSProviderResolutionTests(unittest.TestCase):
             self.assertEqual([type(p).__name__ for p in chain.providers], ["QwenCloneTTS", "Pyttsx3TTS"])
             self.assertTrue(any(isinstance(c, QwenCloneTTS) for c in runtime.supervisor._components))
             self.assertEqual(runtime.diagnostics()["tts"]["providers"], ["qwen_clone", "sapi"])
+            runtime.components.memory.close()  # Windows cannot delete an open database
 
     def test_cloud_and_unknown_providers_raise_typed_error(self):
         for provider in ("cloud", "remote"):
