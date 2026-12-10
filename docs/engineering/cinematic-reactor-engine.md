@@ -129,15 +129,16 @@ Full table: [`performance/performance.json`](./cinematic-reactor-evidence/perfor
 
 | Viewport @ pixel ratio | Profile | Canvas px | GPU ms (median / max) | JS ms | Frame interval ms |
 |---|---|---|---|---|---|
-| 1920x1080 @1 | LOW | 432 | 4.2 / 5.2 | 1.1 | 16.6 |
-| 1920x1080 @1 | HIGH | 720 | 2.7 / 3.0 | 0.9 | 16.6 |
-| 1920x1080 @1 | ULTRA | 1440 | 4.7 / 4.9 | 0.9 | 16.6 |
-| 1920x1080 @2 | HIGH | 1440 | 3.5 / 3.8 | 1.2 | 16.7 |
-| 1920x1080 @2 | ULTRA | 1440 | 3.8 / 4.3 | 0.9 | 16.7 |
-| Dashboard 1920x1080 @1, offline | auto -> ULTRA | 1672 | 5.3 / 5.7 | 1.2 | 37.8 (resting states are paced near 30 fps by design) |
+| 1920x1080 @1 | LOW | 432 | 1.5 / 2.9 | 0.8 | 16.9 |
+| 1920x1080 @1 | HIGH | 720 | 1.1 / 1.3 | 0.7 | 16.7 |
+| 1920x1080 @1 | ULTRA | 1440 | 2.4 / 2.6 | 0.7 | 16.7 |
+| 1920x1080 @2 | HIGH | 1440 | 1.5 / 1.6 | 0.8 | 16.6 |
+| 1920x1080 @2 | ULTRA | 1440 | 2.2 / 2.3 | 0.8 | 16.6 |
+| Dashboard 1920x1080 @1, offline | auto -> ULTRA | 1672 | 2.9 / 3.3 | 1.0 | 40.9 (resting states are paced near 30 fps by design) |
 
-GPU readings are noisy on this laptop: an earlier run of the same script, while a second reactor was rendering in
-another window, read 9.4 ms (HIGH) and 14.9 ms (ULTRA, interval 17.9 ms) at 1440 px. Treat the table as "60 Hz held with
+This is the run on the final code with nothing else using the GPU. The readings depend heavily on what else the laptop
+GPU is doing: a run with other windows open read 3.8-4.7 ms for ULTRA, and one taken while a second reactor was rendering
+in another window read 9.4 ms (HIGH) and 14.9 ms (ULTRA, interval 17.9 ms) at 1440 px. Read the table as "60 Hz held with
 headroom on this GPU", not as exact costs. Not measured: the Electron shell, integrated GPUs, battery mode.
 
 - Reduced motion: 0 frames drawn in 2 s; one engine alive after remounts (the old one was disposed).
@@ -153,7 +154,7 @@ The device was a silent stand-in: this proves the path from accepted slice to pi
 
 ## Limitations
 
-- Not run against the real Core with the real audio device and cloned voice.
+- Not run against the real Core with the real audio device and cloned voice. `SPEECH_DEVICE=real node scripts/speech-sync.mjs <wav> <dir>` plays the test speech aloud through the real device path, but the Python it runs under needs `sounddevice`, which the interpreter used for this report does not have.
 - The microphone gives a level only (no spectrum); LISTENING reacts to loudness alone.
 - Overlay variants and machines without a real GPU keep the SVG reactor.
 - Committed Playwright snapshots are `-linux`; they were not regenerated here (specs were run with `--ignore-snapshots` on Edge).

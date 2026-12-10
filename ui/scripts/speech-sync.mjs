@@ -56,7 +56,9 @@ try {
   await watch(700)   // silence before
   await fetch(`${probe}/speak`, { method: 'POST' })
   let log
+  const deadline = Date.now() + 60_000   // a device that never plays must not record frames for ever
   do {
+    if (Date.now() > deadline) throw new Error('no playback within 60 s: did the audio device fail? See the fixture output above.')
     await watch(200)
     log = await (await fetch(`${probe}/log`)).json()
   } while (log.playing || !log.samples.length)

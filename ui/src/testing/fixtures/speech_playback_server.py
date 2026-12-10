@@ -42,7 +42,8 @@ class SilentDevice:
 
 
 async def main():
-    sys.modules["sounddevice"] = types.SimpleNamespace(OutputStream=SilentDevice, PortAudioError=OSError)
+    if os.environ.get("SPEECH_DEVICE") != "real":  # SPEECH_DEVICE=real plays aloud on the default output device
+        sys.modules["sounddevice"] = types.SimpleNamespace(OutputStream=SilentDevice, PortAudioError=OSError)
     wav = Path(os.environ["SPEECH_WAV"]).read_bytes()
     hub = EventHub()
     signals = CoreSignals(hub)
