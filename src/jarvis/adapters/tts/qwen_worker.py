@@ -27,6 +27,11 @@ import sys
 import threading
 import time
 
+# The model runs on the GPU, but the CPU math libraries reserve memory per thread:
+# 1.2 GB on a 20-thread PC. They read these when numpy and torch are first imported.
+for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_name, "1")
+
 DEFAULT_MODEL = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
 PREVIEW_TEXT = (
     "Hola, soy Jarvis. Esta es una prueba de mi voz en español: "
