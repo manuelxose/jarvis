@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import os
 import sys
 import threading
 import time
@@ -225,7 +226,7 @@ class TTSProviderResolutionTests(unittest.TestCase):
         from jarvis.application.runtime import build_runtime
         from jarvis.config import MemorySettings, RuntimeConfig, RuntimeSettings, TTSSettings
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"LOCALAPPDATA": tmp}):
             runtime = build_runtime(
                 RuntimeConfig(
                     runtime=RuntimeSettings(),

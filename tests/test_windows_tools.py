@@ -52,7 +52,9 @@ class WindowsToolsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(" nucleos", system_info)
 
     async def test_open_application_handles_known_and_unknown_apps_without_subprocesses(self):
-        with patch("jarvis.adapters.tools.windows.subprocess.Popen") as popen:
+        with patch("jarvis.adapters.tools.windows._IS_WINDOWS", False), patch(
+            "jarvis.adapters.tools.windows.subprocess.Popen"
+        ) as popen:
             known = await self.tools["open_application"].execute(
                 {"application": "notepad"}, self.context()
             )
@@ -103,7 +105,9 @@ class WindowsToolsTests(unittest.IsolatedAsyncioTestCase):
             "media_next",
             "media_previous",
         }
-        with patch("jarvis.adapters.tools.windows.subprocess.run") as run:
+        with patch("jarvis.adapters.tools.windows._IS_WINDOWS", False), patch(
+            "jarvis.adapters.tools.windows.subprocess.run"
+        ) as run:
             for name in gated_names:
                 with self.subTest(tool=name):
                     result = await self.tools[name].execute({}, self.context())
@@ -112,7 +116,9 @@ class WindowsToolsTests(unittest.IsolatedAsyncioTestCase):
         run.assert_not_called()
 
     async def test_volume_set_degrades_without_subprocesses(self):
-        with patch("jarvis.adapters.tools.windows.subprocess.run") as run:
+        with patch("jarvis.adapters.tools.windows._IS_WINDOWS", False), patch(
+            "jarvis.adapters.tools.windows.subprocess.run"
+        ) as run:
             result = await self.tools["volume_set"].execute({"level": 50}, self.context())
 
         self.assertEqual("El control de volumen no esta disponible fuera de Windows.", result)
@@ -189,7 +195,9 @@ class WindowsToolsTests(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_clipboard_degrades_off_windows_without_subprocess(self):
-        with patch("jarvis.adapters.tools.windows.subprocess.run") as run:
+        with patch("jarvis.adapters.tools.windows._IS_WINDOWS", False), patch(
+            "jarvis.adapters.tools.windows.subprocess.run"
+        ) as run:
             read = await self.tools["clipboard"].execute({"action": "read"}, self.context())
             copy = await self.tools["clipboard"].execute(
                 {"action": "copy", "content": "x"}, self.context()
