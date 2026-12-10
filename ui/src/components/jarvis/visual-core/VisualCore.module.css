@@ -6,10 +6,107 @@
   color: var(--text-primary);
 }
 
+/* Reserves the space of the outer rings; its colour is the state accent. */
+.projector {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  aspect-ratio: 1;
+  --deep: color-mix(in srgb, currentColor 72%, #401000);
+}
+
+/* The overlay windows have a fixed height: one pixel more and they grow a scrollbar. */
+[data-variant='compact-overlay'] { --reactor-size: 84px; }
+[data-variant='expanded-overlay'] { --reactor-size: 187px; }
+
+/* Blue glass whenever the state colour is one of the cyans. */
+[data-state='IDLE'] .projector,
+[data-state='STARTING'] .projector,
+[data-state='LISTENING'] .projector,
+[data-state='SPEAKING'] .projector,
+[data-state='DISCONNECTED'] .projector {
+  --deep: #1180f5;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible; /* rings lock in from outside their final size */
+  fill: none;
+  stroke: currentColor;
+  will-change: transform; /* own layer: moving rings must not repaint the page background under them */
+}
+
+.hud circle:not(.line, .band) {
+  stroke: none;
+}
+
+.plate {
+  fill: rgb(2 8 14 / 0.72);
+}
+
+.band {
+  stroke: rgb(2 8 14 / 0.6);
+}
+
+.line {
+  fill: none;
+}
+
+/* White-hot light at the heart of a lit part, whatever the state colour. */
+.hot {
+  stop-color: color-mix(in srgb, currentColor 22%, white);
+}
+
+.hotStroke {
+  stroke: color-mix(in srgb, currentColor 22%, white);
+}
+
+.triangleBed {
+  stroke: #04121d;
+  stroke-linejoin: round;
+}
+
+.deep {
+  stop-color: var(--deep);
+}
+
+.deepest {
+  stop-color: color-mix(in srgb, var(--deep) 35%, #020a12);
+}
+
+/* Dark enough behind the white state glyph. */
+.face {
+  stop-color: color-mix(in srgb, var(--deep) 68%, #020a12);
+}
+
+.deepStroke {
+  stroke: var(--deep);
+}
+
+[data-motion='full'] .bandText {
+  transition: transform 240ms cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+.bandText text {
+  fill: currentColor;
+  stroke: none;
+  font-family: var(--font-display);
+}
+
+.warm {
+  color: var(--accent-processing);
+}
+
 .stage {
   position: relative;
+  aspect-ratio: 1;
+  will-change: transform;
   border-radius: 50%;
-  background: var(--surface-panel);
+  background: radial-gradient(circle, color-mix(in srgb, currentColor 16%, transparent) 0%, transparent 68%);
 }
 
 .svg {
@@ -33,7 +130,7 @@
 
 .label {
   position: relative;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.2;
   color: var(--text-primary);
   text-align: center;
@@ -44,13 +141,31 @@
   color: var(--text-secondary);
 }
 
+[data-variant='command-center'] .label,
+[data-variant='startup'] .label {
+  min-height: 84px; /* room for both detail lines, so the core does not move when they appear */
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  letter-spacing: var(--tracking-widest);
+  text-transform: uppercase;
+}
+
+[data-variant='command-center'] .detail,
+[data-variant='startup'] .detail {
+  margin-top: var(--space-1);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  letter-spacing: var(--tracking-normal);
+  text-transform: none;
+}
+
 .compact {
   flex-direction: row;
-  gap: 8px;
+  gap: 12px;
 }
 
 .compact .label {
-  font-size: 0.6875rem;
+  text-align: left;
 }
 
 .glyph[data-tick='dim'] {

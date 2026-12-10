@@ -79,7 +79,7 @@ Accepted existing observations: bridge connection; `activation.started/confirmed
 - Sequence: safe nonnegative integer strictly increasing across **one session stream**, shared lifecycle/output/snapshot watermark, not per event type/window. Duplicate/lower sequence is ignored without refreshing sample age. Gap requests reconciliation and suppresses speaking. Valid envelopes advance observed watermark even when fenced payload is ignored; trace `acceptedSequences` describes applied state changes, not all observed envelopes.
 - Initial/reconnect: remain DISCONNECTED until atomic authoritative snapshot with state, terminal fences, sequence watermark, startup progress, output age and available app outcomes. Proposed snapshot deadline 2000 ms; missing/invalid snapshot remains Offline / State unavailable. Drop queued packets ≤ watermark. Restored progress does not re-run activate, welcome, music, startup or any command. No new endpoint/polling implementation is introduced here.
 - Freshness: proposed output age ≤250 ms; liveness budget 45000 ms or transport loss requires a new snapshot. Core monotonic capture age + bridge transit age + local monotonic elapsed; never subtract clocks from different origins or order by wall-clock `ts`. Negative/nonfinite/future ages invalid. Invalid levels never refresh last-valid sample age. Silence is not disconnection; lifecycle persists within live session until matching terminal/recovery.
-- Stale >250 ms: reset level, peak and gate to zero, stop audio motion, fall back to static underlying activity with telemetry-unavailable text. No stale-tail decay animation. Fresh zero tail samples may release normally while the stream is active. Missing output telemetry stays static, not SPEAKING.
+- Stale >250 ms: reset level, peak and gate to zero and stop audio motion. SPEAKING stays through a silence of up to 1500 ms while the playback is open: the cloned voice can arrive in pieces, and the state flickered with a real voice (2026-12-10). After that, or when the playback ends, fall back to static underlying activity with telemetry-unavailable text. No stale-tail decay animation. Fresh zero tail samples may release normally while the stream is active. Missing output telemetry stays static, not SPEAKING.
 
 JSON `lifecycle.guards` makes these identity/order/fence/output prerequisites checkable without implementing an event reducer; `motionPolicy.staticModes` records the zero-transition, no-loop/no-level-redraw, glyph-and-label overrides for reduced and disabled motion. They describe the same proposed policies above, not new runtime fields.
 
@@ -155,7 +155,7 @@ JSON `traces` are declarative test-only examples, not an implementation of the f
 | Trace | Declared expectation |
 |---|---|
 | generated-not-output | Cache speech.started stays static THINKING, level=0, output unconfirmed. |
-| stale-level | Age 251 ms clears .6 to 0, static underlying THINKING, level-stale. |
+| stale-level | Age 251 ms clears .6 to 0 and stays SPEAKING; age 1501 ms is static underlying THINKING, level-stale. |
 | duplicate-seq / out-of-order | Duplicate 4 / lower 3 after 5 leaves .5, no accepted changes/freshness extension. |
 | disconnect-during-speaking | Loss preempts speaking; later amplitude cannot leave Offline, level=0. |
 | cancel-late-amplitude | Cancel seq9 fences generation; seq10 amplitude, seq11 new playback ID, seq12 success ignored; IDLE=0. |

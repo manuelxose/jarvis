@@ -114,8 +114,8 @@ describe('connection, snapshot and timeout', () => {
     assert.equal(h.svc.getSnapshot().state, 'DISCONNECTED')
     h.advance(50)
     h.svc.setConnection('connected')
-    // Snapshot output measured 100ms before capture, captured 200ms ago: 300ms old.
-    assert.equal(h.svc.ingest(h.snap({ facts: { ...emptyFacts(), turn: 't1', thinking: true, playback: { id: 'p2', turn: 't1', confirmed: true } }, output: { level: 0.9, peak: 0.9, ageMs: 100 }, ageMs: 200, watermark: 5 })), true)
+    // Snapshot output measured 100ms before capture, captured 1500ms ago: 1600ms old.
+    assert.equal(h.svc.ingest(h.snap({ facts: { ...emptyFacts(), turn: 't1', thinking: true, playback: { id: 'p2', turn: 't1', confirmed: true } }, output: { level: 0.9, peak: 0.9, ageMs: 100 }, ageMs: 1500, watermark: 5 })), true)
     assert.equal(h.svc.getSnapshot().state, 'THINKING')
     assert.deepEqual(h.svc.readSignals(), { output: 0, peak: 0, microphone: 0 })
     assert.equal(h.svc.ingest(h.snap({ watermark: 1 })), false, 'snapshot rollback rejected')
@@ -133,7 +133,7 @@ describe('connection, snapshot and timeout', () => {
 })
 
 describe('expiry and freshness', () => {
-  it('output expires strictly after 250ms through one scheduled semantic notification', () => {
+  it('the level expires strictly after 250ms and the state after 1500ms, through one semantic notification', () => {
     const h = harness()
     h.speak()
     assert.equal(h.timers.size, 1)
@@ -143,9 +143,13 @@ describe('expiry and freshness', () => {
     assert.equal(h.svc.getSnapshot().state, 'SPEAKING')
     assert.equal(h.svc.readSignals().output, 0.5)
     h.advance(1)
+    assert.equal(h.svc.readSignals().output, 0)
+    h.advance(1249)
+    assert.equal(h.svc.getSnapshot().state, 'SPEAKING')
+    assert.equal(calls, 0)
+    h.advance(1)
     assert.equal(h.svc.getSnapshot().state, 'THINKING')
     assert.equal(calls, 1)
-    assert.equal(h.svc.readSignals().output, 0)
   })
 
   it('invalid and nonfinite samples never refresh freshness', () => {
@@ -157,8 +161,9 @@ describe('expiry and freshness', () => {
     }
     assert.equal(h.svc.ingest(h.ev({ kind: 'output', turn: 't1', playback: 'p1', level: 0.5, peak: 0.5, ageMs: -1 })), false)
     h.advance(51)
-    assert.equal(h.svc.getSnapshot().state, 'THINKING')
     assert.equal(h.svc.readSignals().output, 0)
+    h.advance(1250)
+    assert.equal(h.svc.getSnapshot().state, 'THINKING')
   })
 
   it('a delayed amplitude cannot become fresh on receipt', () => {

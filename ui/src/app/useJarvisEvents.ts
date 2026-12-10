@@ -7,6 +7,7 @@ import { createSseTransport } from '../services/sse-transport'
 import { createDesktopTransport } from '../services/desktop-transport'
 import { createVisualCoreService, type VisualCoreService, type VisualCoreSource } from '../services/visual-core-service'
 import { createVisualCoreFeed } from '../services/visual-core-feed'
+import { HOST_HISTORY, hostSample, type HostSample } from '../services/host-metrics'
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected' | 'auth-failure' | 'incompatible-version'
 
@@ -14,22 +15,23 @@ const STATUSES: readonly string[] = ['connected', 'connecting', 'reconnecting', 
 export interface MetricRow {
   label: string
   value: string
+  percent: number
 }
 export interface JarvisEventsState {
   status: ConnectionStatus
   voiceState: AssistantState
   speaking: boolean
   metrics: MetricRow[] | null
+  /** Recent host samples, oldest first. */
+  host: readonly HostSample[]
 }
 export type JarvisEventsResult = JarvisEventsState & { core: VisualCoreSource }
 
 function metricRows(event: SystemMetrics): MetricRow[] {
-  const rows = [
-    { label: 'CPU', value: `${event.cpu_percent.toFixed(0)}%` },
-    { label: 'RAM', value: `${event.ram_percent.toFixed(0)}%` },
-  ]
+  const row = (label: string, percent: number): MetricRow => ({ label, value: `${percent.toFixed(0)}%`, percent })
+  const rows = [row('CPU', event.cpu_percent), row('RAM', event.ram_percent)]
   const gpu = event.gpu?.util_percent
-  if (typeof gpu === 'number') rows.push({ label: 'GPU', value: `${gpu.toFixed(0)}%` })
+  if (typeof gpu === 'number') rows.push(row('GPU', gpu))
   return rows
 }
 
@@ -41,7 +43,7 @@ function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsSta
     ...prev,
     voiceState: signal.state,
     speaking: signal.speaking,
-    metrics: event.name === 'system.metrics' ? metricRows(event) : prev.metrics,
+    ...(event.name === 'system.metrics' && { metrics: metricRows(event), host: [...prev.host, hostSample(event)].slice(-HOST_HISTORY) }),
   }
 }
 
@@ -51,6 +53,8 @@ function applyStatus(prev: JarvisEventsState, status: ConnectionStatus): JarvisE
   if (status !== 'connected') {
     next.voiceState = INITIAL_SIGNAL.state
     next.speaking = INITIAL_SIGNAL.speaking
+    next.metrics = null // old numbers must not pass for live ones
+    next.host = []
   }
   return next
 }
@@ -62,6 +66,7 @@ export function useJarvisEvents(): JarvisEventsResult {
     voiceState: INITIAL_SIGNAL.state,
     speaking: INITIAL_SIGNAL.speaking,
     metrics: null,
+    host: [],
   }))
 
   const [visualCore, setVisualCore] = useState<VisualCoreService>(() => createVisualCoreService())

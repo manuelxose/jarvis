@@ -1,40 +1,50 @@
-import { AssistantStatus } from '../../../components/jarvis/AssistantStatus'
-import type { AssistantState } from '../../../components/foundations/StatusIndicator'
-import { Panel } from '../../../components/layout/Panel'
-import { ConversationMessage } from '../../../components/jarvis/ConversationMessage'
-import type { VisualCoreSource } from '../../../services/visual-core-service'
-import { mockConversation, mockDevelopment } from '../../../mocks/fixtures'
+import { useSyncExternalStore } from 'react'
+import { HostPanels } from '../../../components/jarvis/hud/HostPanels'
+import { Wordmark } from '../../../components/jarvis/hud/Wordmark'
+import { VisualCore } from '../../../components/jarvis/visual-core/VisualCore'
+import type { HostSample } from '../../../services/host-metrics'
+import type { VisualCoreSemantic, VisualCoreSource } from '../../../services/visual-core-service'
+import styles from './OverviewWorkspace.module.css'
 
 export interface WorkspaceProps {
-  state: AssistantState
-  speaking: boolean
-  core?: VisualCoreSource
+  core: VisualCoreSource
+  host: readonly HostSample[]
 }
 
-export function OverviewWorkspace({ state, core }: WorkspaceProps) {
+const LINK: Record<VisualCoreSemantic['connection'], string> = {
+  connected: 'Online', connecting: 'Connecting', disconnected: 'Offline', 'auth-error': 'Access denied', incompatible: 'Version mismatch',
+}
+const STARTUP: Record<VisualCoreSemantic['startup'], string> = {
+  idle: 'Standing by', acknowledged: 'Acknowledged', initializing: 'Initializing', announcing: 'Announcing',
+  ready: 'Complete', degraded: 'Limited', failed: 'Failed', cancelled: 'Cancelled',
+}
+
+function Readout({ name, value, alert }: { name: string; value: string; alert?: boolean }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-      <Panel>
-        <AssistantStatus state={state} core={core} headline="Ready for the next command" detail="Two-clap activation confirmed 40ms ago · confidence 0.92" />
-      </Panel>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
-        <Panel title="Conversation">
-          {mockConversation.slice(0, 2).map((m) => (
-            <div key={m.id} style={{ marginBottom: 'var(--space-2)' }}>
-              <ConversationMessage message={m} />
-            </div>
-          ))}
-        </Panel>
-        <Panel title="Development">
-          {mockDevelopment
-            .filter((d) => d.label !== 'Repos')
-            .map((d) => (
-              <div key={d.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', padding: '4px 0' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>{d.label}</span>
-                <span style={{ fontFamily: 'var(--font-mono)' }}>{d.value}</span>
-              </div>
-            ))}
-        </Panel>
+    <div className={styles.readout} data-alert={alert || undefined}>
+      <dt>{name}</dt>
+      {/* Re-keyed so a changed value flashes once. */}
+      <dd key={value}>{value}</dd>
+    </div>
+  )
+}
+
+/** The projection stage: the reactor in the middle, its real facts in the corners, this computer on the left. */
+export function OverviewWorkspace({ core, host }: WorkspaceProps) {
+  const { connection, startup, apps, reason } = useSyncExternalStore(core.subscribe, core.getSnapshot)
+  return (
+    <div className={styles.stage}>
+      <HostPanels history={host} />
+      <div className={styles.projection}>
+        <div className={styles.bus} aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</div>
+        <dl className={styles.facts}>
+          <Readout name="Core link" value={LINK[connection]} alert={connection !== 'connected'} />
+          <Readout name="Applications" value={apps ? `${apps.ready} of ${apps.total} ready` : 'No report'} alert={!!apps?.failed} />
+          <Readout name="Startup sequence" value={STARTUP[startup]} alert={startup === 'failed' || startup === 'degraded'} />
+          <Readout name="Diagnostic" value={reason ? reason.replaceAll(/[-/]/g, ' ') : 'Nominal'} alert={!!reason} />
+        </dl>
+        <VisualCore source={core} variant="command-center" className={styles.core} />
+        <Wordmark />
       </div>
     </div>
   )

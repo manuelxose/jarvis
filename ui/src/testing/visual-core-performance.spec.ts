@@ -209,8 +209,8 @@ for (const variant of VARIANTS) {
           expect(p1.rafOutstanding).toBe(0)
         } else {
           expect(rendererRaf, 'full mode must actually animate').toBeGreaterThan(100)
-          // Ambient breath is paced at 15 fps; unpaced rAF would be ~60/s here and 200+/s in the GPU-less shell.
-          if (scenario === 'idle') expect(rendererRaf, 'idle must not run at display rate').toBeLessThan(200)
+          // Idle is paced at 15 fps in the always-on overlay and 30 fps for the large reactor; unpaced rAF would be ~60/s here and 200+/s in the GPU-less shell.
+          if (scenario === 'idle') expect(rendererRaf, 'idle must not run at display rate').toBeLessThan(variant === 'compact-overlay' ? 200 : 350)
           expect(svgWrites).toBeGreaterThan(100)
           expect(p1.rafOutstanding).toBeLessThanOrEqual(1) // between paced frames the pending handle is the timer
         }

@@ -5,8 +5,7 @@
   grid-template-rows: var(--layout-topbar-height) 1fr;
   height: 100vh;
   width: 100%;
-  background: var(--surface-app);
-  background-image: var(--surface-app-gradient);
+  background: var(--surface-app-gradient), var(--surface-app);
   color: var(--text-primary);
   font-family: var(--font-sans);
 }
@@ -22,7 +21,7 @@
 
 .sidebar {
   border-right: var(--border-width-hairline) solid var(--border-subtle);
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-3) var(--space-1);
   overflow-y: auto;
 }
 
@@ -38,12 +37,13 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  --panel-min-width: 0px;
 }
 
 /* Narrow desktop window: collapse the right rail before content clips (section 9 "narrow desktop windows"). */
 @media (max-width: 1280px) {
   .frame {
-    grid-template-columns: 200px 1fr;
+    grid-template-columns: 112px 1fr;
   }
   .right {
     display: none;

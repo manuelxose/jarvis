@@ -48,13 +48,14 @@ describe('core signal normalizer + fixture replay', () => {
     h.play(9, 9)
     assert.notEqual(h.svc.getSnapshot().state, 'SPEAKING', 'playback ended')
     assert.equal(h.svc.readSignals().output, 0)
-    // fresh output then silence: stale after 250 ms
+    // fresh output then silence: no level after 250 ms, another state after 1500 ms
     const h2 = harness()
     h2.play(1, 6)
     assert.equal(h2.svc.getSnapshot().state, 'SPEAKING')
     h2.advance(300)
-    assert.notEqual(h2.svc.getSnapshot().state, 'SPEAKING')
     assert.equal(h2.svc.readSignals().output, 0)
+    h2.advance(1300)
+    assert.notEqual(h2.svc.getSnapshot().state, 'SPEAKING')
   })
 
   it('holds SUCCESS after turn-end ok', () => {

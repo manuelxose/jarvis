@@ -49,7 +49,7 @@ SCHEMAS: dict[str, dict[str, tuple[type, ...]]] = {
     # visual core (session-sequenced; kind-specific fields ride along unvalidated)
     "core.signal": {"session": (str,), "generation": (int,), "seq": (int,), "age_ms": _NUM, "kind": (str,)},
     "core.snapshot": {"session": (str,), "generation": (int,), "watermark": (int,), "age_ms": _NUM, "facts": (dict,), "fences": (dict,)},
-    # host
+    # host ("host" carries per-core load, memory, disk and network; optional, so not validated)
     "system.metrics": {"cpu_percent": _NUM, "ram_percent": _NUM, "gpu": (dict, type(None))},
 }
 
@@ -79,6 +79,10 @@ class EventHub:
     @property
     def active(self) -> bool:
         return bool(self._subscribers)
+
+    @property
+    def listeners(self) -> int:
+        return len(self._subscribers)
 
     def publish(self, name: str, **payload: Any) -> Optional[dict[str, Any]]:
         problem = validate(name, payload)

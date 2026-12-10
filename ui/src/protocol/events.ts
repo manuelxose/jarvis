@@ -121,6 +121,8 @@ export interface SystemMetrics extends JarvisEventEnvelope {
   readonly cpu_percent: number
   readonly ram_percent: number
   readonly gpu: Record<string, unknown> | null
+  /** Per-core load, memory, disk and network; parsed defensively by services/host-metrics. */
+  readonly host?: Record<string, unknown>
 }
 
 export interface CoreLevelSample {

@@ -17,7 +17,7 @@ Two navigation paths to the same destination, deliberately:
 
 | Workspace | Purpose | Key components |
 | --- | --- | --- |
-| Overview | Landing view: assistant status hero + a 2-up glance at Conversation and Development | `AssistantStatus`, `Panel` |
+| Overview | The live core in its reactor, with connection, startup, applications and diagnostic in the corners; processor, memory, network and storage on the left | `VisualCore`, `HostPanels`, `Wordmark` |
 | Conversation | Full message history, search, streaming placeholder | `ConversationMessage`, `SearchInput`, `StreamingResponsePlaceholder`, `EmptyState` |
 | Memory | Fact count, last-write time, searchable recent facts — explicitly separated from "current conversation context" (section 6 requirement) | `SearchInput`, `EmptyState` |
 | System | CPU/RAM/GPU with sparkline history; a connection-state toggle demonstrates connected/loading/error/disconnected | `SystemHealthPanel`, `ChartContainer`, `Skeleton`, `EmptyState` |
@@ -28,11 +28,11 @@ Two navigation paths to the same destination, deliberately:
 
 ## Right rail (persistent context)
 
-System (CPU/RAM/GPU value only, no chart — the System *workspace* is where history lives) and Agents (same list as the Agents workspace, compact). This rail is the one piece of "always know what Jarvis is doing" state that doesn't require navigating away from whatever workspace the user is in — directly serves design objective B (low interaction friction).
+Local time (with uptime and GPU temperature), System (live CPU/RAM/GPU dials) and Activity (the real state changes of this session, newest first). This rail answers "what is Jarvis doing" without leaving the current workspace.
 
 ## Assistant state
 
-The top bar's `StatusIndicator` and Overview's `AssistantStatus` both read from one `assistantState` value owned by `CommandCenter.tsx`. A "Simulate assistant state" menu in the top bar (▾ icon) exists for this design-review prototype only — it is not a production control; the production path swaps this for the Jarvis UI Bridge event stream (`ui/src/protocol/events.ts`, transport not implemented this phase) without changing any component's props.
+The top bar's `StatusIndicator` and the core read the same `VisualCoreSource` snapshot, so they cannot disagree. Workspaces that still use fixtures say "Sample data" on screen; see the [roadmap](../roadmap.md).
 
 ## Data states
 

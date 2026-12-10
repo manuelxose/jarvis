@@ -1,0 +1,21 @@
+/* Re-keyed per workspace: each section is drawn in from the left edge of its frame, one after another. */
+.workspace {
+  min-height: 100%;
+}
+
+.workspace section {
+  animation: trace var(--motion-duration-reveal) var(--motion-ease-standard) backwards;
+}
+
+.workspace section:nth-of-type(2) { animation-delay: 90ms; }
+.workspace section:nth-of-type(3) { animation-delay: 180ms; }
+.workspace section:nth-of-type(n + 4) { animation-delay: 270ms; }
+
+@keyframes trace {
+  from { opacity: 0; clip-path: inset(0 100% 0 0); }
+  to { opacity: 1; clip-path: inset(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace section { animation: none; }
+}

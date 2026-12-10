@@ -1,5 +1,18 @@
 # Jarvis Visual Directions (Phase 2)
 
+## Current direction: Stark HUD
+
+Chosen by the owner on 2026-12-10, replacing Adaptive Command below: the interface should look and move like J.A.R.V.I.S. in the Iron Man films.
+
+- **Light on deep blue-black.** Ice cyan draws everything; amber means work in progress or a warning. Violet is gone.
+- **The reactor is the interface.** The core sits inside a Mark VI arc reactor: an inverted triangle of blue glass, twelve coils, a toothed ring, the waveform and an engraved band. Live facts fill the corners, and panels with this computer's real load stand on both sides.
+- **Motion means something.** Coils ignite and rings lock in with each real startup phase, speed follows the state, a shock ring marks each change, and the radial waveform is the recent history of the measured level. Graphs slide with each measurement. Offline, the large reactor turns slowly and the panels keep scanning, so the screen is never a still picture; it shows no levels and says Offline. Error and stopping are still.
+- **Film iconography.** Helmet emblem, section icons inside targeting reticles, and the J.A.R.V.I.S. initials with the words they stand for. All drawn for this project as SVG; the characters and names belong to Marvel, so check that before publishing the app.
+- **Type.** Bahnschrift, which ships with Windows, for headings and values. No fonts are bundled.
+- **Cost.** SVG only: no blur filters, WebGL or new dependencies. The desktop shell renders without a GPU, so still and moving parts have separate layers, the reactor is paced at 30 fps (15 in the idle overlay) and the panels use stepped animations.
+
+Geometry and motion live in `ui/src/components/jarvis/visual-core/hudModel.ts`, colours in `ui/src/design-system/tokens.css`. The rest of this document is the Phase 2 record.
+
 Date: 2026-09-24. Method: three genuinely different static mockups (not mood boards) were built as standalone HTML/CSS, rendered at 1920×1080 via Playwright/Chromium, and visually inspected as images — not assumed from description.
 
 Source files: `design-exploration/direction-{a,b,c}-*.html` (throwaway exploration artifacts, not part of the `ui/` build). Screenshots: `docs/design/screenshots/direction-{a,b,c}-*.png`.

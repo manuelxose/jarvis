@@ -21,6 +21,8 @@ test.describe('Command Center', () => {
 
   for (const workspace of WORKSPACES) {
     test(`${workspace} workspace navigates and matches its screenshot`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' }) // the reactor turns even offline
+      await page.clock.setFixedTime(new Date('2026-01-01T10:00:00'))
       await page.goto('/')
       await page.getByRole('button', { name: workspace, exact: true }).click()
       await expect(page.getByRole('button', { name: workspace, exact: true })).toHaveAttribute('aria-current', 'page')

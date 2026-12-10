@@ -246,7 +246,9 @@ drive-letter alias sidesteps both):
   work into the browser process instead of spawning a child — `desktop/src/main.js`,
   marked with a `ponytail:` comment naming the ceiling (software-rendering
   only) and the upgrade path (drop it once native hardware-accelerated
-  launch is confirmed stable on target machines).
+  launch is confirmed stable on target machines). **Dropped 2026-12-10:** the
+  GPU process starts from a local path, and the Command Center needs it
+  (numbers in [roadmap.md](../roadmap.md)).
 - **Not verified — still blocked:** actual visual transparency and
   click-through, pixel-for-pixel. `ConstrainedLanguage` mode blocks
   `Add-Type`, so there is no scriptable Win32/.NET screenshot path this

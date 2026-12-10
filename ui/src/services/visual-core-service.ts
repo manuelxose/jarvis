@@ -1,6 +1,6 @@
 import {
   deriveVisualCore, initialVisualCore, transitionVisualCore,
-  LEVEL_MAX_AGE_MS, LIVENESS_MS, SNAPSHOT_TIMEOUT_MS,
+  LEVEL_MAX_AGE_MS, LIVENESS_MS, SNAPSHOT_TIMEOUT_MS, SPEECH_GAP_MS,
   type AppSummary, type Connection, type Reason, type StartupPhase, type VisualCoreMachine, type VisualState,
 } from '../components/jarvis/visual-core/visualCoreMachine.ts'
 
@@ -72,7 +72,7 @@ function nextDeadline(s: VisualCoreMachine): number {
   at(s.successUntil)
   at(s.errorUntil)
   // Freshness/liveness expire strictly after the cutoff, hence +1 ms.
-  if (s.output && s.facts.playback) at(s.output.receivedAt - s.output.ageMs + LEVEL_MAX_AGE_MS + 1)
+  if (s.output && s.facts.playback) for (const age of [LEVEL_MAX_AGE_MS, SPEECH_GAP_MS]) at(s.output.receivedAt - s.output.ageMs + age + 1)
   if (s.awaitingSince !== null) at(s.awaitingSince + SNAPSHOT_TIMEOUT_MS)
   else if (s.connection === 'connected' && s.lastLiveAt !== null) at(s.lastLiveAt + LIVENESS_MS + 1)
   return d

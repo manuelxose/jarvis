@@ -34,7 +34,7 @@
 .cancel:disabled, .confirm:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
 .error { color: var(--state-danger); }
 .pending { color: var(--text-secondary); }
-.toolbarControl { min-height: 36px; padding: 0 var(--space-3); background: var(--surface-panel-soft); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text-primary); font: inherit; cursor: pointer; }
+.toolbarControl { min-height: 36px; padding: 0 var(--space-3); background: var(--surface-panel-soft); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text-primary); font: var(--text-md) var(--font-display); cursor: pointer; }
 .toolbarControl:hover:not(:disabled) { background: var(--surface-interactive-hover); }
 .toolbarControl:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .toolbarControl:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }

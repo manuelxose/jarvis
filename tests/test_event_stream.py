@@ -374,6 +374,22 @@ class SnapshotTests(EventStreamTests):
                 self.assertEqual(event["name"], "voice.loading")
                 self.server.close()
 
+    async def test_steady_events_do_not_postpone_the_periodic_snapshot(self):
+        reader = await self.stream_with(CoreSignals(self.hub).snapshot, keepalive_seconds=0.3)
+        self.assertTrue(await self.wait_hub(True))
+
+        async def chatter():
+            while True:
+                self.hub.publish("voice.loading", reason="steady")
+                await asyncio.sleep(0.05)
+
+        task = asyncio.create_task(chatter())
+        try:
+            names = [e["name"] for e in await read_events(reader, 20, timeout=5)]
+        finally:
+            task.cancel()
+        self.assertGreaterEqual(names.count("core.snapshot"), 2, names)  # the one on connect plus a periodic one
+
     async def test_overflow_drop_triggers_fresh_snapshot(self):
         calls = []
 

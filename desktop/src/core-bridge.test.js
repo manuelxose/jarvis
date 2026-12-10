@@ -185,6 +185,8 @@ test('replay drops signals at or below a newer snapshot watermark and other sess
   const { core, h, sent } = await replayHarness();
   await sent([snap('s1', 0), sig('s1', 1), sig('s1', 2), sig('s1', 3), snap('s1', 2)]);
   assert.deepEqual(h.bridge.getReplay().slice(1).map((e) => e.seq), [3]);
+  await sent([sig('s1', 2)]); // overtaken by the snapshot that covers it: not a gap
+  assert.deepEqual(h.bridge.getReplay().slice(1).map((e) => e.seq), [3]);
   await sent([sig('s1', 5)]);
   assert.deepEqual(h.bridge.getReplay(), []);
   await sent([sig('s1', 6)]);
