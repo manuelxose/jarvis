@@ -50,6 +50,50 @@ def pcm_envelope(frames: bytes) -> tuple[float, float]:
     return min(1.0, rms), min(1.0, peak)
 
 
+BAND_EDGES_HZ = (80.0, 250.0, 800.0, 2500.0, 8000.0)
+FFT_SIZE = 2048
+
+
+def pcm_bands(frames: bytes, rate: int, channels: int = 1, previous: Any = None) -> tuple[list[float], float, Any]:
+    """Return (band amplitudes, spectral flux, spectrum) of int16 little-endian PCM.
+
+    The four bands are 80-250, 250-800, 800-2500 and 2500-8000 Hz, capped at half
+    the sample rate. Each is an amplitude on the 0..1 full-scale scale: a
+    full-scale sine inside a band reads about 1. Flux is the share of the
+    spectrum that rose since *previous*, the spectrum returned for the slice
+    before; with no previous slice, sound out of nothing is all rise. Uses numpy,
+    which playback already needs.
+    """
+    import numpy as np  # noqa: PLC0415
+
+    usable = len(frames) - len(frames) % (2 * max(1, channels))
+    if usable <= 0 or rate <= 0:
+        return [0.0, 0.0, 0.0, 0.0], 0.0, None
+    samples = np.frombuffer(frames[:usable], dtype="<i2").reshape(-1, max(1, channels)).mean(axis=1)[-FFT_SIZE:] / 32768.0
+    window = np.hanning(len(samples)) if len(samples) > 2 else np.ones(len(samples))
+    total = float(window.sum())
+    spectrum = np.abs(np.fft.rfft(samples * window, FFT_SIZE)) * (2.0 / total)
+    freqs = np.fft.rfftfreq(FFT_SIZE, 1.0 / rate)
+    # Zero padding and the window spread one tone over several bins; this is how much their squares add up to.
+    spread = FFT_SIZE * float((window**2).sum()) / total**2
+    bands = []
+    for low, high in zip(BAND_EDGES_HZ, BAND_EDGES_HZ[1:]):
+        inside = spectrum[(freqs >= low) & (freqs < min(high, rate / 2))]
+        bands.append(min(1.0, float(np.sqrt((inside**2).sum() / spread))))
+    before = previous if previous is not None and getattr(previous, "shape", None) == spectrum.shape else np.zeros_like(spectrum)
+    energy = float(spectrum.sum() + before.sum())
+    flux = float(np.maximum(spectrum - before, 0.0).sum() / energy) if energy > 1e-6 else 0.0
+    return bands, min(1.0, flux), spectrum
+
+
+def _bands(value: Any) -> Optional[list[float]]:
+    try:
+        levels = [_level(v) for v in value]
+    except TypeError:
+        return None
+    return [round(v, 4) for v in levels] if len(levels) == 4 and all(v is not None for v in levels) else None  # type: ignore[arg-type]
+
+
 def _level(value: Any) -> Optional[float]:
     try:
         number = float(value)
@@ -183,8 +227,20 @@ class CoreSignals:
             return self._emit("cancel-turn", turn=turn)
 
     # -- playback ----------------------------------------------------------------
-    def output(self, turn: str, level: float, peak: float, age_ms: float = 0.0, latency_ms: Optional[float] = None) -> bool:
+    def output(
+        self,
+        turn: str,
+        level: float,
+        peak: float,
+        age_ms: float = 0.0,
+        latency_ms: Optional[float] = None,
+        bands: Any = None,
+        flux: Any = None,
+    ) -> bool:
         lv, pk = _level(level), _level(peak)
+        # The measured spectrum rides along when it is valid; a bad one never costs the level.
+        spectrum = _bands(bands) if bands is not None else None
+        extra = {"bands": spectrum, "flux": round(_level(flux) or 0.0, 4)} if spectrum is not None else {}
         with self._lock:
             if self._closed:
                 return False
@@ -210,7 +266,7 @@ class CoreSignals:
                 return False
             age = _age(age_ms)
             self._output = (lv, pk, age, self._clock())
-            return self._emit("output", age, turn=turn, playback=self._playback["id"], level=lv, peak=pk)
+            return self._emit("output", age, turn=turn, playback=self._playback["id"], level=lv, peak=pk, **extra)
 
     def playback_end(self, turn: str, outcome: str) -> bool:
         if outcome not in _OUTCOMES:

@@ -1,0 +1,256 @@
+{
+  "measuredAt": "2026-12-10T20:38:37.202Z",
+  "browser": "158.0.4370.61",
+  "runs": [
+    {
+      "viewport": "1280x720@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "LOW",
+      "quality": "LOW",
+      "steps": 14,
+      "pixels": [
+        432,
+        432
+      ],
+      "gpuMs": 1.14,
+      "gpuMsMax": 2.69,
+      "jsMs": 0.97,
+      "intervalMs": 17
+    },
+    {
+      "viewport": "1280x720@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "MEDIUM",
+      "quality": "MEDIUM",
+      "steps": 22,
+      "pixels": [
+        576,
+        576
+      ],
+      "gpuMs": 1.63,
+      "gpuMsMax": 2.59,
+      "jsMs": 0.91,
+      "intervalMs": 16.8
+    },
+    {
+      "viewport": "1280x720@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "HIGH",
+      "quality": "HIGH",
+      "steps": 36,
+      "pixels": [
+        720,
+        720
+      ],
+      "gpuMs": 1.06,
+      "gpuMsMax": 1.35,
+      "jsMs": 0.83,
+      "intervalMs": 16.7
+    },
+    {
+      "viewport": "1280x720@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "ULTRA",
+      "quality": "ULTRA",
+      "steps": 56,
+      "pixels": [
+        1440,
+        1440
+      ],
+      "gpuMs": 3.2,
+      "gpuMsMax": 5.56,
+      "jsMs": 0.91,
+      "intervalMs": 16.7
+    },
+    {
+      "viewport": "1280x720@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "auto",
+      "quality": "ULTRA",
+      "steps": 56,
+      "pixels": [
+        1440,
+        1440
+      ],
+      "gpuMs": 6.62,
+      "gpuMsMax": 7.8,
+      "jsMs": 0.93,
+      "intervalMs": 16.8
+    },
+    {
+      "viewport": "1920x1080@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "LOW",
+      "quality": "LOW",
+      "steps": 14,
+      "pixels": [
+        432,
+        432
+      ],
+      "gpuMs": 4.18,
+      "gpuMsMax": 5.23,
+      "jsMs": 1.06,
+      "intervalMs": 16.6
+    },
+    {
+      "viewport": "1920x1080@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "MEDIUM",
+      "quality": "MEDIUM",
+      "steps": 22,
+      "pixels": [
+        576,
+        576
+      ],
+      "gpuMs": 2.97,
+      "gpuMsMax": 4.92,
+      "jsMs": 1.01,
+      "intervalMs": 16.6
+    },
+    {
+      "viewport": "1920x1080@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "HIGH",
+      "quality": "HIGH",
+      "steps": 36,
+      "pixels": [
+        720,
+        720
+      ],
+      "gpuMs": 2.66,
+      "gpuMsMax": 3.01,
+      "jsMs": 0.85,
+      "intervalMs": 16.6
+    },
+    {
+      "viewport": "1920x1080@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "ULTRA",
+      "quality": "ULTRA",
+      "steps": 56,
+      "pixels": [
+        1440,
+        1440
+      ],
+      "gpuMs": 4.68,
+      "gpuMsMax": 4.93,
+      "jsMs": 0.85,
+      "intervalMs": 16.6
+    },
+    {
+      "viewport": "1920x1080@1",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "auto",
+      "quality": "ULTRA",
+      "steps": 56,
+      "pixels": [
+        1440,
+        1440
+      ],
+      "gpuMs": 4.86,
+      "gpuMsMax": 10.47,
+      "jsMs": 0.9,
+      "intervalMs": 16.6
+    },
+    {
+      "viewport": "1920x1080@2",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "LOW",
+      "quality": "LOW",
+      "steps": 14,
+      "pixels": [
+        864,
+        864
+      ],
+      "gpuMs": 2.45,
+      "gpuMsMax": 3.04,
+      "jsMs": 0.9,
+      "intervalMs": 16.7
+    },
+    {
+      "viewport": "1920x1080@2",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "MEDIUM",
+      "quality": "MEDIUM",
+      "steps": 22,
+      "pixels": [
+        1152,
+        1152
+      ],
+      "gpuMs": 3.05,
+      "gpuMsMax": 3.5,
+      "jsMs": 0.86,
+      "intervalMs": 16.7
+    },
+    {
+      "viewport": "1920x1080@2",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "HIGH",
+      "quality": "HIGH",
+      "steps": 36,
+      "pixels": [
+        1440,
+        1440
+      ],
+      "gpuMs": 3.48,
+      "gpuMsMax": 3.78,
+      "jsMs": 1.2,
+      "intervalMs": 16.7
+    },
+    {
+      "viewport": "1920x1080@2",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "ULTRA",
+      "quality": "ULTRA",
+      "steps": 56,
+      "pixels": [
+        1440,
+        1440
+      ],
+      "gpuMs": 3.79,
+      "gpuMsMax": 4.28,
+      "jsMs": 0.94,
+      "intervalMs": 16.7
+    },
+    {
+      "viewport": "1920x1080@2",
+      "state": "SPEAKING (speech fixture)",
+      "setting": "auto",
+      "quality": "ULTRA",
+      "steps": 56,
+      "pixels": [
+        1440,
+        1440
+      ],
+      "gpuMs": 4.27,
+      "gpuMsMax": 4.54,
+      "jsMs": 0.85,
+      "intervalMs": 16.7
+    },
+    {
+      "viewport": "dashboard 1920x1080@1",
+      "state": "DISCONNECTED (no Core)",
+      "setting": "auto",
+      "quality": "ULTRA",
+      "steps": 56,
+      "pixels": [
+        1672,
+        1672
+      ],
+      "gpuMs": 5.26,
+      "gpuMsMax": 5.71,
+      "jsMs": 1.23,
+      "intervalMs": 37.8
+    }
+  ],
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Laptop GPU (0x0000249D) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "reducedMotion": {
+    "framesDrawnIn2s": 0,
+    "enginesAlive": 1
+  },
+  "contextLoss": {
+    "reportedLost": true,
+    "reportedRestored": true,
+    "framesDrawnAfterRestore": 61
+  }
+}

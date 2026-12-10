@@ -9,6 +9,9 @@ import {
   reactorPose, ringPose, ringsFor, settleHud, spinFor, trianglePath, wavePath, type HudMotion,
 } from './hudModel.ts'
 import type { StartupPhase, VisualState } from './visualCoreMachine.ts'
+import { lab, look } from './engine/reactorLook.ts'
+import { advanceReactor, createReactorFrame } from './engine/reactorState.ts'
+import type { ReactorEngine } from './engine/reactorEngine.ts'
 import { cx } from '../../../lib/cx'
 import styles from './VisualCore.module.css'
 
@@ -23,6 +26,7 @@ const OFFLINE: VisualCoreSemantic = {
   state: 'DISCONNECTED', label: STATE_SPECS.DISCONNECTED.label, detail: null,
   connection: 'disconnected', awaitingSnapshot: false, reason: 'disconnected', partial: false, startup: 'idle', apps: null,
 }
+const SILENT = { output: 0, peak: 0, microphone: 0 }
 const noopSubscribe = () => () => {}
 const offlineSnapshot = () => OFFLINE
 const REDUCED_QUERY = '(prefers-reduced-motion: reduce)'
@@ -119,6 +123,8 @@ function Label({ snap, announced }: { snap: VisualCoreSemantic; announced: strin
 // acceleration) rAF itself fires 200+ times a second, so frames are paced with a timer and rAF only draws one.
 const ACTIVE_FRAME_MS = 33
 const IDLE_FRAME_MS = 66
+// With the engine the GPU is known to be real, so rAF is vsynced: only cap displays faster than 60 Hz.
+const GL_FRAME_MS = 14
 
 const viewBox = (extent: number) => `${-extent} ${-extent} ${extent * 2} ${extent * 2}`
 const ALL_COILS = coilPath(COILS)
@@ -132,10 +138,10 @@ const ReactorPlate = memo(function ReactorPlate({ variant }: { variant: VariantI
   const { extent, tier } = HUD_VARIANTS[variant]
   return (
     <svg className={styles.hud} viewBox={viewBox(extent)} aria-hidden="true" focusable="false">
-      <circle className={styles.plate} r={1.98} />
-      <path d={ALL_COILS} strokeWidth={COIL_WIDTH} opacity={0.13} />
-      <circle className={styles.line} r={1.76} strokeWidth={0.02} opacity={0.8} />
-      <circle className={styles.line} r={1.14} strokeWidth={0.012} opacity={0.5} />
+      <circle data-solid="" className={styles.plate} r={1.98} />
+      <path data-solid="" d={ALL_COILS} strokeWidth={COIL_WIDTH} opacity={0.13} />
+      <circle data-solid="" className={styles.line} r={1.76} strokeWidth={0.02} opacity={0.8} />
+      <circle data-solid="" className={styles.line} r={1.14} strokeWidth={0.012} opacity={0.5} />
       {tier === 3 ? (
         <>
           <circle className={styles.band} r={2.45} strokeWidth={0.3} />
@@ -155,6 +161,27 @@ const BandText = memo(function BandText() {
     <svg data-hud="band" className={cx(styles.hud, styles.bandText)} viewBox={viewBox(side)} aria-hidden="true" focusable="false">
       <path id={id} d={bandTextPath} stroke="none" />
       <text fontSize={13}><textPath href={`#${id}`} textLength={2 * Math.PI * BAND_TEXT_RADIUS - 6}>{BAND_TEXT.repeat(2)}</textPath></text>
+    </svg>
+  )
+})
+
+const SCALE_TICKS = Array.from({ length: 180 }, (_, i) => `M 0 ${i % 5 ? -297.5 : -296} V -300`)
+// Alignment guides on the four axes and a registration cross on each diagonal.
+const GUIDE = 'M 0 -263 V -289'
+const REGISTRATION = 'M -3 -291 H 3 M 0 -294 V -288'
+
+/** Fixed protractor around the projection: plain geometry, 0 at the top. The rings turn against it. */
+const AngleScale = memo(function AngleScale() {
+  const side = HUD_VARIANTS['command-center'].extent * 100
+  return (
+    <svg className={cx(styles.hud, styles.scale)} viewBox={viewBox(side)} aria-hidden="true" focusable="false">
+      {SCALE_TICKS.map((d, i) => <path key={i} d={d} transform={`rotate(${i * 2})`} strokeWidth={i % 5 ? 0.5 : 0.9} />)}
+      {[0, 90, 180, 270].map(deg => <path key={deg} d={GUIDE} transform={`rotate(${deg})`} strokeWidth={0.5} />)}
+      {[45, 135, 225, 315].map(deg => <path key={deg} d={REGISTRATION} transform={`rotate(${deg})`} strokeWidth={0.6} />)}
+      {/* No figure at 180: the state title sits right under it. */}
+      {Array.from({ length: 12 }, (_, i) => i === 6 ? null : (
+        <text key={i} transform={`rotate(${i * 30}) translate(0 -304)`} fontSize={6.5} textAnchor="middle">{String(i * 30).padStart(3, '0')}</text>
+      ))}
     </svg>
   )
 })
@@ -183,14 +210,14 @@ const HudRings = memo(function HudRings({ variant }: { variant: VariantId }) {
           <stop offset="1" className={styles.deepest} />
         </radialGradient>
       </defs>
-      {tier > 1 ? <circle data-hud="glow" r={tier === 3 ? 2.3 : 2.1} fill={`url(#${id}glow)`} /> : null}
-      <path data-hud="coils" stroke={`url(#${id}coil)`} strokeWidth={COIL_WIDTH} />
+      {tier > 1 ? <circle data-solid="" data-hud="glow" r={tier === 3 ? 2.3 : 2.1} fill={`url(#${id}glow)`} /> : null}
+      <path data-solid="" data-hud="coils" stroke={`url(#${id}coil)`} strokeWidth={COIL_WIDTH} />
       {tier > 1 ? (
-        <g data-hud="charge" className={styles.hotStroke}>
+        <g data-solid="" data-hud="charge" className={styles.hotStroke}>
           {CHARGE.map((d, i) => <path key={i} d={d} strokeWidth={COIL_WIDTH * 0.8} opacity={0.3} />)}
         </g>
       ) : null}
-      <g data-hud="triangle">
+      <g data-solid="" data-hud="triangle">
         <path className={styles.triangleBed} d={TRIANGLE} strokeWidth={0.36} fill={`url(#${id}face)`} />
         <path className={styles.deepStroke} d={TRIANGLE} strokeWidth={0.25} />
         {tier > 1 ? <path d={TRIANGLE_INNER} strokeWidth={0.02} opacity={0.8} /> : null}
@@ -198,7 +225,7 @@ const HudRings = memo(function HudRings({ variant }: { variant: VariantId }) {
         {tier > 1 ? <path data-hud="spark" className={styles.hotStroke} d={TRIANGLE} pathLength={1} strokeWidth={0.13} strokeLinecap="round" strokeDasharray="0.07 0.2633" /> : null}
       </g>
       {ringsFor(variant).map(ring => (
-        <g key={ring.id} data-hud="ring" className={ring.warm ? styles.warm : undefined}>
+        <g key={ring.id} data-hud="ring" data-ring={ring.id} className={ring.warm ? styles.warm : undefined}>
           {ring.halo ? <path d={ring.d} strokeWidth={ring.width * 3} opacity={0.14} /> : null}
           {/* Each comet arc is its own stroke: their overlap is what brightens the head. */}
           {ring.id === 'comet'
@@ -259,7 +286,13 @@ function CoreSvg({ startup, state, variant, mode, source }: CoreSvgProps) {
   const glyphGroup = useRef<SVGGElement>(null)
   const ringRefs = useRef<(SVGCircleElement | null)[]>([])
   const hud = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const color = useRef<readonly [number, number, number]>([0, 0, 0])
   const [motion] = useState(createHudMotion)
+  const [reactorFrame] = useState(createReactorFrame)
+  // shortcut: only the large core gets the engine, the always-on overlays keep the cheap SVG reactor; widen the tier if they should match.
+  const [wantGl, setWantGl] = useState(HUD_VARIANTS[variant].tier === 3)
+  const [engine, setEngine] = useState<ReactorEngine | null>(null)
 
   const base: Frame = frameFor({ state, variant, mode, t: 0, level: 0 })
   const extraRings = spec.levelScaleMax > 0 ? Math.max(0, v.levelRings - 1) : 0
@@ -268,15 +301,33 @@ function CoreSvg({ startup, state, variant, mode, source }: CoreSvgProps) {
   // ERROR, STOPPING and reduced motion: no loop, the settled frame is the final one. Offline only the large core turns.
   const animated = mode === 'full' && !!source && spinFor(state, variant) > 0
 
+  // The engine and three.js load on demand. Until they are ready, and wherever there is no real GPU, the SVG reactor shows.
+  useEffect(() => {
+    if (!wantGl || !canvas.current) return
+    let cancelled = false
+    let created: ReactorEngine | null = null
+    import('./engine/reactorEngine.ts').then(module => {
+      if (cancelled || !canvas.current) return
+      created = module.createReactorEngine(canvas.current, HUD_VARIANTS[variant].extent)
+      if (created) setEngine(created); else setWantGl(false)
+    }, () => { if (!cancelled) setWantGl(false) })
+    return () => { cancelled = true; created?.dispose(); setEngine(null) }
+  }, [wantGl, variant])
+
   useLayoutEffect(() => {
     if (!animated || profile.spin === 0) settleHud(motion, state) // levels never outlive the connection
     if (animated) advanceHud(motion, { state, variant, startup: 'idle', level: 0, dtMs: 0 }) // the first frame starts unassembled
+    const rgb = hud.current ? getComputedStyle(hud.current).color.match(/[\d.]+/g) : null
+    if (rgb) color.current = [Number(rgb[0]) / 255, Number(rgb[1]) / 255, Number(rgb[2]) / 255]
+    advanceReactor(reactorFrame, { state, assembled: motion.assembled, brightness: motion.brightness, signals: SILENT, dtMs: 0, settle: !animated }, look)
     paintHud(hud.current, motion, variant)
-  }, [animated, motion, profile, state, variant])
+    engine?.draw(reactorFrame, color.current)
+  }, [animated, engine, motion, profile, reactorFrame, state, variant])
 
   useEffect(() => {
     if (!animated || !source) return
-    const minFrameMs = state === 'IDLE' && HUD_VARIANTS[variant].tier < 3 ? IDLE_FRAME_MS : ACTIVE_FRAME_MS
+    const resting = state === 'IDLE' || state === 'DISCONNECTED' // slow motion: display rate would only cost CPU
+    const minFrameMs = engine && !resting ? GL_FRAME_MS : state === 'IDLE' && HUD_VARIANTS[variant].tier < 3 ? IDLE_FRAME_MS : ACTIVE_FRAME_MS
     let last = 0
     let raf = 0
     let timer = 0
@@ -291,13 +342,30 @@ function CoreSvg({ startup, state, variant, mode, source }: CoreSvgProps) {
         el.setAttribute('transform', `scale(${f.scale * (f.ringScales[i + 1] ?? 1)})`)
       })
     }
-    const loop = (now: number) => {
-      raf = 0
+    const step = (now: number, dtMs: number) => {
       const sig = source.readSignals(now)
       apply(frameFor({ state, variant, mode, t: now, level: sig.output }))
-      advanceHud(motion, { state, variant, startup, level: profile.input ? sig[profile.input] : 0, dtMs: last ? now - last : 0 })
-      last = now
+      advanceHud(motion, { state, variant, startup, level: profile.input ? sig[profile.input] : 0, dtMs })
+      advanceReactor(reactorFrame, { state, assembled: motion.assembled, brightness: motion.brightness, signals: sig, dtMs }, look)
+    }
+    const paint = () => {
       paintHud(hud.current, motion, variant)
+      engine?.draw(reactorFrame, color.current)
+    }
+    if (lab.freezeAt !== null) {
+      // Capture: replay the motion from zero on a fixed 60 Hz clock up to the requested second, and draw that one frame.
+      Object.assign(motion, createHudMotion())
+      Object.assign(reactorFrame, createReactorFrame())
+      const dtMs = 1000 / 60
+      for (let t = 0; t <= lab.freezeAt * 1000; t += dtMs) step(t, t ? dtMs : 0)
+      paint()
+      return
+    }
+    const loop = (now: number) => {
+      raf = 0
+      step(now, last ? now - last : 0)
+      last = now
+      paint()
       timer = window.setTimeout(() => { timer = 0; raf = requestAnimationFrame(loop) }, Math.max(0, minFrameMs - (performance.now() - now)))
     }
     const start = () => { if (!raf && !timer && document.visibilityState === 'visible') raf = requestAnimationFrame(loop) }
@@ -310,13 +378,14 @@ function CoreSvg({ startup, state, variant, mode, source }: CoreSvgProps) {
       stop()
       apply(frameFor({ state, variant, mode: 'reduced', t: 0, level: 0 }))
     }
-  }, [animated, mode, motion, profile, source, spec, startup, state, variant])
+  }, [animated, engine, mode, motion, profile, reactorFrame, source, spec, startup, state, variant])
 
   const glowToken = base.glow
   return (
-    <div ref={hud} className={styles.projector} style={projectorStyle(state, variant)}>
+    <div ref={hud} className={styles.projector} data-reactor={engine ? 'gl' : 'svg'} style={projectorStyle(state, variant)}>
+      {wantGl ? <canvas ref={canvas} className={styles.reactorGl} aria-hidden="true" /> : null}
       <ReactorPlate variant={variant} />
-      {HUD_VARIANTS[variant].tier === 3 ? <BandText /> : null}
+      {HUD_VARIANTS[variant].tier === 3 ? <><AngleScale /><BandText /></> : null}
       <HudRings variant={variant} />
       <div
         className={styles.stage}

@@ -13,7 +13,7 @@ evidence is in-process Node tests only (`ui/node-tests/visual-core-{machine,serv
 const svc = createVisualCoreService({ clock, scheduler })   // both optional; defaults performance.now / setTimeout
 svc.getSnapshot()      // frozen { state, label, detail, connection, awaitingSnapshot, reason, partial }
 svc.subscribe(fn)      // semantic changes only; returns unsubscribe
-svc.readSignals(now?)  // { output, peak, microphone } in 0..1, pulled imperatively (rAF); never notifies
+svc.readSignals(now?)  // { output, peak, microphone, bands?, flux? } in 0..1, pulled imperatively (rAF); never notifies. bands/flux exist only while a fresh output level carries a measured spectrum
 svc.ingest(unknown)    // normalized event or snapshot; false if rejected/disposed
 svc.setConnection(s)   // 'connected' | 'connecting' | 'disconnected' | 'auth-error' | 'incompatible'
 svc.tick()             // advance to the injected clock (the single pending deadline calls this)

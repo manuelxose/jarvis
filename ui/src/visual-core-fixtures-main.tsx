@@ -5,7 +5,8 @@ import './index.css'
 import { VisualCore } from './components/jarvis/visual-core/VisualCore.tsx'
 import { VARIANT_SPECS, type VariantId } from './components/jarvis/visual-core/visualCoreGeometry.ts'
 import { emptyFacts, emptyFences, VISUAL_STATES, type Facts, type VisualState } from './components/jarvis/visual-core/visualCoreMachine.ts'
-import { fakeSource, startupSource, STARTUP_SCENARIOS, type StartupScenario } from './components/jarvis/visual-core/fixtureSource.ts'
+import { audioSource, fakeSource, startupSource, AUDIO_FIXTURES, STARTUP_SCENARIOS, type AudioFixture, type StartupScenario } from './components/jarvis/visual-core/fixtureSource.ts'
+import { lab } from './components/jarvis/visual-core/engine/reactorLook.ts'
 import { createVisualCoreService, type VisualCoreSemantic, type VisualCoreService, type VisualCoreSource } from './services/visual-core-service.ts'
 import { STATE_SPECS } from './components/jarvis/visual-core/visualCoreGeometry.ts'
 import type { MotionMode } from './components/jarvis/visual-core/visualCoreGeometry.ts'
@@ -13,8 +14,8 @@ import type { MotionMode } from './components/jarvis/visual-core/visualCoreGeome
 const VARIANTS = Object.keys(VARIANT_SPECS) as VariantId[]
 const MOTIONS: MotionMode[] = ['full', 'reduced', 'disabled']
 
-function Cell({ state, variant, motion, noSource, scenario }: { state: VisualState; variant: VariantId; motion: MotionMode; noSource?: boolean; scenario?: StartupScenario }) {
-  const source = useMemo(() => (noSource ? undefined : scenario ? startupSource(scenario) : fakeSource(state)), [state, noSource, scenario])
+function Cell({ state, variant, motion, noSource, scenario, audio, amp = 0.5 }: { state: VisualState; variant: VariantId; motion: MotionMode; noSource?: boolean; scenario?: StartupScenario; audio?: AudioFixture; amp?: number }) {
+  const source = useMemo(() => (noSource ? undefined : scenario ? startupSource(scenario) : audio ? audioSource(state, audio, amp) : fakeSource(state)), [state, noSource, scenario, audio, amp])
   return (
     <div data-cell="" data-cell-state={state} data-motion={scenario === 'startup-fast' ? 'fast' : undefined} style={{ padding: 12 }}>
       <VisualCore source={source} variant={variant} motion={motion} />
@@ -240,6 +241,10 @@ function Fixtures() {
   const noSource = q.has('nosource')
   const scenarioParam = q.get('scenario') as StartupScenario | null
   const scenario = scenarioParam && STARTUP_SCENARIOS.includes(scenarioParam) ? scenarioParam : undefined
+  // Capture controls: t freezes the reactor at that second of a fixed clock, udio and mp pick labelled synthetic levels.
+  const audio = AUDIO_FIXTURES.find(a => a === q.get('audio'))
+  const amp = Number(q.get('amp') ?? 0.5)
+  if (q.has('at')) lab.freezeAt = Number(q.get('at'))
 
   if (q.has('perf')) {
     return <PerfFixture variant={variant && VARIANTS.includes(variant) ? variant : 'command-center'} motion={motion && MOTIONS.includes(motion) ? motion : 'full'} />
@@ -267,7 +272,7 @@ function Fixtures() {
     return (
       <main data-fixture="single" style={{ padding: 16, width: 'fit-content' }}>
         <h1 style={{ fontSize: 14 }}>Visual core fixture</h1>
-        <Cell state={s} variant={v} motion={m} noSource={noSource} />
+        <Cell state={s} variant={v} motion={m} noSource={noSource} audio={audio} amp={Number.isFinite(amp) ? amp : 0.5} />
       </main>
     )
   }

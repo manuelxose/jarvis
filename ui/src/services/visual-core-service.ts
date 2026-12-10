@@ -29,7 +29,15 @@ export interface VisualCoreSemantic {
   readonly apps: AppSummary | null
 }
 /** Bounded latest values in 0..1. Never announce these as semantic activity. */
-export interface VisualCoreSignals { readonly output: number; readonly peak: number; readonly microphone: number }
+export interface VisualCoreSignals {
+  readonly output: number
+  readonly peak: number
+  readonly microphone: number
+  /** Measured amplitude of the output in 80-250, 250-800, 800-2500 and 2500-8000 Hz; absent when the Core sent none. */
+  readonly bands?: readonly number[]
+  /** Measured spectral flux of the output against the previous slice. */
+  readonly flux?: number
+}
 export interface VisualCoreDiagnostics { readonly rejected: number; readonly listenerErrors: number; readonly pendingTimers: number; readonly disposed: boolean }
 
 /** Structural contract consumed by renderers. */
@@ -143,7 +151,9 @@ export function createVisualCoreService(options: VisualCoreServiceOptions = {}):
     readSignals(now = clock()) {
       if (disposed) return ZERO
       const v = deriveVisualCore(machine, now)
-      return v.output === 0 && v.peak === 0 && v.microphone === 0 ? ZERO : { output: v.output, peak: v.peak, microphone: v.microphone }
+      if (v.output === 0 && v.peak === 0 && v.microphone === 0) return ZERO
+      const levels = { output: v.output, peak: v.peak, microphone: v.microphone }
+      return v.bands ? { ...levels, bands: v.bands, flux: v.flux ?? 0 } : levels
     },
     ingest(input, receivedAt) {
       // A receivedAt later than the clock cannot be honoured; the machine rejects it.

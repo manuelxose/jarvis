@@ -32,8 +32,12 @@ function normalizeSignal(e: Rec): MachineInput | null {
       return str(e.turn) && str(e.playback) && typeof e.outcome === 'string' && OUTCOMES.includes(e.outcome)
         ? { ...base, kind: 'playback-end', turn: e.turn, playback: e.playback, outcome: e.outcome as 'ended' | 'cancelled' | 'failed' }
         : null
-    case 'output':
-      return str(e.turn) && str(e.playback) && num(e.level) && num(e.peak) ? { ...base, kind: 'output', turn: e.turn, playback: e.playback, level: e.level, peak: e.peak } : null
+    case 'output': {
+      if (!str(e.turn) || !str(e.playback) || !num(e.level) || !num(e.peak)) return null
+      // The spectrum is optional: an older Core sends none, and a malformed one is dropped without losing the level.
+      const bands = Array.isArray(e.bands) && e.bands.length === 4 && e.bands.every(num) ? { bands: e.bands as number[], flux: num(e.flux) ? e.flux : 0 } : null
+      return { ...base, kind: 'output', turn: e.turn, playback: e.playback, level: e.level, peak: e.peak, ...bands }
+    }
     case 'capture':
       return bool(e.active) ? { ...base, kind: 'capture', active: e.active } : null
     case 'microphone':

@@ -62,11 +62,11 @@ export interface HudRing {
 export const HUD_RINGS: readonly HudRing[] = [
   { id: 'collar', tier: 3, d: ticks(60, 1.7, 1.74), width: 0.03, opacity: 0.7, speed: 10 },
   { id: 'teeth', tier: 1, d: ticks(72, 1.8, 1.93), width: 0.055, opacity: 1, speed: -14 },
-  { id: 'shield', tier: 3, d: arcs(2.74, [[8, 72], [96, 18], [120, 50], [206, 30], [244, 7], [255, 7], [266, 7], [290, 46]]), width: 0.07, opacity: 0.75, speed: -10, halo: true },
-  { id: 'warm', tier: 3, d: arcs(2.74, [[178, 20], [342, 16]]), width: 0.07, opacity: 0.95, speed: -10, warm: true },
+  { id: 'shield', tier: 3, d: arcs(2.74, [[8, 72], [96, 18], [120, 50], [206, 30], [244, 7], [255, 7], [266, 7], [290, 46]]), width: 0.03, opacity: 0.75, speed: -10 },
+  { id: 'warm', tier: 3, d: arcs(2.74, [[178, 20], [342, 16]]), width: 0.03, opacity: 0.95, speed: -10, warm: true },
   { id: 'dial', tier: 3, d: ticks(120, 2.82, 2.86, 10, 2.9), width: 0.012, opacity: 0.6, speed: 5 },
   // A comet: each arc is thinner in angle than the one it trails, so the head reads brighter.
-  { id: 'comet', tier: 3, d: [100, 70, 44, 24, 10].map(sweep => arcs(2.64, [[360 - sweep, sweep - 0.01]])).join(' '), width: 0.035, opacity: 0.9, speed: 64 },
+  { id: 'comet', tier: 3, d: [100, 70, 44, 24, 10].map(sweep => arcs(2.64, [[360 - sweep, sweep - 0.01]])).join(' '), width: 0.035, opacity: 0.9, speed: 30 },
   { id: 'outer', tier: 3, d: arcs(2.95, [[20, 128], [172, 58], [252, 92]]), width: 0.018, opacity: 0.85, speed: 9 },
 ]
 
@@ -84,11 +84,11 @@ interface HudProfile { readonly spin: number; readonly brightness: number; reado
 export const HUD_PROFILES: Readonly<Record<VisualState, HudProfile>> = {
   IDLE: { spin: 0.6, brightness: 0.9, input: null },
   LISTENING: { spin: 1.1, brightness: 1, input: 'microphone' },
-  THINKING: { spin: 4, brightness: 1, input: null },
+  THINKING: { spin: 1.8, brightness: 1, input: null },
   SPEAKING: { spin: 1.6, brightness: 1, input: 'output' },
-  EXECUTING: { spin: 6, brightness: 1, input: null },
+  EXECUTING: { spin: 2.4, brightness: 1, input: null },
   SUCCESS: { spin: 1, brightness: 1, input: null },
-  STARTING: { spin: 3, brightness: 1, input: 'output' },
+  STARTING: { spin: 1.6, brightness: 1, input: 'output' },
   ERROR: { spin: 0, brightness: 0.9, input: null },
   DISCONNECTED: { spin: 0, brightness: 0.7, input: null },
   STOPPING: { spin: 0, brightness: 0.5, input: null },

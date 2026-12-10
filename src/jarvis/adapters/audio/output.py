@@ -20,7 +20,7 @@ from typing import Any, AsyncIterator, Callable, Optional
 from jarvis.core.contracts import TurnContext
 from jarvis.core.errors import ProviderUnavailable
 from jarvis.core.turn import TurnCancelled
-from jarvis.observability.core_signals import CoreSignals, pcm_envelope
+from jarvis.observability.core_signals import CoreSignals, pcm_bands, pcm_envelope
 
 
 async def _silent_render(turn_id: str, chunk: bytes) -> None:
@@ -69,6 +69,8 @@ class StreamRenderer:
         self._aborted: deque[str] = deque(maxlen=64)
         self._abort = threading.Event()
         self._playing: Optional[str] = None
+        # Spectrum of the last slice written, kept per turn so the flux of a voice that arrives in pieces stays continuous.
+        self._spectrum: tuple[str, Any] = ("", None)
 
     def abort(self, turn_id: str) -> None:
         self._aborted.append(turn_id)
@@ -132,14 +134,21 @@ class StreamRenderer:
                 piece = samples[start:start + step]
                 stream.write(piece)
                 if self._signals is not None and not self._abort.is_set():
-                    level, peak = pcm_envelope(piece.tobytes())
+                    pcm = piece.tobytes()
+                    level, peak = pcm_envelope(pcm)
+                    before = self._spectrum[1] if self._spectrum[0] == turn_id else None
+                    try:
+                        bands, flux, spectrum = pcm_bands(pcm, rate, channels, before)
+                    except Exception:  # noqa: BLE001 - the spectrum only feeds the visuals; it must never cost the voice
+                        bands, flux, spectrum = None, None, None
+                    self._spectrum = (turn_id, spectrum)
                     latency = getattr(stream, "latency", None)
                     latency_ms = (
                         round(latency * 1000, 1)
                         if isinstance(latency, (int, float)) and not isinstance(latency, bool)
                         else None
                     )
-                    self._signals.output(turn_id, level, peak, age_ms=0, latency_ms=latency_ms)
+                    self._signals.output(turn_id, level, peak, age_ms=0, latency_ms=latency_ms, bands=bands, flux=flux)
         except (getattr(sd, "PortAudioError", OSError), OSError) as error:
             if self._abort.is_set():
                 return  # write interrupted by our own abort

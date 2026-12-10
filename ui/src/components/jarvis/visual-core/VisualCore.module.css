@@ -189,3 +189,65 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The engine draws the energy as light: its canvas is added to the page, never laid over it. The SVG parts it
+   replaces stay in the markup as the fallback for machines without a real GPU. */
+.reactorGl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: screen;
+  /* The bloom reaches the corners of the canvas; the projection itself is round. */
+  mask-image: radial-gradient(circle closest-side, #000 86%, transparent 100%);
+}
+
+.projector[data-reactor='svg'] .reactorGl {
+  visibility: hidden;
+}
+
+/* Structural darkness under the reactor body, so the page grid does not show through the gaps. */
+.projector[data-reactor='gl']::before {
+  content: '';
+  position: absolute;
+  inset: 17%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #02060b 0 62%, rgb(2 6 11 / 0.82) 70%);
+}
+
+.projector[data-reactor='gl'] [data-solid],
+.projector[data-reactor='gl'] [data-ring='teeth'],
+.projector[data-reactor='gl'] [data-ring='collar'],
+.projector[data-reactor='gl'] [data-hud='wave'] {
+  display: none;
+}
+
+/* The centre belongs to the energy. The state glyph and its arc become a status mark in the lower notch of the projection band. */
+.projector[data-reactor='gl'] .stage {
+  position: absolute;
+  top: 85.5%;
+  left: 50%;
+  width: 8.4% !important;
+  translate: -50% -50%;
+  background: none;
+  box-shadow: none !important;
+}
+
+.projector[data-reactor='gl'] .stage * {
+  stroke-width: 0.09;
+}
+
+.projector[data-reactor='gl'] .bandText text {
+  fill-opacity: 0.5;
+  font-size: 9px;
+}
+
+.scale {
+  opacity: 0.55;
+}
+
+.scale text {
+  fill: currentColor;
+  stroke: none;
+  font-family: var(--font-mono);
+}
