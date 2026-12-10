@@ -192,6 +192,25 @@ class AudioOutputQueue:
             "render_timeouts": 0,
         }
         self._current_turn: Optional[str] = None
+        self._changed: Optional[asyncio.Event] = None  # set when the queue drains a chunk or is flushed
+
+    def _notify(self) -> None:
+        if self._changed is not None:
+            self._changed.set()
+
+    async def _wait_change(self) -> None:
+        """Sleep until the worker makes progress instead of polling every millisecond.
+
+        shortcut: cancellation is a threading.Event without callbacks, so a waiter
+        re-checks it every 20 ms; give CancellationToken a callback if barge-in ever needs less.
+        """
+        if self._changed is None:
+            self._changed = asyncio.Event()
+        self._changed.clear()
+        try:
+            await asyncio.wait_for(self._changed.wait(), 0.02)
+        except asyncio.TimeoutError:
+            pass
 
     def state(self) -> dict[str, Any]:
         """Observable queue state for health and telemetry."""
@@ -210,7 +229,7 @@ class AudioOutputQueue:
                 if chunk:
                     while len(self._pending) >= self._max_pending:
                         context.cancellation.raise_if_cancelled()
-                        await asyncio.sleep(0.001)
+                        await self._wait_change()
                     self._pending.append((turn_id, chunk))
                     self._stats["enqueued"] += 1
                     self._wake_worker()
@@ -235,6 +254,7 @@ class AudioOutputQueue:
         else:
             self._pending = deque(item for item in self._pending if item[0] != turn_id)
         self._stats["flushed"] += before - len(self._pending)
+        self._notify()
         # Also cut the chunk already on the device, not just the queued ones.
         target = turn_id or self._current_turn
         if self._signals is not None and target is not None:
@@ -253,6 +273,7 @@ class AudioOutputQueue:
             while self._pending:
                 turn_id, chunk = self._pending.popleft()
                 self._current_turn = turn_id
+                self._notify()  # room for a backpressured producer
                 try:
                     result = self._render(turn_id, chunk)
                     if inspect.isawaitable(result):
@@ -266,13 +287,15 @@ class AudioOutputQueue:
                     # A device error must not wedge the queue; keep draining.
                     self._stats["render_errors"] += 1
                 self._stats["played"] += 1
+                self._notify()
         finally:
             self._current_turn = None
+            self._notify()
 
     async def _wait_drained(self, turn_id: str, context: TurnContext) -> None:
         while self._current_turn == turn_id or any(
             item[0] == turn_id for item in self._pending
         ):
             context.cancellation.raise_if_cancelled()
-            await asyncio.sleep(0.001)
+            await self._wait_change()
         context.cancellation.raise_if_cancelled()

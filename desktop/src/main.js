@@ -147,20 +147,26 @@ function startDesktop(electron, options = {}) {
   }
   // Electron's forward:true mouse forwarding is unreliable on Windows (injected or
   // fast input never reaches a click-through window), so poll the cursor instead.
+  // The renderer hit-test (IPC + elementFromPoint + computed style) only runs when the
+  // cursor moved over the overlay, or every 15 ticks (content can change under a resting
+  // cursor). The poll stops while the overlay is hidden; show() restarts it.
   let tracking = false
   function trackCursor(win) {
     if (tracking || typeof screen.getCursorScreenPoint !== 'function') return
     tracking = true
+    let last = '', resting = 0
     async function tick() {
-      if (stopping || win.isDestroyed()) { tracking = false; return }
+      if (stopping || win.isDestroyed() || !win.isVisible() || !modeManager.getMode().startsWith('OVERLAY_')) { tracking = false; return }
       try {
-        if (win.isVisible() && modeManager.getMode().startsWith('OVERLAY_')) {
-          const point = screen.getCursorScreenPoint(), box = win.getContentBounds()
-          const x = Math.round(point.x - box.x), y = Math.round(point.y - box.y)
-          if (x < 0 || y < 0 || x >= box.width || y >= box.height) setInteractive(win, false)
-          else setInteractive(win, (await win.webContents.executeJavaScript(`(${INTERACTIVE_AT})(${x}, ${y})`)) === true)
+        const point = screen.getCursorScreenPoint(), box = win.getContentBounds()
+        const x = Math.round(point.x - box.x), y = Math.round(point.y - box.y)
+        if (x < 0 || y < 0 || x >= box.width || y >= box.height) { setInteractive(win, false); last = '' }
+        else if (`${x},${y}` !== last || ++resting >= 15) {
+          last = `${x},${y}`
+          resting = 0
+          setInteractive(win, (await win.webContents.executeJavaScript(`(${INTERACTIVE_AT})(${x}, ${y})`)) === true)
         }
-      } catch { /* window closing or renderer reloading: next tick decides */ }
+      } catch { last = '' /* window closing or renderer reloading: next tick decides */ }
       later(tick, 16)
     }
     later(tick, 16)
@@ -588,6 +594,7 @@ function startDesktop(electron, options = {}) {
     }
     stateFile = path.join(app.getPath('userData'), 'window-state.json')
     protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
+    // Measured 2026-12-10: hardware acceleration launches here, but the transparent overlay used no less CPU and ~85 MB more RAM.
     app.disableHardwareAcceleration()
     for (const flag of ['disable-gpu', 'disable-gpu-compositing', 'in-process-gpu']) app.commandLine.appendSwitch(flag)
     // Acceptance probe maps CSS px to physical pixels 1:1; the host may run at 150% display scaling.
