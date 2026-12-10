@@ -1,0 +1,57 @@
+{
+  "frames": 232,
+  "frames_during_speech": 142,
+  "speech_seconds": 7.0,
+  "output_samples": 178,
+  "samples_with_spectrum": 178,
+  "states_seen": [
+    "IDLE",
+    "SPEAKING",
+    "SUCCESS",
+    "THINKING"
+  ],
+  "correlation_level_vs_luminance": {
+    "core": 0.729,
+    "triangle": 0.742,
+    "sectors": 0.723,
+    "outer_field": 0.568
+  },
+  "best_lag_ms": {
+    "core": 80,
+    "triangle": 80,
+    "sectors": 80,
+    "outer_field": 80
+  },
+  "correlation_at_best_lag": {
+    "core": 0.814,
+    "triangle": 0.849,
+    "sectors": 0.849,
+    "outer_field": 0.732
+  },
+  "mean_luminance": {
+    "core": {
+      "silence_before": 161.9,
+      "loud_frames": 195.5,
+      "quiet_frames_inside_speech": 153.6,
+      "silence_after": 136.1
+    },
+    "triangle": {
+      "silence_before": 96.8,
+      "loud_frames": 150.0,
+      "quiet_frames_inside_speech": 100.2,
+      "silence_after": 84.2
+    },
+    "sectors": {
+      "silence_before": 146.9,
+      "loud_frames": 167.3,
+      "quiet_frames_inside_speech": 143.5,
+      "silence_after": 137.2
+    },
+    "outer_field": {
+      "silence_before": 48.3,
+      "loud_frames": 68.0,
+      "quiet_frames_inside_speech": 55.5,
+      "silence_after": 45.0
+    }
+  }
+}

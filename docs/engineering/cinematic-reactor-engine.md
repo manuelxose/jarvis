@@ -152,9 +152,16 @@ IDLE -> THINKING -> SPEAKING -> SUCCESS -> IDLE. Correlation of played level wit
 triangle 0.75, sectors 0.71, outer field 0.61; at the best lag (80 ms; outer field 100 ms) 0.85 / 0.87 / 0.85 / 0.75.
 The device was a silent stand-in: this proves the path from accepted slice to pixels, not audibility.
 
+The same speech played aloud through the real output device (SPEECH_DEVICE=real, MME, 2 channels at 44.1 kHz;
+[speech-sync-real-device/report.json](./cinematic-reactor-evidence/speech-sync-real-device/report.json)): 178 slices
+accepted, all with a spectrum; correlation 0.73 / 0.74 / 0.72 / 0.57, and 0.81 / 0.85 / 0.85 / 0.73 at the 80 ms lag.
+PortAudio reports 183 ms of output latency for that stream, so on this device the light leads the sound by roughly
+100 ms. Nothing compensates for that yet.
+
 ## Limitations
 
-- Not run against the real Core with the real audio device and cloned voice. `SPEECH_DEVICE=real node scripts/speech-sync.mjs <wav> <dir>` plays the test speech aloud through the real device path, but the Python it runs under needs `sounddevice`, which the interpreter used for this report does not have.
+- Not run against the real Core and cloned voice. `SPEECH_DEVICE=real node scripts/speech-sync.mjs <wav> <dir>` plays the test speech aloud through the real device path (done once, see above; it needs `sounddevice` on the Python it runs under). Neither Python on the machine used for this report has the Core's dependencies installed, so the Core itself could not be started there.
+- The light is not delayed by the device latency the Core reports (latency_ms): it leads the sound by about 100 ms on the measured device, more on Bluetooth.
 - The microphone gives a level only (no spectrum); LISTENING reacts to loudness alone.
 - Overlay variants and machines without a real GPU keep the SVG reactor.
 - Committed Playwright snapshots are `-linux`; they were not regenerated here (specs were run with `--ignore-snapshots` on Edge).

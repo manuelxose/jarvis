@@ -4,7 +4,7 @@
 // Then: python scripts/speech_sync_report.py <outDir>
 import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { chromium } from '@playwright/test'
 
@@ -15,7 +15,7 @@ const root = resolve(import.meta.dirname, '..', '..')
 const token = 'speech-sync-evidence'
 
 const server = spawn('python', ['ui/src/testing/fixtures/speech_playback_server.py'], {
-  cwd: root, env: { ...process.env, PYTHONPATH: resolve(root, 'src'), CORE_TEST_TOKEN: token, SPEECH_WAV: resolve(wav) }, stdio: ['ignore', 'pipe', 'inherit'],
+  cwd: root, env: { ...process.env, PYTHONPATH: [resolve(root, 'src'), process.env.PYTHONPATH].filter(Boolean).join(delimiter), CORE_TEST_TOKEN: token, SPEECH_WAV: resolve(wav) }, stdio: ['ignore', 'pipe', 'inherit'],
 })
 const [port, probePort] = await new Promise((ready, reject) => {
   const timer = setTimeout(() => reject(new Error('speech fixture did not start')), 15_000)

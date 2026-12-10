@@ -1,4 +1,4 @@
 # Screen frames of the speech run (44 MB): regenerate with ui/scripts/speech-sync.mjs. strip.png and report.json are kept.
-speech-sync/frame-*.jpg
+speech-sync*/frame-*.jpg
 # Embeds the third-party reference picture, so it stays out of the repository.
 comparison.png
