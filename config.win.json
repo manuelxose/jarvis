@@ -20,7 +20,7 @@
     "provider": "qwen_clone",
     "language": "es",
     "chunk_size": 4,
-    "warmup_wait_seconds": 25
+    "warmup_wait_seconds": 5
   },
   "models": {
     "providers": [
