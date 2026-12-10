@@ -183,10 +183,11 @@ class AutostartTests(unittest.TestCase):
 
         with mock.patch.object(daemon, "run_daemon", fake_run_daemon), \
                 mock.patch.object(daemon, "configure_file_logging", return_value=self.root / "daemon.log"):
-            errors = io.StringIO()
+            errors, environ = io.StringIO(), dict(os.environ)
             code = cli.main(["daemon", *argv], stdout=io.StringIO(), stderr=errors)
         self.assertEqual(code, 0, errors.getvalue())
         self.assertEqual(seen[0].daemon["control_port"], 47999)
+        self.assertEqual(dict(os.environ), environ)  # the numpy thread limit must not reach the apps Jarvis opens
         asyncio.set_event_loop(None)
 
 

@@ -27,9 +27,23 @@ def _emit(out: TextIO, data: Any) -> None:
     out.flush()
 
 
+def _import_numpy_single_threaded() -> None:
+    """Import numpy with one BLAS thread: it reserves memory per thread, 600 MB on a 20-thread PC."""
+    if "OPENBLAS_NUM_THREADS" in os.environ:
+        return
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    try:
+        import numpy  # noqa: F401, PLC0415
+    except ImportError:
+        pass
+    finally:
+        del os.environ["OPENBLAS_NUM_THREADS"]  # the apps Jarvis opens inherit this environment
+
+
 def _daemon(args: Any, config: Any, out: TextIO, err: TextIO) -> int:
     from jarvis.apps.daemon import configure_file_logging, run_daemon  # noqa: PLC0415
 
+    _import_numpy_single_threaded()
     log = configure_file_logging()
     err.write(f"jarvis sentinel running; log: {log}\n")
     try:
