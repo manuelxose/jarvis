@@ -171,4 +171,5 @@ created at runtime and are gitignored.
 `EventHub` publishes versioned, schema-checked events (`activation.*`,
 `startup.*`, `voice.*`, `speech.*`, `agent.*`, `system.metrics`); the schemas live
 in `jarvis.observability.event_hub.SCHEMAS`. Invalid events are dropped and
-logged, never raised. The daemon writes them to `logs\events.jsonl`.
+logged, never raised. The daemon writes them to `logs\events.jsonl`, except audio
+levels, snapshots and `system.metrics`, which repeat too often to be worth keeping.

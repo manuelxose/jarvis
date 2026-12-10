@@ -127,6 +127,21 @@ class GoodbyeIsHeardTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(loop.turns[0].cancelled)  # "Hasta luego" was not cut off
         self.assertEqual(loop.turns[0].response, "Hasta luego. Estaré atento.")
 
+    async def test_name_is_dropped_when_it_was_not_needed(self):
+        from test_voice_loop import _build
+        from jarvis.adapters.fakes import ScriptedSTT
+        from jarvis.adapters.tools.desktop import SleepTool
+        from jarvis.adapters.tools.gateway import ToolGateway
+        from jarvis.core.contracts import Transcript
+
+        frames = [b"\xff\x7f" * 8] + [b"\x00\x00" * 8] * 6
+        loop, manager, _ = _build(frames * 3, stt=ScriptedSTT([Transcript("Jarvis, a dormir", is_final=True)]))
+        manager._tools = ToolGateway([SleepTool(loop.request_stop_after_turn)]).execute
+        loop._activation.note_turn_complete()  # follow-up window open, as right after a reply
+        self.assertFalse(loop._activation.wake_word_required())
+        await asyncio.wait_for(loop.run(), 2)
+        self.assertEqual(loop.turns[0].response, "Hasta luego. Estaré atento.")
+
 
 class MusicAwareListeningTests(unittest.IsolatedAsyncioTestCase):
     async def test_vad_threshold_follows_the_music_and_is_restored(self):

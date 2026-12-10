@@ -1,0 +1,133 @@
+.stage {
+  height: calc(100vh - var(--layout-topbar-height) - 2 * var(--space-5));
+  display: grid;
+  grid-template-columns: clamp(220px, 20vw, 320px) minmax(0, 1fr);
+  gap: var(--space-5);
+  overflow: clip; /* rings entering from outside must not make the page scroll */
+  overflow-clip-margin: 20px; /* the page padding, where the power lines reach the panels */
+}
+
+/* The reactor takes what the state label and the wordmark leave free, in either direction. */
+.projection {
+  position: relative;
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  --reactor-size: min(100cqw, 100cqh - 148px);
+}
+
+.core {
+  position: relative;
+  margin-block: auto; /* a tall, narrow window leaves free height */
+}
+
+.facts {
+  position: absolute;
+  inset: 0 0 148px;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-content: space-between;
+  margin: 0;
+}
+
+.readout {
+  position: relative;
+  padding: var(--space-1) var(--space-3);
+  border-left: 2px solid var(--accent-primary);
+}
+
+.readout:nth-child(even) {
+  text-align: right;
+  border-left: 0;
+  border-right: 2px solid var(--accent-primary);
+}
+
+.readout dt {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.readout dd {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  color: var(--text-primary);
+  animation: lock 420ms var(--motion-ease-standard);
+}
+
+.readout dd::first-letter {
+  text-transform: uppercase;
+}
+
+.readout[data-alert] {
+  border-color: var(--state-warning);
+}
+
+.readout[data-alert] dd {
+  color: var(--state-warning);
+}
+
+/* Power lines from the panels on both sides into the reactor, each carrying a pulse. */
+.bus {
+  position: absolute;
+  inset: 0 0 148px;
+}
+
+.bus i {
+  position: absolute;
+  left: calc(-1 * var(--space-5));
+  width: calc(50% + var(--space-5));
+  height: 1px;
+  overflow: hidden;
+  background: var(--border-strong);
+}
+
+.bus i:nth-child(even) {
+  left: auto;
+  right: calc(-1 * var(--space-5));
+  transform: scaleX(-1);
+}
+
+.bus i:nth-child(1), .bus i:nth-child(2) { top: 34%; }
+.bus i:nth-child(3), .bus i:nth-child(4) { top: 50%; height: 3px; }
+.bus i:nth-child(5), .bus i:nth-child(6) { top: 66%; }
+
+.bus i::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, var(--accent-speaking));
+  animation: feed 2.4s steps(72) infinite backwards;
+}
+
+.bus i:nth-child(2)::after { animation-delay: 1.1s; }
+.bus i:nth-child(3)::after { animation-delay: 0.5s; }
+.bus i:nth-child(4)::after { animation-delay: 1.7s; }
+.bus i:nth-child(5)::after { animation-delay: 0.9s; }
+.bus i:nth-child(6)::after { animation-delay: 0.2s; }
+
+@keyframes feed {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+@keyframes lock {
+  from { opacity: 0; letter-spacing: 0.3em; }
+}
+
+/* Short window: the header already carries the name. */
+@media (max-height: 760px) {
+  .projection { --reactor-size: min(100cqw, 100cqh - 88px); }
+  .projection > :last-child { display: none; }
+  .facts, .bus { inset: 0 0 88px; }
+  .stage > :first-child > :last-child { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .readout dd { animation: none; }
+  .bus i::after { display: none; }
+}

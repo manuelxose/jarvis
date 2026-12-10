@@ -57,8 +57,12 @@ Status key: **BUILT** (implemented, type-checked, lint-clean, used by a prototyp
 
 | Component | Purpose | Status |
 | --- | --- | --- |
-| `VisualCorePlaceholder` | Reserved slot for the future holographic orb — flat CSS blob + glow, swappable for `<canvas>`/R3F later without a layout change | BUILT |
-| `AssistantStatus` | Core + status + headline, compact and full variants | BUILT |
+| `VisualCore` | The live core and its holographic rings, in four sizes | BUILT |
+| `MetricDial` | Live percentage as an instrument dial | BUILT |
+| `CoreLog` | Real state changes of the session, newest first | BUILT |
+| `HostPanels`, `ClockPanel` | This computer's measured load as moving graphs, bars and clock | BUILT |
+| `Wordmark` | J.A.R.V.I.S. and the words behind the initials | BUILT |
+| `HudIcon` | Helmet emblem and section icons | BUILT |
 | `ConversationMessage` | You/Jarvis/tool message bubble | BUILT |
 | `StreamingResponsePlaceholder` | Skeleton-based "Jarvis is responding" placeholder — never fakes partial text | BUILT |
 | `AgentActivityList` | Agent name + detail + state row list, with an explicit empty state | BUILT |

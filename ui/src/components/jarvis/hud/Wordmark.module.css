@@ -1,0 +1,64 @@
+.wordmark {
+  position: relative;
+  padding: 14px var(--space-8); /* room for the glow, which the clip would cut */
+  margin: -14px 0;
+  text-align: center;
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  overflow: hidden;
+}
+
+.letters {
+  font-size: 34px;
+  line-height: 1.1;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  color: var(--text-primary);
+}
+
+.letters span {
+  display: inline-block;
+  text-shadow: 0 0 14px var(--accent-primary);
+  animation: ignite 480ms var(--motion-ease-standard) backwards;
+}
+
+.letters i {
+  font-style: normal;
+  color: var(--accent-primary);
+}
+
+.words {
+  font-size: var(--text-sm);
+  letter-spacing: var(--tracking-widest);
+  color: var(--text-secondary);
+}
+
+.words b {
+  font-weight: var(--weight-regular);
+  color: var(--accent-primary);
+}
+
+.wordmark::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 90px;
+  background: radial-gradient(closest-side, rgb(169 236 255 / 0.4), transparent);
+  animation: pass 6s linear 3s infinite backwards;
+}
+
+@keyframes ignite {
+  0% { opacity: 0; transform: translateY(8px) scale(1.5); }
+  60% { opacity: 1; }
+  75% { opacity: 0.35; }
+}
+
+@keyframes pass {
+  0% { transform: translateX(-100px); }
+  25%, 100% { transform: translateX(700px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letters span { animation: none; }
+  .wordmark::after { display: none; }
+}

@@ -594,9 +594,8 @@ function startDesktop(electron, options = {}) {
     }
     stateFile = path.join(app.getPath('userData'), 'window-state.json')
     protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
-    // Measured 2026-12-10: hardware acceleration launches here, but the transparent overlay used no less CPU and ~85 MB more RAM.
-    app.disableHardwareAcceleration()
-    for (const flag of ['disable-gpu', 'disable-gpu-compositing', 'in-process-gpu']) app.commandLine.appendSwitch(flag)
+    // Hardware acceleration stays on: without it the full-screen Command Center drew 10 frames/s at 4K (26 with it, 2026-12-10).
+    // A machine whose GPU process cannot start can pass --disable-gpu --in-process-gpu before the app path.
     // Acceptance probe maps CSS px to physical pixels 1:1; the host may run at 150% display scaling.
     if (probe || centerProbe || windowProbe || visualProbe) app.commandLine.appendSwitch('force-device-scale-factor', '1')
     if (visualProbe) app.commandLine.appendSwitch('force-prefers-reduced-motion')

@@ -273,11 +273,12 @@ async def serve_events(
             await writer.drain()
         eof = asyncio.ensure_future(reader.read(1024))  # completes (b"") when the client goes away
         getter: Optional[asyncio.Future[dict[str, Any]]] = None
+        due = loop.time() + keepalive_seconds  # a deadline, not an idle timeout: steady system.metrics must not postpone it
         try:
             while True:
                 if getter is None:
                     getter = asyncio.ensure_future(queue.get())
-                done, _ = await asyncio.wait({getter, eof}, timeout=keepalive_seconds, return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait({getter, eof}, timeout=max(0.0, due - loop.time()), return_when=asyncio.FIRST_COMPLETED)
                 if eof in done:
                     return
                 if getter in done:
@@ -286,8 +287,10 @@ async def serve_events(
                     frame = f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
                 else:
                     frame = snapshot_frame() or ": keepalive\n\n"
-                if resync:
+                    due = loop.time() + keepalive_seconds
+                if resync or loop.time() >= due:
                     resync = False
+                    due = loop.time() + keepalive_seconds
                     frame += snapshot_frame()
                 writer.write(frame.encode("utf-8"))
                 await writer.drain()

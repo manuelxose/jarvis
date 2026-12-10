@@ -6,6 +6,10 @@ export const VISUAL_STATES = ['IDLE', 'LISTENING', 'THINKING', 'SPEAKING', 'EXEC
 export type VisualState = typeof VISUAL_STATES[number]
 export const PRIORITY: readonly VisualState[] = ['DISCONNECTED', 'STOPPING', 'ERROR', 'STARTING', 'SPEAKING', 'EXECUTING', 'THINKING', 'LISTENING', 'SUCCESS', 'IDLE']
 export const LEVEL_MAX_AGE_MS = 250
+/** Frequency bands measured on the output: 80-250, 250-800, 800-2500 and 2500-8000 Hz. */
+export const BANDS = 4
+/** A voice that arrives in pieces leaves short silences inside one open playback: the level drops to zero, the state stays. */
+export const SPEECH_GAP_MS = 1500
 export const SNAPSHOT_TIMEOUT_MS = 2000
 export const LIVENESS_MS = 45000
 export const SUCCESS_HOLD_MS = 900
@@ -20,7 +24,9 @@ export type StartupPhase = 'idle' | 'acknowledged' | 'initializing' | 'announcin
  * Normalized output events instead carry total capture+transit age in Envelope.
  */
 export interface Level { readonly level: number; readonly peak: number; readonly ageMs: number }
-export interface Playback { readonly id: string; readonly turn: string; readonly confirmed: true }
+/** latencyMs: how long after accepting a slice the device says it plays it. A duration from one clock, so it can cross the wire. */
+export interface Playback { readonly id: string; readonly turn: string; readonly confirmed: true; readonly latencyMs?: number }
+const MAX_LATENCY_MS = 1000
 export interface Fences {
   readonly cancelled: boolean
   readonly stopped: boolean
@@ -53,9 +59,10 @@ type TurnEvent = { readonly turn: string } & (
   | { readonly kind: 'execution-end'; readonly command: string; readonly ok: boolean }
   | { readonly kind: 'generated'; readonly active: boolean }
   | { readonly kind: 'cancel-turn' }
-  | { readonly kind: 'playback-start'; readonly playback: string; readonly confirmed: true }
+  | { readonly kind: 'playback-start'; readonly playback: string; readonly confirmed: true; readonly latencyMs?: number }
   | { readonly kind: 'playback-end'; readonly playback: string; readonly outcome: 'ended' | 'cancelled' | 'failed' }
-  | { readonly kind: 'output'; readonly playback: string; readonly level: number; readonly peak: number }
+  /** bands and flux are the measured spectrum of the slice (see core_signals.pcm_bands); a Core that predates them sends neither. */
+  | { readonly kind: 'output'; readonly playback: string; readonly level: number; readonly peak: number; readonly bands?: readonly number[]; readonly flux?: number }
 )
 export type NormalizedEvent = Envelope & (TurnEvent
   | { readonly kind: 'capture'; readonly active: boolean }
@@ -82,7 +89,7 @@ export interface NormalizedSnapshot {
   readonly errorRemainingMs: number
 }
 export type MachineInput = NormalizedEvent | NormalizedSnapshot | { readonly kind: 'connection'; readonly status: Connection } | { readonly kind: 'tick' }
-interface ReceivedLevel extends Level { readonly receivedAt: number }
+interface ReceivedLevel extends Level { readonly receivedAt: number; readonly bands?: readonly number[]; readonly flux?: number }
 export interface VisualCoreMachine {
   readonly now: number
   readonly connection: Connection
@@ -142,9 +149,9 @@ function validEvent(v: Record<string, unknown>): v is Record<string, unknown> & 
     case 'execution-start': return id(v.command)
     case 'execution-end': return id(v.command) && bool(v.ok)
     case 'generated': case 'capture': return bool(v.active)
-    case 'playback-start': return id(v.playback) && v.confirmed === true
+    case 'playback-start': return id(v.playback) && v.confirmed === true && (v.latencyMs === undefined || finite(v.latencyMs))
     case 'playback-end': return id(v.playback) && oneOf(v.outcome, ['ended', 'cancelled', 'failed'])
-    case 'output': return id(v.playback) && finite(v.level) && finite(v.peak)
+    case 'output': return id(v.playback) && finite(v.level) && finite(v.peak) && (v.bands === undefined || (Array.isArray(v.bands) && v.bands.length === BANDS && v.bands.every(finite))) && (v.flux === undefined || finite(v.flux))
     case 'microphone': return finite(v.level) && finite(v.peak)
     case 'candidate': return id(v.candidate) && bool(v.active) && hold(v.remainingMs, SNAPSHOT_TIMEOUT_MS)
     case 'startup': return oneOf(v.phase, phases) && bool(v.partial)
@@ -176,7 +183,7 @@ function advance(s: VisualCoreMachine, now: number): VisualCoreMachine {
     n = fence(n, 'candidates', n.candidate.id)
     n = { ...n, candidate: null }
   }
-  if (n.output && n.output.ageMs + now - n.output.receivedAt > LEVEL_MAX_AGE_MS) n = { ...n, output: null, reason: 'stale/unavailable-output' }
+  if (n.output && n.output.ageMs + now - n.output.receivedAt > SPEECH_GAP_MS) n = { ...n, output: null, reason: 'stale/unavailable-output' }
   if (n.microphone && n.microphone.ageMs + now - n.microphone.receivedAt > LEVEL_MAX_AGE_MS) n = { ...n, microphone: null }
   if (n.connection === 'connected' && n.awaitingSince === null && n.lastLiveAt !== null && now - n.lastLiveAt > LIVENESS_MS) n = awaitSnapshot(n, 'awaiting-snapshot')
   if (n.awaitingSince !== null && now - n.awaitingSince >= SNAPSHOT_TIMEOUT_MS) n = { ...n, reason: 'snapshot-timeout' }
@@ -316,7 +323,7 @@ export function transitionVisualCore(previous: VisualCoreMachine, input: unknown
       if (f.playback?.id === e.playback) return s // Idempotent starts never discard a valid sample.
       if (f.playback) s = fence(s, 'playbacks', f.playback.id)
       if (s.fences.overflow) return s
-      return { ...s, facts: { ...f, playback: { id: e.playback, turn: e.turn, confirmed: true } }, output: null }
+      return { ...s, facts: { ...f, playback: { id: e.playback, turn: e.turn, confirmed: true, ...(e.latencyMs === undefined ? null : { latencyMs: Math.min(MAX_LATENCY_MS, Math.max(0, e.latencyMs)) }) } }, output: null }
     case 'playback-end':
       if (f.playback?.id !== e.playback) return reject(s, 'outcome-unconfirmed')
       s = fence(s, 'playbacks', e.playback)
@@ -324,7 +331,8 @@ export function transitionVisualCore(previous: VisualCoreMachine, input: unknown
       return { ...s, facts: { ...f, playback: null, persistentError: f.persistentError || e.outcome === 'failed' }, output: null, microphone: null, reason: e.outcome === 'failed' ? 'stale/unavailable-output' : null }
     case 'output': case 'microphone': {
       if (e.kind === 'output' && (f.playback?.id !== e.playback || f.playback.turn !== e.turn)) return reject(s, 'outcome-unconfirmed')
-      const value = sample({ level: e.level, peak: e.peak, ageMs: e.ageMs }, receivedAt)
+      const measured = sample({ level: e.level, peak: e.peak, ageMs: e.ageMs }, receivedAt)
+      const value: ReceivedLevel = e.kind === 'output' && (e.bands || e.flux !== undefined) ? { ...measured, bands: e.bands?.map(clamp), flux: e.flux === undefined ? undefined : clamp(e.flux) } : measured
       const key = e.kind === 'output' ? 'output' : 'microphone'
       const old = s[key]
       // A higher sequence with an older measurement must not overwrite a newer one.
@@ -343,6 +351,11 @@ export interface VisualCoreView {
   readonly output: number
   readonly peak: number
   readonly microphone: number
+  /** Spectrum of the fresh output sample, when the Core measured one. */
+  readonly bands?: readonly number[]
+  readonly flux?: number
+  /** Output latency the device reported for the playback of the fresh sample. */
+  readonly latencyMs?: number
   readonly partial: boolean
   readonly startup: StartupPhase
   readonly apps: AppSummary | null
@@ -356,14 +369,16 @@ export function deriveVisualCore(s: VisualCoreMachine, now = s.now): VisualCoreV
   const offline = !validClock || s.connection !== 'connected' || s.awaitingSince !== null || s.lastLiveAt === null || now - s.lastLiveAt > LIVENESS_MS
   const stop = s.fences.stopped && !s.fences.cleanedUp
   const safe = !offline && !blocked(s.fences) && !s.facts.persistentError && s.facts.startup !== 'failed' && now >= s.errorUntil
-  const fresh = safe && s.facts.playback !== null && s.output !== null && s.output.ageMs + now - s.output.receivedAt <= LEVEL_MAX_AGE_MS
+  const outputAge = safe && s.facts.playback !== null && s.output !== null ? s.output.ageMs + now - s.output.receivedAt : Infinity
+  const fresh = outputAge <= LEVEL_MAX_AGE_MS
+  const speaking = outputAge <= SPEECH_GAP_MS
   const candidate = s.candidate !== null && now < s.candidate.until
-  const active: Record<VisualState, boolean> = { DISCONNECTED: offline, STOPPING: stop, ERROR: !blocked(s.fences) && (s.facts.persistentError || s.facts.startup === 'failed' || now < s.errorUntil), STARTING: !blocked(s.fences) && (candidate || activeStartup(s.facts)), SPEAKING: fresh, EXECUTING: !blocked(s.fences) && s.facts.executing !== null, THINKING: !blocked(s.fences) && (s.facts.thinking || s.facts.generated), LISTENING: !blocked(s.fences) && s.facts.listening, SUCCESS: !blocked(s.fences) && !s.facts.failedTurn && now < s.successUntil, IDLE: true }
+  const active: Record<VisualState, boolean> = { DISCONNECTED: offline, STOPPING: stop, ERROR: !blocked(s.fences) && (s.facts.persistentError || s.facts.startup === 'failed' || now < s.errorUntil), STARTING: !blocked(s.fences) && (candidate || activeStartup(s.facts)), SPEAKING: speaking, EXECUTING: !blocked(s.fences) && s.facts.executing !== null, THINKING: !blocked(s.fences) && (s.facts.thinking || s.facts.generated), LISTENING: !blocked(s.fences) && s.facts.listening, SUCCESS: !blocked(s.fences) && !s.facts.failedTurn && now < s.successUntil, IDLE: true }
   const appList = s.facts.apps
   const apps = appList ? { ready: appList.filter(a => a.status === 'ready').length, failed: appList.filter(a => a.status === 'failed').length, pending: appList.filter(a => a.status === 'pending').length, total: appList.length } : null
   const state = PRIORITY.find(k => active[k]) ?? 'IDLE'
   const timeout = s.awaitingSince !== null && now - s.awaitingSince >= SNAPSHOT_TIMEOUT_MS
-  const unavailable = !offline && s.facts.playback !== null && !fresh
-  const detail = offline ? (timeout ? 'State unavailable' : 'Awaiting authoritative state') : unavailable ? 'Output telemetry unavailable' : s.facts.generated && !fresh ? 'Speech prepared; output unconfirmed' : state === 'STARTING' ? (candidate && !activeStartup(s.facts) ? 'Confirming activation' : startingDetail[s.facts.startup] ?? null) : s.facts.partial ? 'Ready with limitations' : s.reason === 'outcome-unconfirmed' ? 'Outcome unconfirmed' : null
-  return { state, label: state === 'IDLE' && s.facts.startup === 'ready' ? 'Ready' : labels[state], detail, connection: s.connection, awaitingSnapshot: offline, reason: !validClock ? 'invalid-input' : timeout ? 'snapshot-timeout' : s.fences.overflow ? 'fence-overflow' : s.reason ?? (unavailable ? 'stale/unavailable-output' : null), output: fresh ? s.output!.level : 0, peak: fresh ? s.output!.peak : 0, microphone: safe && s.facts.listening && s.microphone && s.microphone.ageMs + now - s.microphone.receivedAt <= LEVEL_MAX_AGE_MS ? s.microphone.level : 0, partial: s.facts.partial, startup: s.facts.startup, apps }
+  const unavailable = !offline && s.facts.playback !== null && !speaking
+  const detail = offline ? (timeout ? 'State unavailable' : 'Awaiting authoritative state') : unavailable ? 'Output telemetry unavailable' : s.facts.generated && !speaking ? 'Speech prepared; output unconfirmed' : state === 'STARTING' ? (candidate && !activeStartup(s.facts) ? 'Confirming activation' : startingDetail[s.facts.startup] ?? null) : s.facts.partial ? 'Ready with limitations' : s.reason === 'outcome-unconfirmed' ? 'Outcome unconfirmed' : null
+  return { state, label: state === 'IDLE' && s.facts.startup === 'ready' ? 'Ready' : labels[state], detail, connection: s.connection, awaitingSnapshot: offline, reason: !validClock ? 'invalid-input' : timeout ? 'snapshot-timeout' : s.fences.overflow ? 'fence-overflow' : s.reason ?? (unavailable ? 'stale/unavailable-output' : null), output: fresh ? s.output!.level : 0, peak: fresh ? s.output!.peak : 0, bands: fresh ? s.output!.bands : undefined, flux: fresh ? s.output!.flux : undefined, latencyMs: fresh ? s.facts.playback?.latencyMs : undefined, microphone: safe && s.facts.listening && s.microphone && s.microphone.ageMs + now - s.microphone.receivedAt <= LEVEL_MAX_AGE_MS ? s.microphone.level : 0, partial: s.facts.partial, startup: s.facts.startup, apps }
 }

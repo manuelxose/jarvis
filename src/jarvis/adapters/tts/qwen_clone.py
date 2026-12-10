@@ -276,21 +276,31 @@ class QwenCloneTTS:
 
     async def synthesize(self, text: AsyncIterator[str], context: TurnContext) -> AsyncIterator[bytes]:
         warming = self._ready is not None and not self._ready.done() and self._process is not None and self._process.returncode is None
+        segments = aiter(text)
+        segment: Optional[str] = None
         if warming and self._warmup_wait:
-            with suppress(asyncio.TimeoutError, ProviderUnavailable):
-                await asyncio.wait_for(self.wait_ready(), self._warmup_wait)
+            # Ask for the text first: the model answers while the voice loads, instead of after it.
+            deadline = time.monotonic() + self._warmup_wait
+            segment = await anext(segments, None)
+            left = deadline - time.monotonic()
+            if left > 0:
+                with suppress(asyncio.TimeoutError, ProviderUnavailable):
+                    await asyncio.wait_for(self.wait_ready(), left)
         if not (self._ready is not None and self._ready.done() and self._ready.result()):
             # Not transient within this turn: fail over to SAPI at once, no retry.
             reason = self._last_error or "warming up"
             raise ProviderError(f"voice clone worker not ready ({reason})", transient=False, provider=self.name)
         if not self._info.get("profile"):
             raise ProviderConfigError("no voice profile enrolled", provider=self.name)
-        async for segment in text:
+        if segment is None:
+            segment = await anext(segments, None)
+        while segment is not None:
             context.cancellation.raise_if_cancelled()
             segment = segment.strip()
             if segment:
                 async for chunk in self._synthesize_segment(segment, context):
                     yield chunk
+            segment = await anext(segments, None)
 
     async def _synthesize_segment(self, segment: str, context: TurnContext) -> AsyncIterator[bytes]:
         process = self._process

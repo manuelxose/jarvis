@@ -1,50 +1,62 @@
 /*
  * Jarvis design tokens — semantic layer.
  *
- * Phase 2: real values from the selected visual direction ("Adaptive
- * Command" — see docs/design/visual-directions.md). Components reference
- * roles (--surface-panel, --text-primary), never raw hex/px, so a future
- * re-theme only touches this file.
+ * "Stark HUD" direction (see docs/design/visual-directions.md): light drawn
+ * on deep blue-black, ice cyan with amber for work in progress. Components
+ * reference roles (--surface-panel, --text-primary), never raw hex/px.
  */
 
 :root {
   /* Surfaces */
-  --surface-app: #0e1013;
-  --surface-app-gradient: linear-gradient(160deg, #0e1013 0%, #12151a 60%, #0e1013 100%);
-  --surface-panel: #181b21;
-  --surface-panel-soft: #1d2128;
-  --surface-floating: #20242c;
-  --surface-interactive-hover: rgb(255 255 255 / 0.04);
-  --surface-interactive-active: rgb(255 255 255 / 0.07);
-  --surface-selected: rgb(79 209 255 / 0.12);
-  --surface-scrim: rgb(0 0 0 / 0.5);
+  --surface-app: #02070b;
+  /* Top to bottom: film grain, darkened edges, three grid levels, construction circles, the reactor's light on the air. */
+  --surface-app-gradient:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .045 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgb(0 0 0 / 0.5) 100%),
+    linear-gradient(rgb(82 217 255 / 0.014) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgb(82 217 255 / 0.014) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(rgb(82 217 255 / 0.028) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgb(82 217 255 / 0.028) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(rgb(82 217 255 / 0.04) 1px, transparent 1px) 0 0 / 240px 240px,
+    linear-gradient(90deg, rgb(82 217 255 / 0.04) 1px, transparent 1px) 0 0 / 240px 240px,
+    repeating-radial-gradient(circle at 55% 46%, transparent 0 159px, rgb(82 217 255 / 0.03) 159px 160px),
+    radial-gradient(ellipse at 55% 46%, #082030 0%, #04101a 40%, #02070b 76%);
+  --surface-panel: #07131c;
+  --surface-panel-soft: #0b1c28;
+  --surface-floating: #081722;
+  --surface-interactive-hover: rgb(82 217 255 / 0.08);
+  --surface-interactive-active: rgb(82 217 255 / 0.14);
+  --surface-selected: rgb(82 217 255 / 0.14);
+  --surface-scrim: rgb(1 5 8 / 0.72);
 
   /* Text */
-  --text-primary: #eceef2;
-  --text-secondary: #8a8f9a;
-  --text-disabled: #52565f;
-  --text-on-accent: #06090c;
+  --text-primary: #dcf5fd;
+  --text-secondary: #86adbd;
+  --text-disabled: #6b8c9a;
+  --text-on-accent: #031018;
 
   /* Accent (state-driven, from the selected direction) */
-  --accent-listening: #4fd1ff;
-  --accent-speaking: #a78bfa;
-  --accent-processing: #ffb86b;
+  --accent-listening: #52d9ff;
+  --accent-speaking: #b5f1ff;
+  --accent-processing: #e8ad48;
   --accent-primary: var(--accent-listening);
 
   /* Semantic state colors (never used as the only signal — always paired with icon/label) */
   --state-success: #4fd18f;
-  --state-warning: #ffb86b;
-  --state-danger: #ff6b81;
-  --state-info: #4fd1ff;
-  --state-offline: #52565f;
+  --state-warning: #e8ad48;
+  --state-danger: #ef5050;
+  --state-info: #52d9ff;
+  --state-offline: #7396a5;
 
   /* Borders */
-  --border-subtle: rgb(255 255 255 / 0.06);
-  --border-strong: rgb(255 255 255 / 0.12);
-  --border-accent: rgb(79 209 255 / 0.35);
-  --border-danger: rgb(255 107 129 / 0.4);
+  --border-subtle: rgb(82 217 255 / 0.14);
+  --border-strong: rgb(82 217 255 / 0.3);
+  --border-accent: rgb(82 217 255 / 0.75);
+  --border-danger: rgb(239 80 80 / 0.45);
 
   /* Typography */
+  /* Bahnschrift ships with Windows 10+; nothing to bundle or download. */
+  --font-display: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
   --font-sans: -apple-system, "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   --text-xs: 11px;
@@ -78,15 +90,15 @@
   --space-8: 32px;
   --space-10: 40px;
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
   --radius-full: 999px;
   --border-width-hairline: 1px;
 
   --panel-min-width: 280px;
   --window-padding: var(--space-5);
-  --layout-grid-columns: 224px 1fr 300px;
+  --layout-grid-columns: 112px 1fr 300px;
   --layout-topbar-height: 56px;
 
   /* Depth */
@@ -94,11 +106,9 @@
   --elevation-1: 0 1px 2px rgb(0 0 0 / 0.3);
   --elevation-2: 0 8px 24px rgb(0 0 0 / 0.4);
   --elevation-3: 0 20px 50px rgb(0 0 0 / 0.5);
-  /* Glow is reserved for the visual-core placeholder and active-state rings
-     only — never applied to general chrome (fatigue risk, see
-     visual-directions.md's rejection of Direction A's glow-everywhere chrome). */
-  --glow-core: 0 0 40px rgb(79 209 255 / 0.25);
-  --glow-core-inset: inset 0 0 24px rgb(167 139 250 / 0.15);
+  /* Glow belongs to the visual core and active markers only, never to general chrome. */
+  --glow-core: 0 0 40px rgb(82 217 255 / 0.22);
+  --glow-core-inset: inset 0 0 28px rgb(181 241 255 / 0.28);
 
   /* Interaction */
   --focus-ring-width: 2px;
@@ -114,6 +124,7 @@
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-decelerate: cubic-bezier(0, 0, 0, 1);
   --motion-ease-accelerate: cubic-bezier(0.4, 0, 1, 1);
+  --motion-duration-reveal: 620ms;
 
   /* Z-index scale */
   --z-base: 0;
@@ -121,6 +132,8 @@
   --z-floating: 20;
   --z-overlay: 30;
   --z-toast: 40;
+
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -128,6 +141,7 @@
     --motion-duration-fast: 0ms;
     --motion-duration-base: 0ms;
     --motion-duration-slow: 0ms;
+    --motion-duration-reveal: 0ms;
   }
 }
 

@@ -126,6 +126,8 @@ class VoiceLoop:
                         text = await self._capture_utterance(context)
                         if text is None:
                             break
+                else:  # the name is optional here, but people still say it and "a dormir" must match whole
+                    text = self._activation.command_after_wake_word(text) or text
                 if not text:
                     continue
                 if self.on_speech_accepted is not None:

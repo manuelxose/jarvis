@@ -181,7 +181,7 @@
     },
     "snapshot": { "onInitialAndReconnect": true, "timeoutMs": 2000, "restoresStartupProgress": true, "replaysStartup": false, "replaysWelcome": false, "triggersCommands": false, "rule": "Install atomic state, pending/failed app outcomes, terminal fences and sequence watermark. Drop packets <= watermark. Snapshot has authoritative age; cannot mark old amplitude fresh on delivery. Missing/invalid snapshot stays DISCONNECTED with 'State unavailable'. No browser endpoint or polling API is added here." },
     "freshness": {
-      "levelMaxAgeMs": 250, "connectionLivenessBudgetMs": 45000,
+      "levelMaxAgeMs": 250, "speechGapMs": 1500, "connectionLivenessBudgetMs": 45000,
       "clock": "Python monotonic capture age plus bridge transit age and local monotonic elapsed; never subtract independent process clock origins or wall-clock ts. Negative/nonfinite/future age invalid.",
       "stateRule": "Lifecycle facts persist until matching terminal/recovery within live session. Silence is not disconnection. Proposed liveness timeout or failed transport requires a new snapshot, not repeated activate.",
       "onStale": "At age >250ms clear level/peak/gate to zero, stop audio transforms and show static underlying activity with 'Output telemetry unavailable', not SPEAKING.",
@@ -247,7 +247,7 @@
   },
   "traces": [
     { "id": "generated-not-output", "given": { "state": "THINKING" }, "steps": [{ "event": "speech.started", "trace": "t1", "source": "cache" }], "expect": { "state": "THINKING", "static": true, "level": 0, "text": "Speech prepared; output unconfirmed", "diagnostic": "level-absent" } },
-    { "id": "stale-level", "given": { "state": "SPEAKING", "underlying": "THINKING", "playback": "p1", "seq": 3, "level": 0.6 }, "steps": [{ "ageMs": 251 }], "expect": { "state": "THINKING", "static": true, "level": 0, "diagnostic": "level-stale" } },
+    { "id": "stale-level", "given": { "state": "SPEAKING", "underlying": "THINKING", "playback": "p1", "seq": 3, "level": 0.6 }, "steps": [{ "ageMs": 1501 }], "expect": { "state": "THINKING", "static": true, "level": 0, "diagnostic": "level-stale" } },
     { "id": "duplicate-seq", "given": { "seq": 4, "level": 0.5 }, "steps": [{ "seq": 4, "level": 0.9 }], "expect": { "acceptedSequences": [], "level": 0.5, "refreshFreshness": false, "diagnostic": "sequence-duplicate" } },
     { "id": "out-of-order", "given": { "seq": 5, "level": 0.5 }, "steps": [{ "seq": 3, "level": 0.9 }], "expect": { "acceptedSequences": [], "level": 0.5, "diagnostic": "sequence-out-of-order" } },
     { "id": "disconnect-during-speaking", "given": { "state": "SPEAKING", "level": 0.7 }, "steps": [{ "connection": "lost" }, { "event": "output.level", "level": 0.8 }], "expect": { "state": "DISCONNECTED", "level": 0, "static": true, "diagnostic": "disconnected" } },

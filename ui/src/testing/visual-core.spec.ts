@@ -39,7 +39,7 @@ test.describe('Visual core fixtures', () => {
     expect(results.violations).toEqual([])
   })
 
-  test('uses no canvas and requests no WebGL context', async ({ page }) => {
+  test('only the command-center reactor owns a canvas, and it asks for WebGL2 alone', async ({ page }) => {
     await page.addInitScript(() => {
       const w = window as unknown as { __ctx: string[] }
       w.__ctx = []
@@ -51,8 +51,9 @@ test.describe('Visual core fixtures', () => {
     })
     await page.goto(URL)
     await expect(page.locator('[data-cell]').first()).toBeVisible()
-    await expect(page.locator('canvas')).toHaveCount(0)
-    expect(await page.evaluate(() => (window as unknown as { __ctx: string[] }).__ctx)).toEqual([])
+    // The command-center reactor is a GPU shader engine (docs/engineering/cinematic-reactor-engine.md); nothing else may draw to a canvas.
+    await expect(page.locator('canvas:not([data-reactor] canvas)')).toHaveCount(0)
+    expect(await page.evaluate(() => (window as unknown as { __ctx: string[] }).__ctx.filter(type => type !== 'webgl2'))).toEqual([])
   })
 
   test('motion attributes follow setting and OS preference', async ({ page }) => {

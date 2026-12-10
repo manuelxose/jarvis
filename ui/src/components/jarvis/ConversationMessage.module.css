@@ -22,7 +22,7 @@
   margin-bottom: var(--space-1);
 }
 
-/* --text-secondary (#8a8f9a) drops below 4.5:1 on the tinted user bubble —
+/* --text-secondary drops below 4.5:1 on the tinted user bubble —
    use full-contrast text there instead of the neutral-surface secondary tone. */
 .message.user .meta {
   color: var(--text-primary);

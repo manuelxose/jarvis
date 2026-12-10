@@ -4,7 +4,7 @@ import { describe, it } from 'node:test'
 import {
   deriveVisualCore as view, emptyFacts, emptyFences, initialVisualCore,
   transitionVisualCore as step, VISUAL_STATES, PRIORITY, MAX_FENCES,
-  LEVEL_MAX_AGE_MS, SNAPSHOT_TIMEOUT_MS, LIVENESS_MS, SUCCESS_HOLD_MS, ERROR_HOLD_MS,
+  LEVEL_MAX_AGE_MS, SPEECH_GAP_MS, SNAPSHOT_TIMEOUT_MS, LIVENESS_MS, SUCCESS_HOLD_MS, ERROR_HOLD_MS,
   type Facts, type NormalizedSnapshot, type VisualCoreMachine,
 } from '../src/components/jarvis/visual-core/visualCoreMachine.ts'
 
@@ -38,6 +38,7 @@ describe('pure visual core: active facts, not historical priority', () => {
     assert.deepEqual(VISUAL_STATES, spec.states.map(s => s.id))
     assert.deepEqual(PRIORITY, spec.priority.order)
     assert.equal(LEVEL_MAX_AGE_MS, spec.lifecycle.freshness.levelMaxAgeMs)
+    assert.equal(SPEECH_GAP_MS, spec.lifecycle.freshness.speechGapMs)
     assert.equal(SNAPSHOT_TIMEOUT_MS, spec.lifecycle.snapshot.timeoutMs)
     assert.equal(LIVENESS_MS, spec.lifecycle.freshness.connectionLivenessBudgetMs)
     assert.equal(SUCCESS_HOLD_MS, spec.states.find(s => s.id === 'SUCCESS')!.motion.holdMs)
@@ -121,7 +122,7 @@ describe('identity, ordering and bounded terminal fences', () => {
       const n = event(s, { kind: 'output', turn: 't1', playback: 'p1', level: 0.9, peak: 1, seq }, s.now + 200)
       assert.equal(n.watermark, s.watermark); assert.deepEqual(n.output, s.output)
       assert.equal(n.reason, 'stale-sequence')
-      assert.equal(state(tick(n, 51)), 'THINKING')
+      zero(tick(n, 51)); assert.equal(state(tick(n, 1301)), 'THINKING')
     }
   })
 
@@ -378,12 +379,13 @@ describe('authoritative snapshot and clock domains', () => {
     const snap = snapshot({ facts, ageMs: 100, output: { level: 0.7, peak: 1, ageMs: 150 } })
     const base = step(initialVisualCore(1_000_000), { kind: 'connection', status: 'connected' }, 1_000_000)
     const s = step(base, snap, 1_000_010, 1_000_000)
-    assert.equal(state(s), 'THINKING'); zero(s)
-    assert.equal(s.output, null)
+    assert.equal(state(s), 'SPEAKING'); zero(s)
+    const late = step(base, snap, 1_001_260, 1_000_000)
+    assert.equal(state(late), 'THINKING'); assert.equal(late.output, null)
     const boundary = step(base, snap, 1_000_000)
     assert.equal(state(boundary), 'SPEAKING')
     assert.equal(view(boundary).output, 0.7)
-    assert.equal(state(tick(boundary, 1)), 'THINKING')
+    zero(tick(boundary, 1)); assert.equal(state(tick(boundary, 1251)), 'THINKING')
   })
 
   it('same-watermark snapshots cannot refresh ages/holds; rollback or identity reset stays disconnected', () => {
@@ -391,7 +393,7 @@ describe('authoritative snapshot and clock domains', () => {
     const old = s
     s = step(s, snapshot({ watermark: s.watermark, facts: s.facts, output: { level: 0.9, peak: 1, ageMs: 0 } }), s.now + 200)
     assert.equal(s.output?.ageMs, 200)
-    assert.equal(state(tick(s, 51)), 'THINKING')
+    zero(tick(s, 51)); assert.equal(state(tick(s, 1301)), 'THINKING')
     for (const snap of [snapshot({ watermark: old.watermark - 1 }), snapshot({ generation: 0, watermark: old.watermark + 1 }), snapshot({ watermark: old.watermark + 1, facts: { ...old.facts, turn: 'different', playback: null } }), snapshot({ ageMs: LIVENESS_MS + 1 })]) {
       const n = step(old, snap, old.now)
       assert.equal(n.session, old.session); assert.equal(n.generation, old.generation)
@@ -456,7 +458,7 @@ describe('unknown-input validation and measured-output qualification', () => {
       assert.deepEqual(s.output, original.output); assert.equal(s.lastLiveAt, original.lastLiveAt)
       assert.equal(s.reason, 'invalid-input')
     }
-    assert.equal(state(tick(s, 131)), 'THINKING')
+    zero(tick(s, 131)); assert.equal(state(tick(s, 1381)), 'THINKING')
     for (const [level, expected] of [[-0.2, 0], [1.7, 1]]) {
       const n = event(original, { kind: 'output', turn: 't1', playback: 'p1', level, peak: level })
       assert.equal(view(n).output, expected); assert.equal(view(n).peak, expected); assert.equal(n.reason, 'level-invalid')
@@ -468,9 +470,10 @@ describe('unknown-input validation and measured-output qualification', () => {
     let n = event(s, { kind: 'output', turn: 't1', playback: 'p1', level: 1, peak: 1, ageMs: 201 }, s.now + 100)
     assert.deepEqual(n.output, s.output)
     n = event(n, { kind: 'output', turn: 't1', playback: 'p1', level: 1, peak: 1, ageMs: 251 }, s.now + 251)
-    assert.equal(state(n), 'THINKING'); zero(n)
-    assert.equal(state(tick(s, 250)), 'SPEAKING')
-    assert.equal(state(tick(s, 251)), 'THINKING')
+    assert.equal(state(n), 'SPEAKING'); zero(n)
+    assert.ok(view(tick(s, 250)).output > 0)
+    for (const gap of [251, 1500]) { assert.equal(state(tick(s, gap)), 'SPEAKING'); zero(tick(s, gap)) }
+    assert.equal(state(tick(s, 1501)), 'THINKING')
   })
 
   const badValues = ['', ' ', 'x'.repeat(257), null, 5]
@@ -611,7 +614,7 @@ describe('machine-owned adversarial traces use tracked JSON expectations', () =>
 
   const traces: Record<string, () => VisualCoreMachine> = {
     'generated-not-output': () => event(turn(), { kind: 'generated', turn: 't1', active: true }),
-    'stale-level': () => tick(speaking(), 251),
+    'stale-level': () => tick(speaking(), 1501),
     'disconnect-during-speaking': () => event(step(speaking(), { kind: 'connection', status: 'disconnected' }, 10000), { kind: 'output', turn: 't1', playback: 'p1', level: 0.8, peak: 1 }),
     'cancel-late-amplitude': () => {
       let s = speaking(live({ turn: 't1', thinking: true, playback: { id: 'p1', turn: 't1', confirmed: true } }, { watermark: 7 }))

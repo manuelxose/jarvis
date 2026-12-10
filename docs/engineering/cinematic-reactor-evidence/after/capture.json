@@ -1,0 +1,19 @@
+{
+  "base": "http://localhost:5175",
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Laptop GPU (0x0000249D) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "renderers": {
+    "offline": "gl",
+    "booting": "gl",
+    "idle": "gl",
+    "listening": "gl",
+    "thinking": "gl",
+    "speaking-low": "gl",
+    "speaking-medium": "gl",
+    "speaking-high": "gl",
+    "post-speech-silence": "gl",
+    "error": "gl"
+  },
+  "problems": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

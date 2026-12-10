@@ -1,7 +1,6 @@
 .desktop {
   min-height: 100vh;
-  background: var(--surface-app);
-  background-image: var(--surface-app-gradient);
+  background: var(--surface-app-gradient), var(--surface-app);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -14,7 +13,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-1);
   border-radius: var(--radius-full);
   width: fit-content;
 }
@@ -67,6 +66,7 @@
   flex-direction: column;
   gap: 6px;
   background: var(--surface-app);
+  border: var(--border-width-hairline) solid var(--border-strong);
   border-radius: var(--radius-md);
   padding: 6px;
   -webkit-app-region: no-drag;
@@ -78,6 +78,32 @@
   cursor: move;
   font-size: var(--text-xs);
   padding: 2px 8px;
+}
+
+/* The 160 px compact window fits the rings only with the buttons beside them. */
+.nativeCard[data-mode='compact-idle'] {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+
+.nativeCard[data-mode='compact-idle'] .dragHandle {
+  grid-column: 1 / 3;
+}
+
+.nativeCard[data-mode='compact-idle'] .nativeControls {
+  flex-direction: column;
+}
+
+.nativeCard .compact {
+  width: auto;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.nativeCard .expanded {
+  width: auto;
 }
 
 .nativeControls {

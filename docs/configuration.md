@@ -25,7 +25,7 @@ from the environment variable `NAME` at load time, and secrets never appear in
 | `audio` | `sample_rate` (16000), `channels` (1), `input_device` / `output_device` (null = system default), `barge_in` (false: enable only with a headset, there is no echo cancellation). |
 | `activation` | `mode` (`wake_word` \| `push_to_talk` \| `manual` \| `continuous`), `wake_word` (`jarvis`), `cooldown_seconds` (1.2), `conversation_timeout_seconds` (8: follow-up window without the wake word). |
 | `stt` | `provider` (`whisper` \| `sapi` \| `alibaba_qwen`), `model`, `language` (`es`), `device` (`cpu` \| `cuda`), `api_key`. |
-| `tts` | `provider` (`qwen_clone` \| `sapi` \| `alibaba_qwen` \| `local` = Coqui XTTS), `voice`, `language`, `api_key`; for `qwen_clone`: `worker_python`, `profile_dir`, `model`, `chunk_size` (4), `warmup_wait_seconds` (0: how long a reply waits for a still-loading clone before using SAPI); `profile` (`auto` \| `fast` \| `cheap` \| `quality`, default `auto`) and `routing_evidence` (operator-supplied per-provider measurements used to reorder fallback candidates — see [Operator-gated TTS routing](alibaba-qwen.md#operator-gated-tts-routing-no-measured-winner-yet) for the schema and an example; one evidence row's `usd_per_character` also feeds the cost telemetry pricing table for that provider). |
+| `tts` | `provider` (`qwen_clone` \| `sapi` \| `alibaba_qwen` \| `local` = Coqui XTTS), `voice`, `language`, `api_key`; for `qwen_clone`: `worker_python`, `profile_dir`, `model`, `chunk_size` (4), `warmup_wait_seconds` (0: how long a reply waits for a still-loading clone before using SAPI, counted from the start of the reply; the model prepares the answer meanwhile); `profile` (`auto` \| `fast` \| `cheap` \| `quality`, default `auto`) and `routing_evidence` (operator-supplied per-provider measurements used to reorder fallback candidates — see [Operator-gated TTS routing](alibaba-qwen.md#operator-gated-tts-routing-no-measured-winner-yet) for the schema and an example; one evidence row's `usd_per_character` also feeds the cost telemetry pricing table for that provider). |
 | `alibaba` | `region` (`singapore` \| `beijing`), `workspace_id`, `stt_model`, `tts_model`. See [alibaba-qwen.md](alibaba-qwen.md). |
 | `models` | `providers`: ordered list, the first is primary; `max_daily_usd` (1.0): cloud spend cap per day. |
 | `hermes` | `command` (default: bundled Ollama agent child), `timeout_seconds` (300), `restart_max` (3). |
@@ -112,7 +112,9 @@ Run `jarvis startup` to play the whole sequence once and print its timings; see 
 `hotkey` (`ctrl+alt+j`), `wake_word` (false), `wake_word_model` (`hey_jarvis`),
 `control_port` (47811), `input_device`, `session_idle_seconds` (900; 0 = never end
 a silent session), `min_free_vram_mb_for_ollama` (5000: skip the Ollama preload
-when VRAM is tight), `metrics_interval_seconds` (0 = off), `events_log` (true).
+when VRAM is tight), `metrics_interval_seconds` (2: how often the interface receives CPU, memory, disk,
+network and GPU load while it is open; the GPU is read every 10 s and not on battery;
+0 = off), `events_log` (true).
 
 ### `desktop`
 

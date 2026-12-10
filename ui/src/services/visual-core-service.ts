@@ -1,6 +1,6 @@
 import {
   deriveVisualCore, initialVisualCore, transitionVisualCore,
-  LEVEL_MAX_AGE_MS, LIVENESS_MS, SNAPSHOT_TIMEOUT_MS,
+  LEVEL_MAX_AGE_MS, LIVENESS_MS, SNAPSHOT_TIMEOUT_MS, SPEECH_GAP_MS,
   type AppSummary, type Connection, type Reason, type StartupPhase, type VisualCoreMachine, type VisualState,
 } from '../components/jarvis/visual-core/visualCoreMachine.ts'
 
@@ -29,7 +29,17 @@ export interface VisualCoreSemantic {
   readonly apps: AppSummary | null
 }
 /** Bounded latest values in 0..1. Never announce these as semantic activity. */
-export interface VisualCoreSignals { readonly output: number; readonly peak: number; readonly microphone: number }
+export interface VisualCoreSignals {
+  readonly output: number
+  readonly peak: number
+  readonly microphone: number
+  /** Measured amplitude of the output in 80-250, 250-800, 800-2500 and 2500-8000 Hz; absent when the Core sent none. */
+  readonly bands?: readonly number[]
+  /** Measured spectral flux of the output against the previous slice. */
+  readonly flux?: number
+  /** Output latency the device reported for this playback, in ms: the sound is heard that long after the level arrives. */
+  readonly latencyMs?: number
+}
 export interface VisualCoreDiagnostics { readonly rejected: number; readonly listenerErrors: number; readonly pendingTimers: number; readonly disposed: boolean }
 
 /** Structural contract consumed by renderers. */
@@ -72,7 +82,7 @@ function nextDeadline(s: VisualCoreMachine): number {
   at(s.successUntil)
   at(s.errorUntil)
   // Freshness/liveness expire strictly after the cutoff, hence +1 ms.
-  if (s.output && s.facts.playback) at(s.output.receivedAt - s.output.ageMs + LEVEL_MAX_AGE_MS + 1)
+  if (s.output && s.facts.playback) for (const age of [LEVEL_MAX_AGE_MS, SPEECH_GAP_MS]) at(s.output.receivedAt - s.output.ageMs + age + 1)
   if (s.awaitingSince !== null) at(s.awaitingSince + SNAPSHOT_TIMEOUT_MS)
   else if (s.connection === 'connected' && s.lastLiveAt !== null) at(s.lastLiveAt + LIVENESS_MS + 1)
   return d
@@ -143,7 +153,9 @@ export function createVisualCoreService(options: VisualCoreServiceOptions = {}):
     readSignals(now = clock()) {
       if (disposed) return ZERO
       const v = deriveVisualCore(machine, now)
-      return v.output === 0 && v.peak === 0 && v.microphone === 0 ? ZERO : { output: v.output, peak: v.peak, microphone: v.microphone }
+      if (v.output === 0 && v.peak === 0 && v.microphone === 0) return ZERO
+      const levels = { output: v.output, peak: v.peak, microphone: v.microphone }
+      return { ...levels, ...(v.bands ? { bands: v.bands, flux: v.flux ?? 0 } : null), ...(v.latencyMs === undefined ? null : { latencyMs: v.latencyMs }) }
     },
     ingest(input, receivedAt) {
       // A receivedAt later than the clock cannot be honoured; the machine rejects it.

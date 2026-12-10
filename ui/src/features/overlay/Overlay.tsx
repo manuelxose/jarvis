@@ -29,6 +29,7 @@ const FIXTURE_STATE: Record<OverlayMode, VisualState | null> = {
 }
 
 function OverlayCard({ mode, source }: { mode: OverlayMode; source?: VisualCoreSource }) {
+  const bridge = window.jarvisDesktop
   switch (mode) {
     case 'compact-idle':
     case 'listening':
@@ -48,10 +49,10 @@ function OverlayCard({ mode, source }: { mode: OverlayMode; source?: VisualCoreS
     case 'expanded':
       return (
         <FloatingContainer className={styles.expanded}>
-          <div style={{ marginBottom: 'var(--space-3)' }}>
+          <div style={{ marginBottom: 'var(--space-3)', textAlign: 'center' }}>
             <VisualCore source={source} variant="expanded-overlay" />
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxHeight: 260, overflowY: 'auto' }} tabIndex={0}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxHeight: bridge ? 150 : 260, overflowY: 'auto' }} tabIndex={0}>
             {mockConversation.map((m) => (
               <ConversationMessage key={m.id} message={m} />
             ))}
@@ -107,8 +108,8 @@ export function Overlay() {
   return (
     <div className={styles.desktop} data-overlay-root>
       {bridge ? (
-        <section className={styles.nativeCard} data-overlay-interactive aria-label="Jarvis overlay">
-          <div className={styles.dragHandle} data-overlay-drag title="Drag Jarvis">Jarvis · Prototype</div>
+        <section className={styles.nativeCard} data-mode={mode} data-overlay-interactive aria-label="Jarvis overlay">
+          <div className={styles.dragHandle} data-overlay-drag title="Drag Jarvis">J.A.R.V.I.S.{mode === 'expanded' && ' · Sample conversation'}</div>
           <OverlayCard mode={mode} source={source} />
           <div className={styles.nativeControls}>
             <Button onClick={() => bridge.requestMode(mode === 'expanded' ? 'OVERLAY_COMPACT' : 'OVERLAY_EXPANDED')}>

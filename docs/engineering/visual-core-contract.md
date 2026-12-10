@@ -13,7 +13,7 @@ evidence is in-process Node tests only (`ui/node-tests/visual-core-{machine,serv
 const svc = createVisualCoreService({ clock, scheduler })   // both optional; defaults performance.now / setTimeout
 svc.getSnapshot()      // frozen { state, label, detail, connection, awaitingSnapshot, reason, partial }
 svc.subscribe(fn)      // semantic changes only; returns unsubscribe
-svc.readSignals(now?)  // { output, peak, microphone } in 0..1, pulled imperatively (rAF); never notifies
+svc.readSignals(now?)  // { output, peak, microphone, bands?, flux? } in 0..1, pulled imperatively (rAF); never notifies. bands/flux exist only while a fresh output level carries a measured spectrum
 svc.ingest(unknown)    // normalized event or snapshot; false if rejected/disposed
 svc.setConnection(s)   // 'connected' | 'connecting' | 'disconnected' | 'auth-error' | 'incompatible'
 svc.tick()             // advance to the injected clock (the single pending deadline calls this)
@@ -31,8 +31,9 @@ high-rate levels bypass React.
 ## Behaviour
 
 - Selection by active facts: DISCONNECTED > STOPPING > ERROR > STARTING > SPEAKING > EXECUTING > THINKING > LISTENING > SUCCESS > IDLE.
-- SPEAKING requires a confirmed matching device-output playback plus a finite output level at most 250 ms old
-  (core + transit age, injected local clock). Generated speech alone yields THINKING with detail
+- SPEAKING requires a confirmed matching device-output playback plus a finite output level at most 1500 ms old
+  (core + transit age, injected local clock). The level itself counts for 250 ms, so a gap inside a reply shows silence
+  without leaving the state. Generated speech alone yields THINKING with detail
   `Speech prepared; output unconfirmed`; levels are zero.
 - `connected` alone is awaiting-snapshot (DISCONNECTED, zero signals). Only a validated atomic snapshot installs
   state. After 2000 ms the detail is `State unavailable`.
@@ -87,6 +88,11 @@ v1 speech events describe generated-audio orchestration, not audible output. No 
   In full motion one `requestAnimationFrame` loop reads `source.readSignals(now)` and writes transforms through
   refs (no React state per frame); it stops when the document is hidden, on unmount or on a mode change and
   resumes from the current snapshot without catch-up.
+- `hudModel.ts` - pure geometry and motion of the decorative arc reactor around the core. The same loop advances it. It
+  assembles once per mount (2.4 s) and per startup phase; a reconnect does not repeat it. State, label and
+  glyph still change immediately. ERROR, STOPPING and reduced/disabled motion draw one settled frame. So does
+  DISCONNECTED in the overlays; in the Command Center it clears the levels at once and then turns slowly as decoration
+  (owner's decision, 2026-12-10).
 - Root data attributes: `data-state`, `data-variant`, `data-motion` (`full|reduced|disabled`),
   `data-renderer` (`svg|static`). One `role="status" aria-live="polite"` label carries the state text.
 - Motion precedence: user `disabled` > OS `prefers-reduced-motion` > user `reduced` > user `full`.
@@ -122,6 +128,7 @@ AssistantStatus slot) render the same reusable core. The WebGL `JarvisOrb` is re
 
 D059 replay (main process, `desktop/src/core-bridge.js`):
 - Retains the latest `core.snapshot` plus contiguous `core.signal` (seq === last + 1, same session), bound `RETAIN_MAX = 512`.
+- A signal the retained set already covers (seq at or below the last one) is ignored: a periodic snapshot can overtake it.
 - A seq gap, other session or overflow clears the retained set (overflow logs `core-replay-dropped`) until the next snapshot.
 - Cleared whenever the stream is lost, closed, stopped or leaves `connected`.
 - `getReplay()` returns fresh copies with `age_ms` (and nested snapshot output/microphone `age_ms`) increased by the elapsed injected-clock time; stored events are never mutated. Not connected -> `[]`.

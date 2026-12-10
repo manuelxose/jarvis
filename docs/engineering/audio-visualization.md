@@ -18,8 +18,8 @@ Producer: `src/jarvis/observability/core_signals.py` (`CoreSignals`). Both event
 | `turn-start` | `turn` |
 | `turn-end` | `turn`, `ok` |
 | `cancel-turn` | `turn` |
-| `playback-start` | `turn`, `playback`, `confirmed=true`, `latency_ms` |
-| `output` | `turn`, `playback`, `level`, `peak` (0..1, `age_ms` set) |
+| `playback-start` | `turn`, `playback`, `confirmed=true`, `latency_ms` (the output latency the device reports; the UI delays the reactor's light by it, bounded to 0..1000 ms) |
+| `output` | `turn`, `playback`, `level`, `peak` (0..1, `age_ms` set); optional `bands` (four amplitudes 0..1 for 80-250, 250-800, 800-2500 and 2500-8000 Hz of the slice the device just accepted, Hann-windowed 2048-point FFT at the real sample rate) and `flux` (0..1 spectral rise since the previous slice). A consumer that gets a malformed spectrum drops the spectrum and keeps the level. |
 | `playback-end` | `turn`, `playback`, `outcome` = `ended` / `cancelled` / `failed` |
 | `capture` | `active` |
 | `microphone` | `level`, `peak` (`age_ms` set) |

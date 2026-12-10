@@ -80,6 +80,8 @@ function createCoreBridge(options = {}) {
       retained = { snapshot: { event, at }, signals: kept };
     } else if (event.name === 'core.signal' && retained) {
       const last = retained.signals.length ? retained.signals[retained.signals.length - 1].event.seq : retained.snapshot.event.watermark;
+      // A snapshot can overtake signals it already covers; those are late, not a gap.
+      if (event.session === retained.snapshot.event.session && event.seq <= last) return;
       if (event.session !== retained.snapshot.event.session || !Number.isInteger(event.seq) || event.seq !== last + 1) {
         retained = null;
         return;

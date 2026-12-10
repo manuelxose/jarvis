@@ -2,6 +2,7 @@ import asyncio
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
 
@@ -102,6 +103,20 @@ class QwenCloneTTSTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ProviderError):
             async for _ in tts.synthesize(_text("hola"), TurnContext.fresh("t")):
                 pass
+
+    async def test_the_answer_is_prepared_during_the_warmup_wait(self):
+        tts = self._tts("slow_start", warmup_wait_seconds=1)
+        await tts.start()
+
+        async def slow_model():
+            await asyncio.sleep(1)
+            yield "hola"
+            yield "adios"
+
+        started = time.monotonic()
+        chunks = [c async for c in TTSChain([tts, _Sapi()]).synthesize(slow_model(), TurnContext.fresh("t"))]
+        self.assertEqual(chunks, [b"sapi:hola", b"sapi:adios"])  # nothing read while waiting is lost
+        self.assertLess(time.monotonic() - started, 1.8)  # side by side, not 1 + 1
 
     async def test_streams_wav_chunks_per_segment(self):
         tts = self._tts("ok")

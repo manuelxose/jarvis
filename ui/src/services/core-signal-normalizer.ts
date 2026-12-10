@@ -4,8 +4,8 @@ import type { Facts, Fences, Level, MachineInput, NormalizedSnapshot, StartupPha
  * Strict wire -> machine mapping for `core.signal` / `core.snapshot`. Anything else
  * (legacy speech.*, voice.state, unknown kinds, wrong types) is null; the machine
  * still validates ranges and ordering. ageMs is the producer age only: the envelope
- * ts/mono_ms are never compared with local clocks. Playback-start latency_ms is
- * diagnostic and intentionally dropped.
+ * ts/mono_ms are never compared with local clocks. Playback-start latency_ms is a
+ * duration the device reported; it is passed on so the light can wait for the sound.
  */
 
 type Rec = Record<string, unknown>
@@ -27,13 +27,17 @@ function normalizeSignal(e: Rec): MachineInput | null {
     case 'turn-end':
       return str(e.turn) && bool(e.ok) ? { ...base, kind: 'turn-end', turn: e.turn, ok: e.ok } : null
     case 'playback-start':
-      return str(e.turn) && str(e.playback) && e.confirmed === true ? { ...base, kind: 'playback-start', turn: e.turn, playback: e.playback, confirmed: true } : null
+      return str(e.turn) && str(e.playback) && e.confirmed === true ? { ...base, kind: 'playback-start', turn: e.turn, playback: e.playback, confirmed: true, ...(num(e.latency_ms) && e.latency_ms >= 0 ? { latencyMs: e.latency_ms } : null) } : null
     case 'playback-end':
       return str(e.turn) && str(e.playback) && typeof e.outcome === 'string' && OUTCOMES.includes(e.outcome)
         ? { ...base, kind: 'playback-end', turn: e.turn, playback: e.playback, outcome: e.outcome as 'ended' | 'cancelled' | 'failed' }
         : null
-    case 'output':
-      return str(e.turn) && str(e.playback) && num(e.level) && num(e.peak) ? { ...base, kind: 'output', turn: e.turn, playback: e.playback, level: e.level, peak: e.peak } : null
+    case 'output': {
+      if (!str(e.turn) || !str(e.playback) || !num(e.level) || !num(e.peak)) return null
+      // The spectrum is optional: an older Core sends none, and a malformed one is dropped without losing the level.
+      const bands = Array.isArray(e.bands) && e.bands.length === 4 && e.bands.every(num) ? { bands: e.bands as number[], flux: num(e.flux) ? e.flux : 0 } : null
+      return { ...base, kind: 'output', turn: e.turn, playback: e.playback, level: e.level, peak: e.peak, ...bands }
+    }
     case 'capture':
       return bool(e.active) ? { ...base, kind: 'capture', active: e.active } : null
     case 'microphone':

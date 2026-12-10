@@ -1,13 +1,16 @@
 """Sentinel daemon: activation -> startup -> session -> sleep, control socket, hotkey, VRAM guard."""
 
 import asyncio
+import importlib.util
 import json
 import os
 import socket
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from collections import namedtuple
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -813,6 +816,55 @@ class SessionLifecycleTests(SentinelCase):
         self.assertIn("runtime_stop", [e[0] for e in EVENTS])
         self.assertEqual([e[0] for e in EVENTS][-1], "mixer_stop")
         self.assertEqual(sentinel.voice.holders, frozenset())
+
+
+CpuTimes = namedtuple("CpuTimes", "user idle")
+
+
+requires_psutil = unittest.skipUnless(importlib.util.find_spec("psutil"), "psutil not installed")
+
+
+class HostMetricsTests(unittest.IsolatedAsyncioTestCase):
+    @requires_psutil
+    def test_load_and_rates_survive_a_change_of_thread(self):
+        times = iter([[CpuTimes(100.0, 100.0)], [CpuTimes(103.0, 101.0)]])
+        net = iter([SimpleNamespace(bytes_recv=1000, bytes_sent=0), SimpleNamespace(bytes_recv=5000, bytes_sent=0)])
+        sampler = daemon.HostMetrics()
+        with mock.patch("psutil.cpu_times", lambda percpu: next(times)), mock.patch("psutil.net_io_counters", lambda: next(net)),                 mock.patch("psutil.disk_io_counters", return_value=None), mock.patch("psutil.sensors_battery", return_value=None),                 mock.patch("jarvis.adapters.tools.desktop.gpu_status", return_value={"util_percent": 5.0}) as gpu,                 mock.patch.object(daemon.time, "monotonic", side_effect=[50.0, 52.0]):
+            results = []
+            for _ in range(2):
+                thread = threading.Thread(target=lambda: results.append(sampler.sample()))
+                thread.start()
+                thread.join()
+        self.assertNotIn("net_down_bps", results[0]["host"])
+        self.assertEqual((results[1]["cpu_percent"], results[1]["host"]["cores"]), (75.0, [75.0]))
+        self.assertEqual(results[1]["host"]["net_down_bps"], 2000)
+        self.assertNotIn("disk_read_bps", results[1]["host"])
+        self.assertEqual(gpu.call_count, 1)  # a process launch: read every 10 s, not on every sample
+        self.assertNotIn("battery_percent", results[1]["host"])  # no battery: nothing is made up
+        self.assertGreater(results[1]["host"]["processes"], 0)
+
+    def test_volumes_skip_the_ones_that_do_not_answer(self):
+        def usage(mount):
+            if mount == "D:\\":
+                raise PermissionError("locked")
+            return SimpleNamespace(free=30, total=100)
+
+        parts = [SimpleNamespace(mountpoint="C:\\", fstype="NTFS", opts="rw,fixed"), SimpleNamespace(mountpoint="D:\\", fstype="NTFS", opts="rw,fixed"),
+                 SimpleNamespace(mountpoint="E:\\", fstype="", opts="cdrom")]
+        fake = SimpleNamespace(disk_partitions=lambda all: parts, disk_usage=usage)
+        self.assertEqual(daemon._volumes(fake), [{"mount": "C:\\", "free": 30, "total": 100}])
+
+    @requires_psutil
+    def test_on_battery_the_gpu_is_left_asleep(self):
+        with mock.patch("psutil.sensors_battery", return_value=SimpleNamespace(power_plugged=False)),                 mock.patch("jarvis.adapters.tools.desktop.gpu_status") as gpu:
+            self.assertIsNone(daemon.HostMetrics().sample()["gpu"])
+        gpu.assert_not_called()
+
+    def test_metrics_stay_out_of_the_event_log(self):
+        written = []
+        daemon._skip_high_rate(written.append)({"name": "system.metrics"})
+        self.assertEqual(written, [])
 
 
 class CoreSignalWiringTests(SentinelCase):

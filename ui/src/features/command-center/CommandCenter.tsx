@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { DesktopMode } from '../../shell/jarvis-desktop'
 import { ConfirmationCard } from '../../components/interaction/ConfirmationCard'
 import controlStyles from '../../components/interaction/ConfirmationCard.module.css'
@@ -9,12 +9,13 @@ import { Sidebar, type SidebarItem } from '../../components/layout/Sidebar'
 import { TopBar } from '../../components/layout/TopBar'
 import { Panel } from '../../components/layout/Panel'
 import { IconButton } from '../../components/foundations/IconButton'
-import { EmptyState } from '../../components/data/EmptyState'
 import { CommandPalette, type Command } from '../../components/interaction/CommandPalette'
-import { AgentActivityList } from '../../components/jarvis/AgentActivity'
+import { CoreLog } from '../../components/jarvis/CoreLog'
+import { ClockPanel, GraphicsPanel } from '../../components/jarvis/hud/HostPanels'
+import { VoicePanel } from '../../components/jarvis/hud/VoicePanel'
 import { StatusIndicator, type AssistantState } from '../../components/foundations/StatusIndicator'
-import { mockAgents } from '../../mocks/fixtures'
 import { useJarvisEvents, type ConnectionStatus } from '../../app/useJarvisEvents'
+import type { VisualState } from '../../components/jarvis/visual-core/visualCoreMachine'
 import { OverviewWorkspace, type WorkspaceProps } from './workspaces/OverviewWorkspace'
 import { ConversationWorkspace } from './workspaces/ConversationWorkspace'
 import { MemoryWorkspace } from './workspaces/MemoryWorkspace'
@@ -23,16 +24,17 @@ import { AgentsWorkspace } from './workspaces/AgentsWorkspace'
 import { DevelopmentWorkspace } from './workspaces/DevelopmentWorkspace'
 import { MediaWorkspace } from './workspaces/MediaWorkspace'
 import { SettingsWorkspace } from './workspaces/SettingsWorkspace'
+import styles from './CommandCenter.module.css'
 
 const WORKSPACES: SidebarItem[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'conversation', label: 'Conversation' },
-  { id: 'memory', label: 'Memory' },
-  { id: 'system', label: 'System' },
-  { id: 'agents', label: 'Agents' },
-  { id: 'development', label: 'Development' },
-  { id: 'media', label: 'Media' },
-  { id: 'settings', label: 'Settings' },
+  { id: 'overview', label: 'Overview', icon: 'overview' },
+  { id: 'conversation', label: 'Conversation', icon: 'conversation' },
+  { id: 'memory', label: 'Memory', icon: 'memory' },
+  { id: 'system', label: 'System', icon: 'system' },
+  { id: 'agents', label: 'Agents', icon: 'agents' },
+  { id: 'development', label: 'Development', icon: 'development' },
+  { id: 'media', label: 'Media', icon: 'media' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
 ]
 
 const WORKSPACE_COMPONENTS: Record<string, (props: WorkspaceProps) => React.JSX.Element> = {
@@ -44,6 +46,12 @@ const WORKSPACE_COMPONENTS: Record<string, (props: WorkspaceProps) => React.JSX.
   development: DevelopmentWorkspace,
   media: MediaWorkspace,
   settings: SettingsWorkspace,
+}
+
+// The same source as the core itself. voice.state reports whether the voice model is loaded, not what Jarvis is doing.
+const INDICATOR: Record<VisualState, AssistantState> = {
+  IDLE: 'idle', LISTENING: 'listening', THINKING: 'processing', SPEAKING: 'speaking', EXECUTING: 'executing',
+  SUCCESS: 'idle', ERROR: 'error', DISCONNECTED: 'offline', STARTING: 'processing', STOPPING: 'idle',
 }
 
 const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
@@ -74,8 +82,9 @@ function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
 
 export function CommandCenter() {
   const [activeWorkspace, setActiveWorkspace] = useState('overview')
-  const { status, voiceState, speaking, metrics, core } = useJarvisEvents()
-  const assistantState: AssistantState = status === 'connected' ? voiceState : 'offline'
+  const { status, host, core } = useJarvisEvents()
+  const snapshot = useSyncExternalStore(core.subscribe, core.getSnapshot)
+  const assistantState = INDICATOR[snapshot.state]
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [desktopMode, setDesktopMode] = useState<DesktopMode | null>(null)
   const [desktopMessage, setDesktopMessage] = useState('')
@@ -216,6 +225,7 @@ export function CommandCenter() {
           <TopBar
             title="Jarvis Command Center"
             state={assistantState}
+            stateLabel={snapshot.label}
             actions={
               <>
                 <ConnectionIndicator status={status} />
@@ -225,8 +235,8 @@ export function CommandCenter() {
                 </>}
                 <button type="button" className={controlStyles.toolbarControl} disabled={status !== 'connected' || pending} onClick={(e) => openControl('activate', e.currentTarget)}>Activate</button>
                 <button type="button" className={controlStyles.toolbarControl} disabled={status !== 'connected' || pending} onClick={(e) => openControl('sleep', e.currentTarget)}>Sleep</button>
-                <IconButton aria-label="Open command palette (Ctrl+K)" onClick={() => setPaletteOpen(true)}>
-                  ⌘K
+                <IconButton aria-label="Open command palette (Ctrl+K)" style={{ width: 56 }} onClick={() => setPaletteOpen(true)}>
+                  <span style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>Ctrl K</span>
                 </IconButton>
               </>
             }
@@ -236,20 +246,11 @@ export function CommandCenter() {
         sidebar={<Sidebar items={WORKSPACES} activeId={activeWorkspace} onSelect={setActiveWorkspace} />}
         right={
           <>
-            <Panel title="System">
-              {metrics ? (
-                metrics.map((m) => (
-                  <div key={m.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-sm)', padding: '4px 0' }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>{m.label}</span>
-                    <span style={{ fontFamily: 'var(--font-mono)' }}>{m.value}</span>
-                  </div>
-                ))
-              ) : (
-                <EmptyState title="No live metrics" description="Waiting for system.metrics from the daemon." />
-              )}
-            </Panel>
-            <Panel title="Agents (sample data)">
-              <AgentActivityList entries={mockAgents} />
+            <ClockPanel sample={host.at(-1)} />
+            <GraphicsPanel history={host} />
+            <VoicePanel core={core} />
+            <Panel title="Activity">
+              <CoreLog core={core} />
             </Panel>
           </>
         }
@@ -257,11 +258,14 @@ export function CommandCenter() {
         {desktopMessage && <p className={controlStyles.result} role="status">{desktopMessage}</p>}
         {controlMessage && <p className={controlStyles.result} role="status">{controlMessage}</p>}
         {activeWorkspace !== 'overview' && (
-          <div style={{ marginBottom: 'var(--space-4)' }}>
-            <StatusIndicator state={assistantState} />
+          <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--state-warning)' }}>
+            <StatusIndicator state={assistantState} label={snapshot.label} />
+            {activeWorkspace !== 'settings' && 'Sample data. This section is not connected to Jarvis yet.'}
           </div>
         )}
-        <Workspace state={assistantState} speaking={status === 'connected' && speaking} core={core} />
+        <div key={activeWorkspace} className={styles.workspace}>
+          <Workspace core={core} host={host} />
+        </div>
       </AppFrame>
       <CommandPalette commands={commands} open={paletteOpen} onOpenChange={setPaletteOpen} />
       <ConfirmationCard action={action} pending={pending} available={status === 'connected'} error={controlError} onCancel={closeControl} onConfirm={confirmControl} />

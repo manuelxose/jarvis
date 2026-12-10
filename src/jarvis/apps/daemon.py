@@ -51,11 +51,11 @@ _BLOCK = 320  # 20 ms at 16 kHz
 
 
 def _skip_high_rate(sink):
-    """Keep per-slice level telemetry and snapshots out of the JSONL log; lifecycle kinds are still logged."""
+    """Keep level telemetry, snapshots and host metrics out of the JSONL log; lifecycle kinds are still logged."""
 
     def write(event: dict) -> None:
         name = event.get("name")
-        if name == "core.snapshot" or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
+        if name in ("core.snapshot", "system.metrics") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
             return
         sink(event)
 
@@ -348,6 +348,7 @@ class Sentinel:
             unsubscribe = lambda: None  # noqa: E731
         self._spawn(self.voice.start_always())
         self._spawn(self._maintenance())
+        self._spawn(self._publish_metrics(1 if self.config.daemon.get("events_log", True) else 0))
         try:
             while not self._stop.is_set():
                 self._output_status = "warming"
@@ -389,18 +390,28 @@ class Sentinel:
         return await asyncio.to_thread(self._build_runtime)
 
     async def _maintenance(self) -> None:
-        """Every 30 s: GPU-pressure eviction and optional host metrics."""
-        metrics_every = float(self.config.daemon.get("metrics_interval_seconds", 0))
-        last_metrics = 0.0
+        """Every 30 s: GPU-pressure eviction."""
         while True:
-            await asyncio.sleep(min(30.0, metrics_every) if metrics_every > 0 else 30.0)
+            await asyncio.sleep(30.0)
             try:
                 await self.voice.check_pressure()
-                if metrics_every > 0 and time.monotonic() - last_metrics >= metrics_every:
-                    last_metrics = time.monotonic()
-                    hub.publish("system.metrics", **await asyncio.to_thread(_metrics))
             except Exception:  # noqa: BLE001 - maintenance never kills the sentinel
                 logger.debug("maintenance failed", exc_info=True)
+
+    async def _publish_metrics(self, own_listeners: int) -> None:
+        """Host metrics for the interface, sampled only while something besides our own log is listening."""
+        every = float(self.config.daemon.get("metrics_interval_seconds", 2))
+        if every <= 0:
+            return
+        sampler = HostMetrics()
+        while True:
+            await asyncio.sleep(every)
+            if hub.listeners <= own_listeners:
+                continue
+            try:
+                hub.publish("system.metrics", **await asyncio.to_thread(sampler.sample))
+            except Exception:  # noqa: BLE001 - metrics never kill the sentinel
+                logger.debug("host metrics failed", exc_info=True)
 
     def _get_mixer(self) -> Any:
         if self._mixer is None:
@@ -696,12 +707,79 @@ class Sentinel:
         self.sleep()
 
 
-def _metrics() -> dict[str, Any]:
-    import psutil  # noqa: PLC0415
+class HostMetrics:
+    """``system.metrics`` payloads. CPU load and the rates cover the time since the previous sample (the first: since boot)."""
 
-    from jarvis.adapters.tools.desktop import gpu_status  # noqa: PLC0415
+    GPU_SECONDS = 10.0  # nvidia-smi is a process launch, and it wakes a sleeping laptop GPU
+    VOLUME_SECONDS = 30.0  # free space moves slowly, and asking a sleeping drive may wake it
 
-    return {"cpu_percent": psutil.cpu_percent(0.2), "ram_percent": psutil.virtual_memory().percent, "gpu": gpu_status()}
+    def __init__(self) -> None:
+        self._volumes: list[dict[str, Any]] = []
+        self._volumes_at = float("-inf")
+        self._counters: Optional[tuple[float, Any, Any]] = None
+        self._cpu: Optional[list[tuple[float, float]]] = None
+        self._gpu: Optional[dict[str, Any]] = None
+        self._gpu_at = float("-inf")
+
+    def sample(self) -> dict[str, Any]:
+        import psutil  # noqa: PLC0415
+
+        from jarvis.adapters.tools.desktop import gpu_status  # noqa: PLC0415
+
+        now = time.monotonic()
+        battery = psutil.sensors_battery()
+        if battery is not None and not battery.power_plugged:
+            self._gpu = None
+        elif now - self._gpu_at >= self.GPU_SECONDS:
+            self._gpu, self._gpu_at = gpu_status(), now
+        # Not psutil.cpu_percent: it remembers the previous reading per thread, and to_thread changes threads.
+        cpu = [(sum(core), core.idle) for core in psutil.cpu_times(percpu=True)]
+        cores = [round(100 * min(1.0, max(0.0, 1 - (idle - old_idle) / max(total - old_total, 0.001))), 1)
+                 for (total, idle), (old_total, old_idle) in zip(cpu, self._cpu or [(0.0, 0.0)] * len(cpu))]
+        self._cpu = cpu
+        memory = psutil.virtual_memory()
+        disk = psutil.disk_usage(Path.home().anchor)
+        if now - self._volumes_at >= self.VOLUME_SECONDS:
+            self._volumes, self._volumes_at = _volumes(psutil), now
+        swap = psutil.swap_memory()
+        host: dict[str, Any] = {
+            "cores": cores, "ram_used": memory.used, "ram_total": memory.total,
+            "disk_free": disk.free, "disk_total": disk.total, "uptime_s": round(time.time() - psutil.boot_time()),
+            "swap_used": swap.used, "swap_total": swap.total, "processes": len(psutil.pids()), "volumes": self._volumes,
+        }
+        charge = getattr(battery, "percent", None)
+        if charge is not None:
+            host["battery_percent"], host["battery_plugged"] = round(charge), bool(battery.power_plugged)
+        frequency = psutil.cpu_freq()
+        if frequency:
+            host["cpu_mhz"] = round(frequency.current)
+        io, net = psutil.disk_io_counters(), psutil.net_io_counters()
+        if net:
+            host["net_down_total"], host["net_up_total"] = net.bytes_recv, net.bytes_sent
+        if self._counters is not None:
+            then, last_io, last_net = self._counters
+            seconds = max(now - then, 0.001)
+            rate = lambda new, old: round(max(0, new - old) / seconds)  # noqa: E731 - counters restart when a device goes away
+            if io and last_io:
+                host["disk_read_bps"], host["disk_write_bps"] = rate(io.read_bytes, last_io.read_bytes), rate(io.write_bytes, last_io.write_bytes)
+            if net and last_net:
+                host["net_down_bps"], host["net_up_bps"] = rate(net.bytes_recv, last_net.bytes_recv), rate(net.bytes_sent, last_net.bytes_sent)
+        self._counters = (now, io, net)
+        return {"cpu_percent": round(sum(cores) / max(1, len(cores)), 1), "ram_percent": memory.percent, "gpu": self._gpu, "host": host}
+
+
+def _volumes(psutil: Any) -> list[dict[str, Any]]:
+    """Free and total bytes of each fixed volume. One that does not answer is left out, never guessed."""
+    rows = []
+    for part in psutil.disk_partitions(all=False):
+        if not part.fstype or "cdrom" in part.opts:
+            continue
+        try:
+            usage = psutil.disk_usage(part.mountpoint)
+        except OSError:
+            continue
+        rows.append({"mount": part.mountpoint, "free": usage.free, "total": usage.total})
+    return rows[:6]
 
 
 def _release_models(runtime: JarvisRuntime) -> None:
