@@ -35,6 +35,8 @@ function metricRows(event: SystemMetrics): MetricRow[] {
 
 function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsState {
   const signal = foldOrbSignal({ state: prev.voiceState, speaking: prev.speaking }, event)
+  // core.signal level telemetry arrives at 20-50 Hz: keep the same object so React skips the re-render.
+  if (event.name !== 'system.metrics' && signal.state === prev.voiceState && signal.speaking === prev.speaking) return prev
   return {
     ...prev,
     voiceState: signal.state,

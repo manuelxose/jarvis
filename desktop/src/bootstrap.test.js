@@ -257,6 +257,7 @@ function harness(t, config = {}) {
     }
     setPosition(...args) { this.positions.push(args) }
     getBounds() { return { ...this.bounds } }
+    getContentBounds() { return { ...this.bounds } }
     getNormalBounds() { return { ...this.normalBounds } }
     loadURL(url) {
       this.webContents.mainFrame.url = url
@@ -1131,4 +1132,31 @@ test('renderer IPC exposes no Core quit/stop path', async t => {
   const win = h.wins[0]
   assert.deepEqual(await h.handlers.get('core:control')(h.owned(win), 'quit'), { ok: false, error: 'unsupported action' })
   assert.equal(h.coreBridge.stopCalls, undefined)
+})
+
+test('overlay cursor hit-test runs on movement (plus a slow refresh), and the poll stops while hidden', async t => {
+  const h = harness(t)
+  let cursor = { x: -500, y: -500 }, polls = 0
+  h.screen.getCursorScreenPoint = () => { polls++; return { ...cursor } }
+  await h.tick(0)
+  const overlay = h.wins.find(w => w.settings.title === 'Jarvis overlay')
+  const hits = () => overlay.webContents.scripts.filter(s => s.includes('elementFromPoint')).length
+  assert.ok(overlay.isVisible())
+  const box = overlay.getContentBounds()
+  cursor = { x: box.x + 10, y: box.y + 10 }
+  await h.tick(16 * 10) // cursor resting over the overlay: one hit-test, not ten
+  assert.equal(hits(), 1)
+  cursor = { x: box.x + 11, y: box.y + 10 }
+  await h.tick(16)
+  assert.equal(hits(), 2)
+  await h.tick(16 * 15) // content may change under a resting cursor: periodic refresh
+  assert.equal(hits(), 3)
+  h.control.requestMode('HIDDEN')
+  await h.tick(16 * 2)
+  const stopped = polls
+  await h.tick(16 * 30)
+  assert.equal(polls, stopped)
+  h.control.requestMode('OVERLAY_COMPACT')
+  await h.tick(16 * 3)
+  assert.ok(polls > stopped, 'showing the overlay restarts the poll')
 })

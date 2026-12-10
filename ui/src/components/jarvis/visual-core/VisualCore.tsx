@@ -109,10 +109,10 @@ function Label({ snap, announced }: { snap: VisualCoreSemantic; announced: strin
   )
 }
 
-// Minimum ms between drawn frames. Live audio level needs display rate, rotation looks smooth at 30 fps and a
-// slow few-percent breath at 15. Without GPU vsync (the shell disables acceleration) rAF itself fires 200+ times a
-// second, so frames are paced with a timer and rAF is only used to draw one.
-const LEVEL_FRAME_MS = 12
+// Minimum ms between drawn frames. Live audio level needs display rate (60 Hz panels: frames faster than 16 ms are
+// never shown), rotation looks smooth at 30 fps and a slow few-percent breath at 15. Without GPU vsync (the shell
+// disables acceleration) rAF itself fires 200+ times a second, so frames are paced with a timer and rAF only draws one.
+const LEVEL_FRAME_MS = 16
 const ROTATION_FRAME_MS = 33
 const BREATH_FRAME_MS = 66
 

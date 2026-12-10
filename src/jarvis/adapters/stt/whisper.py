@@ -117,7 +117,9 @@ class WhisperSTT:
         )
 
     async def transcribe(self, audio: AsyncIterator[bytes], context: TurnContext) -> AsyncIterator[Transcript]:
-        model = self._load_model()
+        loop = asyncio.get_running_loop()
+        # Loading (or waiting on the warm-up's lock) takes seconds: never on the event loop.
+        model = self._model or await loop.run_in_executor(None, self._load_model)
 
         import numpy as np  # noqa: PLC0415
 
@@ -132,8 +134,6 @@ class WhisperSTT:
             kwargs["language"] = self.language
         if self.hotwords:
             kwargs["hotwords"] = self.hotwords
-
-        loop = asyncio.get_running_loop()
 
         def _transcribe() -> str:
             segments, _ = model.transcribe(audio_array, **kwargs)
