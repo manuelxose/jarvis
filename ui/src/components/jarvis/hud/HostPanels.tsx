@@ -4,11 +4,11 @@ import { Panel } from '../../layout/Panel'
 import styles from './HostPanels.module.css'
 
 /** Measured values over time. A new sample slides the whole trace one step to the left until the next one arrives. */
-function Trace({ values, max, at, flip }: { values: readonly number[]; max: number; at: number; flip?: boolean }) {
+function Trace({ values, max, at, flip, mini }: { values: readonly number[]; max: number; at: number; flip?: boolean; mini?: boolean }) {
   const points = tracePoints(values, max)
   const first = points.slice(0, points.indexOf(','))
   return (
-    <div className={styles.trace} data-flip={flip || undefined} data-empty={values.length ? undefined : ''} aria-hidden="true">
+    <div className={styles.trace} data-flip={flip || undefined} data-mini={mini || undefined} data-empty={values.length ? undefined : ''} aria-hidden="true">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
         {values.length > 1 ? (
           <g key={at} className={styles.slide}>
@@ -26,6 +26,8 @@ function Fact({ name, value }: { name: string; value: string }) {
 }
 
 const bar = (share: number): CSSProperties => ({ transform: `scaleX(${Math.min(1, Math.max(0, share)).toFixed(3)})` })
+const rate = (bytes: number | null | undefined) => (bytes === null || bytes === undefined ? '--' : `${formatBytes(bytes)}/s`)
+const count = (value: number | null | undefined, unit = '') => (value === null || value === undefined ? '--' : `${value.toFixed(0)}${unit}`)
 
 /** Left column of the Overview. Every number is measured on this computer; without data the panels say so. */
 export function HostPanels({ history }: { history: readonly HostSample[] }) {
@@ -36,6 +38,9 @@ export function HostPanels({ history }: { history: readonly HostSample[] }) {
   const up = history.map(h => h.netUp ?? 0)
   const peak = Math.max(10_240, ...down, ...up) // an idle link stays flat instead of magnifying noise
   const diskUsed = now?.diskTotal && now.diskFree !== null ? 1 - now.diskFree / now.diskTotal : null
+  const activity = history.map(h => (h.diskRead ?? 0) + (h.diskWrite ?? 0))
+  // An older daemon names no volumes: the system disk it does report is the one row.
+  const volumes = now?.volumes.length ? now.volumes : now?.diskTotal && now.diskFree !== null ? [{ mount: 'Disk', free: now.diskFree, total: now.diskTotal }] : []
   const waiting = now ? null : <span className={styles.waiting}>Awaiting data</span>
   return (
     <div className={styles.column}>
@@ -46,28 +51,45 @@ export function HostPanels({ history }: { history: readonly HostSample[] }) {
             <span key={i} data-high={load >= 85 || undefined}><i style={{ transform: `scaleY(${Math.max(0.04, load / 100).toFixed(2)})` }} /></span>
           ))}
         </div>
+        <dl className={styles.facts}>
+          <Fact name="Clock" value={now?.cpuMhz ? `${(now.cpuMhz / 1000).toFixed(2)} GHz` : '--'} />
+          <Fact name="Processes" value={count(now?.processes)} />
+          <Fact name="Peak" value={cpu.length ? `${Math.max(...cpu).toFixed(0)}%` : '--'} />
+        </dl>
       </Panel>
       <Panel title="Memory" action={waiting ?? <strong className={styles.big}>{now!.ram.toFixed(0)}%</strong>}>
+        <Trace values={history.map(h => h.ram)} max={100} at={at} mini />
         <div className={styles.segments} data-high={(now?.ram ?? 0) >= 90 || undefined} aria-hidden="true"><i style={bar((now?.ram ?? 0) / 100)} /></div>
         <dl className={styles.facts}>
           <Fact name="In use" value={formatBytes(now?.ramUsed ?? null)} />
           <Fact name="Installed" value={formatBytes(now?.ramTotal ?? null)} />
+          <Fact name="Page file" value={formatBytes(now?.swapUsed ?? null)} />
         </dl>
       </Panel>
       <Panel title="Network" className={styles.tall} action={waiting}>
         <Trace values={down} max={peak} at={at} />
         <Trace values={up} max={peak} at={at} flip />
         <dl className={styles.facts}>
-          <Fact name="Down" value={now && now.netDown !== null ? `${formatBytes(now.netDown)}/s` : '--'} />
-          <Fact name="Up" value={now && now.netUp !== null ? `${formatBytes(now.netUp)}/s` : '--'} />
+          <Fact name="Down" value={rate(now?.netDown)} />
+          <Fact name="Up" value={rate(now?.netUp)} />
+        </dl>
+        <dl className={styles.facts}>
+          <Fact name="Received" value={formatBytes(now?.netDownTotal ?? null)} />
+          <Fact name="Sent" value={formatBytes(now?.netUpTotal ?? null)} />
         </dl>
       </Panel>
       <Panel title="Storage" action={waiting ?? <strong className={styles.big}>{diskUsed === null ? '--' : `${Math.floor(diskUsed * 100)}%`}</strong>}>
-        <div className={styles.segments} data-high={(diskUsed ?? 0) >= 0.9 || undefined} aria-hidden="true"><i style={bar(diskUsed ?? 0)} /></div>
+        <Trace values={activity} max={Math.max(1_048_576, ...activity)} at={at} mini />
+        {volumes.length ? volumes.map(v => (
+          <div key={v.mount} className={styles.volume}>
+            <span>{v.mount.replace(/\\$/, '')}</span>
+            <div className={styles.segments} data-high={1 - v.free / v.total >= 0.9 || undefined} aria-hidden="true"><i style={bar(1 - v.free / v.total)} /></div>
+            <span>{formatBytes(v.free)} free</span>
+          </div>
+        )) : <div className={styles.segments} aria-hidden="true"><i style={bar(0)} /></div>}
         <dl className={styles.facts}>
-          <Fact name="Free" value={formatBytes(now?.diskFree ?? null)} />
-          <Fact name="Read" value={now && now.diskRead !== null ? `${formatBytes(now.diskRead)}/s` : '--'} />
-          <Fact name="Write" value={now && now.diskWrite !== null ? `${formatBytes(now.diskWrite)}/s` : '--'} />
+          <Fact name="Read" value={rate(now?.diskRead)} />
+          <Fact name="Write" value={rate(now?.diskWrite)} />
         </dl>
       </Panel>
     </div>
@@ -91,7 +113,27 @@ export function ClockPanel({ sample }: { sample?: HostSample }) {
       <dl className={styles.facts}>
         <Fact name="Date" value={now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} />
         <Fact name="Uptime" value={formatUptime(sample?.uptimeS ?? null)} />
-        <Fact name="GPU temp" value={sample && sample.gpuTemperature !== null ? `${sample.gpuTemperature.toFixed(0)} °C` : '--'} />
+        <Fact name="Power" value={sample && sample.batteryPercent !== null ? `${sample.batteryPercent}% ${sample.batteryPlugged ? 'mains' : 'battery'}` : '--'} />
+      </dl>
+    </Panel>
+  )
+}
+
+/** The graphics processor as the daemon reads it every ten seconds. On battery it is not asked, so the laptop GPU can sleep. */
+export function GraphicsPanel({ history }: { history: readonly HostSample[] }) {
+  const now = history.at(-1)
+  const gpu = now?.gpu ?? null
+  const memory = gpu?.memoryUsed !== null && gpu?.memoryUsed !== undefined && gpu.memoryTotal ? gpu.memoryUsed / gpu.memoryTotal : null
+  const status = !now ? 'Awaiting data' : gpu ? null : now.batteryPlugged === false ? 'Not read on battery' : 'No reading'
+  return (
+    <Panel title="Graphics" action={status ? <span className={styles.waiting}>{status}</span> : <strong className={styles.big}>{count(gpu?.util, '%')}</strong>}>
+      {gpu?.name ? <p className={styles.device}>{gpu.name.replace(/^NVIDIA (GeForce )?/, '')}</p> : null}
+      <Trace values={gpu ? history.map(h => h.gpu?.util ?? 0) : []} max={100} at={now?.at ?? 0} mini />
+      <div className={styles.segments} data-high={(memory ?? 0) >= 0.9 || undefined} aria-hidden="true"><i style={bar(memory ?? 0)} /></div>
+      <dl className={styles.facts}>
+        <Fact name="Video memory" value={gpu ? `${formatBytes(gpu.memoryUsed)} of ${formatBytes(gpu.memoryTotal)}` : '--'} />
+        <Fact name="Temp" value={now && now.gpuTemperature !== null ? `${now.gpuTemperature.toFixed(0)} °C` : '--'} />
+        <Fact name="Clock" value={count(gpu?.clockMhz, ' MHz')} />
       </dl>
     </Panel>
   )

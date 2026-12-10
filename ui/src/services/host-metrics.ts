@@ -16,11 +16,33 @@ export interface HostSample {
   readonly netUp: number | null
   readonly uptimeS: number | null
   readonly gpuTemperature: number | null
+  readonly swapUsed: number | null
+  readonly swapTotal: number | null
+  readonly processes: number | null
+  readonly cpuMhz: number | null
+  readonly batteryPercent: number | null
+  readonly batteryPlugged: boolean | null
+  /** Bytes through the network since this computer started. */
+  readonly netDownTotal: number | null
+  readonly netUpTotal: number | null
+  readonly volumes: readonly HostVolume[]
+  /** Null when the daemon has no reading: no NVIDIA GPU, or on battery, where it does not wake the GPU to ask. */
+  readonly gpu: HostGpu | null
 }
+
+export interface HostVolume { readonly mount: string; readonly free: number; readonly total: number }
+export interface HostGpu { readonly name: string | null; readonly util: number | null; readonly memoryUsed: number | null; readonly memoryTotal: number | null; readonly clockMhz: number | null }
 
 export const HOST_HISTORY = 40
 
 const num = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
+const megabytes = (value: unknown) => { const mb = num(value); return mb === null ? null : mb * 1_048_576 }
+
+function volume(value: unknown): HostVolume[] {
+  const v = (value ?? {}) as Record<string, unknown>
+  const free = num(v.free), total = num(v.total)
+  return typeof v.mount === 'string' && free !== null && total ? [{ mount: v.mount, free: Math.min(free, total), total }] : []
+}
 
 export function hostSample(event: SystemMetrics): HostSample {
   const host = event.host ?? {}
@@ -35,6 +57,15 @@ export function hostSample(event: SystemMetrics): HostSample {
     netDown: num(host.net_down_bps), netUp: num(host.net_up_bps),
     uptimeS: num(host.uptime_s),
     gpuTemperature: num(event.gpu?.temperature_c),
+    swapUsed: num(host.swap_used), swapTotal: num(host.swap_total),
+    processes: num(host.processes), cpuMhz: num(host.cpu_mhz),
+    batteryPercent: num(host.battery_percent), batteryPlugged: typeof host.battery_plugged === 'boolean' ? host.battery_plugged : null,
+    netDownTotal: num(host.net_down_total), netUpTotal: num(host.net_up_total),
+    volumes: Array.isArray(host.volumes) ? host.volumes.flatMap(volume) : [],
+    gpu: event.gpu ? {
+      name: typeof event.gpu.name === 'string' ? event.gpu.name : null, util: num(event.gpu.util_percent),
+      memoryUsed: megabytes(event.gpu.memory_used_mb), memoryTotal: megabytes(event.gpu.memory_total_mb), clockMhz: num(event.gpu.sm_clock_mhz),
+    } : null,
   }
 }
 

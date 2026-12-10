@@ -9,11 +9,10 @@ import { Sidebar, type SidebarItem } from '../../components/layout/Sidebar'
 import { TopBar } from '../../components/layout/TopBar'
 import { Panel } from '../../components/layout/Panel'
 import { IconButton } from '../../components/foundations/IconButton'
-import { EmptyState } from '../../components/data/EmptyState'
 import { CommandPalette, type Command } from '../../components/interaction/CommandPalette'
 import { CoreLog } from '../../components/jarvis/CoreLog'
-import { MetricDial } from '../../components/jarvis/MetricDial'
-import { ClockPanel } from '../../components/jarvis/hud/HostPanels'
+import { ClockPanel, GraphicsPanel } from '../../components/jarvis/hud/HostPanels'
+import { VoicePanel } from '../../components/jarvis/hud/VoicePanel'
 import { StatusIndicator, type AssistantState } from '../../components/foundations/StatusIndicator'
 import { useJarvisEvents, type ConnectionStatus } from '../../app/useJarvisEvents'
 import type { VisualState } from '../../components/jarvis/visual-core/visualCoreMachine'
@@ -83,7 +82,7 @@ function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
 
 export function CommandCenter() {
   const [activeWorkspace, setActiveWorkspace] = useState('overview')
-  const { status, metrics, host, core } = useJarvisEvents()
+  const { status, host, core } = useJarvisEvents()
   const snapshot = useSyncExternalStore(core.subscribe, core.getSnapshot)
   const assistantState = INDICATOR[snapshot.state]
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -248,15 +247,8 @@ export function CommandCenter() {
         right={
           <>
             <ClockPanel sample={host.at(-1)} />
-            <Panel title="System">
-              {metrics ? (
-                <div style={{ display: 'flex', justifyContent: 'space-around', gap: 'var(--space-2)' }}>
-                  {metrics.map((m) => <MetricDial key={m.label} {...m} />)}
-                </div>
-              ) : (
-                <EmptyState title="No live metrics" description="Waiting for system.metrics from the daemon." />
-              )}
-            </Panel>
+            <GraphicsPanel history={host} />
+            <VoicePanel core={core} />
             <Panel title="Activity">
               <CoreLog core={core} />
             </Panel>

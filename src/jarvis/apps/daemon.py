@@ -711,8 +711,11 @@ class HostMetrics:
     """``system.metrics`` payloads. CPU load and the rates cover the time since the previous sample (the first: since boot)."""
 
     GPU_SECONDS = 10.0  # nvidia-smi is a process launch, and it wakes a sleeping laptop GPU
+    VOLUME_SECONDS = 30.0  # free space moves slowly, and asking a sleeping drive may wake it
 
     def __init__(self) -> None:
+        self._volumes: list[dict[str, Any]] = []
+        self._volumes_at = float("-inf")
         self._counters: Optional[tuple[float, Any, Any]] = None
         self._cpu: Optional[list[tuple[float, float]]] = None
         self._gpu: Optional[dict[str, Any]] = None
@@ -736,11 +739,23 @@ class HostMetrics:
         self._cpu = cpu
         memory = psutil.virtual_memory()
         disk = psutil.disk_usage(Path.home().anchor)
+        if now - self._volumes_at >= self.VOLUME_SECONDS:
+            self._volumes, self._volumes_at = _volumes(psutil), now
+        swap = psutil.swap_memory()
         host: dict[str, Any] = {
             "cores": cores, "ram_used": memory.used, "ram_total": memory.total,
             "disk_free": disk.free, "disk_total": disk.total, "uptime_s": round(time.time() - psutil.boot_time()),
+            "swap_used": swap.used, "swap_total": swap.total, "processes": len(psutil.pids()), "volumes": self._volumes,
         }
+        charge = getattr(battery, "percent", None)
+        if charge is not None:
+            host["battery_percent"], host["battery_plugged"] = round(charge), bool(battery.power_plugged)
+        frequency = psutil.cpu_freq()
+        if frequency:
+            host["cpu_mhz"] = round(frequency.current)
         io, net = psutil.disk_io_counters(), psutil.net_io_counters()
+        if net:
+            host["net_down_total"], host["net_up_total"] = net.bytes_recv, net.bytes_sent
         if self._counters is not None:
             then, last_io, last_net = self._counters
             seconds = max(now - then, 0.001)
@@ -751,6 +766,20 @@ class HostMetrics:
                 host["net_down_bps"], host["net_up_bps"] = rate(net.bytes_recv, last_net.bytes_recv), rate(net.bytes_sent, last_net.bytes_sent)
         self._counters = (now, io, net)
         return {"cpu_percent": round(sum(cores) / max(1, len(cores)), 1), "ram_percent": memory.percent, "gpu": self._gpu, "host": host}
+
+
+def _volumes(psutil: Any) -> list[dict[str, Any]]:
+    """Free and total bytes of each fixed volume. One that does not answer is left out, never guessed."""
+    rows = []
+    for part in psutil.disk_partitions(all=False):
+        if not part.fstype or "cdrom" in part.opts:
+            continue
+        try:
+            usage = psutil.disk_usage(part.mountpoint)
+        except OSError:
+            continue
+        rows.append({"mount": part.mountpoint, "free": usage.free, "total": usage.total})
+    return rows[:6]
 
 
 def _release_models(runtime: JarvisRuntime) -> None:

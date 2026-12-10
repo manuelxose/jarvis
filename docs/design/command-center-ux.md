@@ -28,7 +28,7 @@ Two navigation paths to the same destination, deliberately:
 
 ## Right rail (persistent context)
 
-Local time (with uptime and GPU temperature), System (live CPU/RAM/GPU dials) and Activity (the real state changes of this session, newest first). This rail answers "what is Jarvis doing" without leaving the current workspace.
+Local time (with uptime and power source), Graphics (GPU load over time, video memory, temperature and clock, read every ten seconds and not at all on battery), Voice (the measured output level and spectrum, the microphone level and the device delay; still while nothing sounds) and Activity (the real state changes of this session, newest first). The left column of the Overview shows processor, memory, network and storage the same way: every figure is measured on this computer by the daemon, and a value the daemon does not send reads `--`. This rail answers "what is Jarvis doing" without leaving the current workspace.
 
 ## Assistant state
 

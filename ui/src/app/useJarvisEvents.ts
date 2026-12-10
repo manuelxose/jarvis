@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AssistantState } from '../components/foundations/StatusIndicator'
-import type { JarvisEvent, SystemMetrics } from '../protocol/events'
+import type { JarvisEvent } from '../protocol/events'
 import { foldOrbSignal, INITIAL_SIGNAL } from '../components/jarvis/orb/orbModel'
 import { getLaunchEndpoint } from '../services/endpoint'
 import { createSseTransport } from '../services/sse-transport'
@@ -12,28 +12,15 @@ import { HOST_HISTORY, hostSample, type HostSample } from '../services/host-metr
 export type ConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected' | 'auth-failure' | 'incompatible-version'
 
 const STATUSES: readonly string[] = ['connected', 'connecting', 'reconnecting', 'disconnected', 'auth-failure', 'incompatible-version']
-export interface MetricRow {
-  label: string
-  value: string
-  percent: number
-}
 export interface JarvisEventsState {
   status: ConnectionStatus
   voiceState: AssistantState
   speaking: boolean
-  metrics: MetricRow[] | null
   /** Recent host samples, oldest first. */
   host: readonly HostSample[]
 }
 export type JarvisEventsResult = JarvisEventsState & { core: VisualCoreSource }
 
-function metricRows(event: SystemMetrics): MetricRow[] {
-  const row = (label: string, percent: number): MetricRow => ({ label, value: `${percent.toFixed(0)}%`, percent })
-  const rows = [row('CPU', event.cpu_percent), row('RAM', event.ram_percent)]
-  const gpu = event.gpu?.util_percent
-  if (typeof gpu === 'number') rows.push(row('GPU', gpu))
-  return rows
-}
 
 function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsState {
   const signal = foldOrbSignal({ state: prev.voiceState, speaking: prev.speaking }, event)
@@ -43,7 +30,7 @@ function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsSta
     ...prev,
     voiceState: signal.state,
     speaking: signal.speaking,
-    ...(event.name === 'system.metrics' && { metrics: metricRows(event), host: [...prev.host, hostSample(event)].slice(-HOST_HISTORY) }),
+    ...(event.name === 'system.metrics' && { host: [...prev.host, hostSample(event)].slice(-HOST_HISTORY) }),
   }
 }
 
@@ -53,8 +40,7 @@ function applyStatus(prev: JarvisEventsState, status: ConnectionStatus): JarvisE
   if (status !== 'connected') {
     next.voiceState = INITIAL_SIGNAL.state
     next.speaking = INITIAL_SIGNAL.speaking
-    next.metrics = null // old numbers must not pass for live ones
-    next.host = []
+    next.host = [] // old numbers must not pass for live ones
   }
   return next
 }
@@ -65,7 +51,6 @@ export function useJarvisEvents(): JarvisEventsResult {
     status: window.jarvisDesktop?.core ? 'connecting' : getLaunchEndpoint() ? 'connecting' : 'disconnected',
     voiceState: INITIAL_SIGNAL.state,
     speaking: INITIAL_SIGNAL.speaking,
-    metrics: null,
     host: [],
   }))
 

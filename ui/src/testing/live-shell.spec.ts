@@ -47,8 +47,8 @@ test.describe('live shell', () => {
     expect(page.url()).not.toContain('token')
     await expect(page.getByTestId('live-status')).toContainText(/Connected\./)
     await expect(page.locator('[data-variant="command-center"]')).toBeVisible()
-    await expect(page.getByRole('region', { name: 'System' }).getByText('CPU')).toBeVisible()
-    await expect(page.getByText('No live metrics')).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Processor' }).locator('strong')).toHaveText(/^\d+%$/)
+    await expect(page.getByRole('region', { name: 'Graphics' }).getByText('Awaiting data')).toHaveCount(0)
   })
 
   test('first Tab reaches the skip link and Enter moves focus to main', async ({ page }) => {
@@ -89,7 +89,7 @@ test.describe('live shell', () => {
     })
     await page.goto('/')
     await expect(page.getByTestId('connection-status')).toHaveText('Disconnected — Jarvis Core not running')
-    await expect(page.getByText('No live metrics')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Graphics' }).getByText('Awaiting data')).toBeVisible()
     expect(consoleErrors).toEqual([])
   })
 })

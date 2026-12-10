@@ -836,6 +836,19 @@ class HostMetricsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(results[1]["host"]["net_down_bps"], 2000)
         self.assertNotIn("disk_read_bps", results[1]["host"])
         self.assertEqual(gpu.call_count, 1)  # a process launch: read every 10 s, not on every sample
+        self.assertNotIn("battery_percent", results[1]["host"])  # no battery: nothing is made up
+        self.assertGreater(results[1]["host"]["processes"], 0)
+
+    def test_volumes_skip_the_ones_that_do_not_answer(self):
+        def usage(mount):
+            if mount == "D:\\":
+                raise PermissionError("locked")
+            return SimpleNamespace(free=30, total=100)
+
+        parts = [SimpleNamespace(mountpoint="C:\\", fstype="NTFS", opts="rw,fixed"), SimpleNamespace(mountpoint="D:\\", fstype="NTFS", opts="rw,fixed"),
+                 SimpleNamespace(mountpoint="E:\\", fstype="", opts="cdrom")]
+        fake = SimpleNamespace(disk_partitions=lambda all: parts, disk_usage=usage)
+        self.assertEqual(daemon._volumes(fake), [{"mount": "C:\\", "free": 30, "total": 100}])
 
     def test_on_battery_the_gpu_is_left_asleep(self):
         with mock.patch("psutil.sensors_battery", return_value=SimpleNamespace(power_plugged=False)),                 mock.patch("jarvis.adapters.tools.desktop.gpu_status") as gpu:

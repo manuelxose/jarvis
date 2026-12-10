@@ -90,6 +90,15 @@ async def main():
         finally:
             writer.close()
 
+    async def host_metrics() -> None:  # this computer's real numbers, sampled by the daemon's own code
+        from jarvis.apps.daemon import HostMetrics  # noqa: PLC0415
+
+        sampler = HostMetrics()
+        while True:
+            hub.publish("system.metrics", **await asyncio.to_thread(sampler.sample))
+            await asyncio.sleep(2)
+
+    metrics = asyncio.get_running_loop().create_task(host_metrics())  # noqa: F841 - kept referenced for the server's lifetime
     server = await serve_events(hub, os.environ["CORE_TEST_TOKEN"], static_dir=Path("ui/dist"), snapshot=signals.snapshot)
     probe = await asyncio.start_server(listener, "127.0.0.1", 0)
     print(f"READY {server.sockets[0].getsockname()[1]} {probe.sockets[0].getsockname()[1]}", flush=True)
