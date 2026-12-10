@@ -2,10 +2,15 @@
  * The state decides which input may move the energy at all, so an offline or silent reactor cannot look like speech.
  */
 import type { VisualState } from '../visualCoreMachine.ts'
-import { createAudioReactive, resetAudioReactive, stepAudioReactive, type AudioReactive, type RawAudio } from './audioReactive.ts'
+import { createAudioReactive, createDelayLine, delayAudio, resetAudioReactive, resetDelayLine, stepAudioReactive, type AudioReactive, type DelayLine, type RawAudio } from './audioReactive.ts'
 
 /** The measured levels as the visual-core service reports them. */
-export interface ReactorSignals extends RawAudio { readonly microphone: number }
+export interface ReactorSignals extends RawAudio {
+  readonly microphone: number
+  /** Output latency the device reported for the playback, in ms. */
+  readonly latencyMs?: number
+}
+const MAX_DELAY_MS = 400
 import type { ReactorLook } from './reactorLook.ts'
 
 export const SECTORS = 10
@@ -42,6 +47,11 @@ export interface ReactorFrame {
   /** Outward push of the containment field, from the low band. */
   field: number
   readonly audio: AudioReactive
+  /** The output levels wait here for the device to play them. */
+  readonly line: DelayLine
+  delayMs: number
+  /** Sound accepted before the reply ended and still to be heard, in ms. */
+  tailMs: number
   readonly sectors: Float32Array
   /** x = age in seconds or -1, y = strength, per pulse. */
   readonly pulses: Float32Array
@@ -51,7 +61,7 @@ export function createReactorFrame(): ReactorFrame {
   return {
     state: 'DISCONNECTED', time: 0, dt: 0, power: POWER.DISCONNECTED!, ignition: 1, formation: 1, coreIgnite: 1, assembled: 1,
     listen: 0, think: 0, error: 0, mic: 0, flow: REST_FLOW, waveOut: 0, waveIn: 0, thinkPhase: 0, scan: 40, field: 0,
-    audio: createAudioReactive(), sectors: new Float32Array(SECTORS).fill(0.6), pulses: new Float32Array(MAX_PULSES * 4).fill(-1),
+    audio: createAudioReactive(), line: createDelayLine(), delayMs: 0, tailMs: 0, sectors: new Float32Array(SECTORS).fill(0.6), pulses: new Float32Array(MAX_PULSES * 4).fill(-1),
   }
 }
 
@@ -79,8 +89,19 @@ export function advanceReactor(f: ReactorFrame, input: ReactorStep, look: Reacto
   const listening = input.state === 'LISTENING'
 
   // Outside speech the input is silence, so the energy releases over the configured time; a still frame has none.
-  if (settle) resetAudioReactive(f.audio)
-  const audio = settle ? f.audio : stepAudioReactive(f.audio, speaking ? input.signals : SILENCE, dtMs, look.audio)
+  // The device plays a slice some time after accepting it: the light waits that long, less what the screen adds anyway.
+  // A reply that ended is still sounding for that time; a cancelled one is not, so only SUCCESS plays the tail.
+  const reported = input.signals.latencyMs
+  if (speaking) {
+    if (typeof reported === 'number' && Number.isFinite(reported)) f.delayMs = Math.min(MAX_DELAY_MS, Math.max(0, reported - look.audio.displayLagMs))
+    f.tailMs = f.delayMs
+  } else {
+    f.tailMs = input.state === 'SUCCESS' ? Math.max(0, f.tailMs - dtMs) : 0
+    if (f.tailMs <= 0) f.delayMs = 0
+  }
+  if (settle) { resetAudioReactive(f.audio); resetDelayLine(f.line) }
+  const heard = delayAudio(f.line, speaking ? input.signals : SILENCE, dtMs, f.delayMs)
+  const audio = settle ? f.audio : stepAudioReactive(f.audio, speaking || f.tailMs > 0 ? heard : SILENCE, dtMs, look.audio)
 
   f.state = input.state
   f.dt = dt

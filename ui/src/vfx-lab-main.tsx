@@ -31,7 +31,7 @@ const SLIDERS: readonly [NumericKey, string, number, number, number][] = [
   ['speed', 'Animation speed', 0, 3, 0.01],
   ['maxPixelRatio', 'Render resolution (max pixel ratio)', 0.25, 3, 0.05],
 ]
-const AUDIO_SLIDERS = [['attackMs', 'Attack (ms)', 5, 200, 1], ['releaseMs', 'Release (ms)', 20, 800, 1], ['noiseFloor', 'Noise floor', 0, 0.1, 0.001], ['onsetThreshold', 'Onset threshold', 0, 1, 0.01]] as const
+const AUDIO_SLIDERS = [['attackMs', 'Attack (ms)', 5, 200, 1], ['releaseMs', 'Release (ms)', 20, 800, 1], ['noiseFloor', 'Noise floor', 0, 0.1, 0.001], ['onsetThreshold', 'Onset threshold', 0, 1, 0.01], ['displayLagMs', 'Display lag allowance (ms, live view)', 0, 200, 5]] as const
 const BANDS = ['rms', 'bass', 'lowMid', 'highMid', 'treble'] as const
 
 const panel: CSSProperties = { width: 330, flexShrink: 0, height: '100vh', overflowY: 'auto', padding: 12, fontSize: 12, borderRight: '1px solid var(--border-subtle, #123)', display: 'grid', gap: 6, alignContent: 'start' }

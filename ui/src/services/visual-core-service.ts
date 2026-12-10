@@ -37,6 +37,8 @@ export interface VisualCoreSignals {
   readonly bands?: readonly number[]
   /** Measured spectral flux of the output against the previous slice. */
   readonly flux?: number
+  /** Output latency the device reported for this playback, in ms: the sound is heard that long after the level arrives. */
+  readonly latencyMs?: number
 }
 export interface VisualCoreDiagnostics { readonly rejected: number; readonly listenerErrors: number; readonly pendingTimers: number; readonly disposed: boolean }
 
@@ -153,7 +155,7 @@ export function createVisualCoreService(options: VisualCoreServiceOptions = {}):
       const v = deriveVisualCore(machine, now)
       if (v.output === 0 && v.peak === 0 && v.microphone === 0) return ZERO
       const levels = { output: v.output, peak: v.peak, microphone: v.microphone }
-      return v.bands ? { ...levels, bands: v.bands, flux: v.flux ?? 0 } : levels
+      return { ...levels, ...(v.bands ? { bands: v.bands, flux: v.flux ?? 0 } : null), ...(v.latencyMs === undefined ? null : { latencyMs: v.latencyMs }) }
     },
     ingest(input, receivedAt) {
       // A receivedAt later than the clock cannot be honoured; the machine rejects it.

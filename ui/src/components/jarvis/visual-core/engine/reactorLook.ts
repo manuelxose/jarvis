@@ -1,7 +1,7 @@
 /** The approved look of the reactor, as data. Bump LOOK_VERSION whenever a value changes: screenshots are only
  * comparable within one version. The VFX laboratory edits the live copy below; production never writes to it.
  */
-export const LOOK_VERSION = 1
+export const LOOK_VERSION = 2
 
 export type QualityLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'ULTRA'
 export const QUALITY_LEVELS: readonly QualityLevel[] = ['LOW', 'MEDIUM', 'HIGH', 'ULTRA']
@@ -34,6 +34,8 @@ export interface AudioLook {
   /** Spectral flux (0..1) that counts as a speech onset. */
   onsetThreshold: number
   onsetRefractoryMs: number
+  /** What transport, smoothing and the screen already add between a level and its light, in ms. The light waits for the device latency less this. */
+  displayLagMs: number
 }
 
 export interface ReactorLook {
@@ -90,6 +92,7 @@ export const DEFAULT_LOOK: Readonly<ReactorLook> = {
     sensitivity: { rms: 3.5, bass: 5, lowMid: 4, highMid: 5, treble: 8 },
     onsetThreshold: 0.2,
     onsetRefractoryMs: 140,
+    displayLagMs: 80,   // measured: light followed an accepted slice by 80 ms (speech-sync report)
   },
   palette: { deep: '#03304f', blue: '#057EBD', cyan: '#27CFFF', plasma: '#73E5FF', highlight: '#C4F5FF', hot: '#F7FDFF', warn: '#E8AC46' },
 }

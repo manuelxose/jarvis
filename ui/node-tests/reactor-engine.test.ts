@@ -132,6 +132,34 @@ test('7. offline, error and idle cannot look like speech', () => {
   assert.ok(run('DISCONNECTED', loud).power < 0.1, 'offline stays a silhouette')
 })
 
+test('8. the light waits for the device latency at any frame rate, plays the tail of a finished reply and drops a cancelled one', () => {
+  const delay = 200
+  const loud: ReactorSignals = { output: 0.5, peak: 0.6, microphone: 0, bands: [0.3, 0.3, 0.3, 0.3], flux: 0.5, latencyMs: delay + look.audio.displayLagMs }
+  const step = (f: ReturnType<typeof createReactorFrame>, state: Parameters<typeof advanceReactor>[1]['state'], signals: ReactorSignals, dtMs = FRAME_MS) =>
+    advanceReactor(f, { state, assembled: 1, brightness: 1, signals, dtMs }, look)
+  const firstLight = (signals: ReactorSignals, frameMs: number) => {
+    const f = createReactorFrame()
+    for (let t = frameMs; t < 800; t += frameMs) if (step(f, 'SPEAKING', signals, frameMs).audio.rms > 0.01) return t
+    return Infinity
+  }
+  for (const frameMs of [1000 / 60, 1000 / 30]) {
+    const t = firstLight(loud, frameMs)
+    assert.ok(t >= delay && t <= delay + 2 * frameMs, `first light at ${t} ms with ${frameMs.toFixed(1)} ms frames`)
+  }
+  assert.ok(firstLight({ ...loud, latencyMs: undefined }, FRAME_MS) <= 2 * FRAME_MS, 'no reported latency, no delay')
+
+  const none: ReactorSignals = { output: 0, peak: 0, microphone: 0 }
+  const after = (state: 'SUCCESS' | 'LISTENING', ms: number) => {
+    const f = run('SPEAKING', loud, 800)
+    const lit = f.audio.rms
+    for (let t = 0; t < ms; t += FRAME_MS) step(f, state, none)
+    return f.audio.rms / lit
+  }
+  assert.ok(after('SUCCESS', 100) > 0.95, 'the reply ended but its last slices are still to be heard')
+  assert.ok(after('SUCCESS', 1200) < 0.02, 'and then it fades')
+  assert.ok(after('LISTENING', 100) < 0.65, 'a cancelled reply stops sounding at once, so its light does too')
+})
+
 test('a settled frame is still and reproducible', () => {
   const a = advanceReactor(createReactorFrame(), { state: 'SPEAKING', assembled: 1, brightness: 1, signals: { output: 0.3, peak: 0.3, microphone: 0 }, dtMs: 0, settle: true }, look)
   const b = advanceReactor(run('SPEAKING', { output: 0.3, peak: 0.3, flux: 1, microphone: 0 }), { state: 'SPEAKING', assembled: 1, brightness: 1, signals: { output: 0.3, peak: 0.3, microphone: 0 }, dtMs: 0, settle: true }, look)
@@ -197,5 +225,15 @@ test('the measured spectrum travels from the wire to readSignals, and expires wi
   assert.ok(service.ingest(wire(6, { kind: 'output', turn: 't', playback: 't:1', level: 0.3, peak: 0.3, bands: [0.3, 0.3, 0.3, 0.3], flux: 0.2 })))
   now += 300
   assert.deepEqual(service.readSignals(now), { output: 0, peak: 0, microphone: 0 }, 'stale levels take their spectrum with them')
+  // A new reply on a device that reports its latency: the duration reaches the reader, bounded.
+  now += 10
+  assert.ok(service.ingest(wire(7, { kind: 'playback-end', turn: 't', playback: 't:1', outcome: 'ended' })))
+  assert.ok(service.ingest(wire(8, { kind: 'playback-start', turn: 't', playback: 't:2', confirmed: true, latency_ms: 182.9 })))
+  assert.ok(service.ingest(wire(9, { kind: 'output', turn: 't', playback: 't:2', level: 0.2, peak: 0.3 })))
+  assert.deepEqual(service.readSignals(now), { output: 0.2, peak: 0.3, microphone: 0, latencyMs: 182.9 })
+  assert.ok(service.ingest(wire(10, { kind: 'playback-end', turn: 't', playback: 't:2', outcome: 'ended' })))
+  assert.ok(service.ingest(wire(11, { kind: 'playback-start', turn: 't', playback: 't:3', confirmed: true, latency_ms: 60000 })))
+  assert.ok(service.ingest(wire(12, { kind: 'output', turn: 't', playback: 't:3', level: 0.2, peak: 0.3 })))
+  assert.equal(service.readSignals(now).latencyMs, 1000)
   service.dispose()
 })
