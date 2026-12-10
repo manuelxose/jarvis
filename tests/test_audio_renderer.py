@@ -8,6 +8,7 @@ deterministically. No external audio dependency is imported at module load.
 import asyncio
 import io
 import math
+import os
 import struct
 import sys
 import tempfile
@@ -306,7 +307,9 @@ class WiringTests(unittest.IsolatedAsyncioTestCase):
                 runtime=RuntimeSettings(),
                 memory=MemorySettings(db_path=str(Path(tmp) / "memory.db")),
             )
-            with mock.patch.dict(sys.modules, {"sounddevice": fake_sd, "numpy": fake_np}):
+            with mock.patch.dict(sys.modules, {"sounddevice": fake_sd, "numpy": fake_np}), mock.patch.dict(
+                os.environ, {"LOCALAPPDATA": tmp}
+            ):
                 runtime = build_runtime(config, use_fakes=False)
                 self.assertIsNot(runtime.components.audio_output._render, _silent_render)
 

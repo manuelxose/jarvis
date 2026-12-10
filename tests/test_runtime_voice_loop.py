@@ -5,10 +5,12 @@ Proves that ``build_runtime(config, use_fakes=True)`` composes VAD and the
 deterministic turn end-to-end before the scripted audio source exhausts.
 """
 
+import os
 import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from jarvis.application.runtime import build_runtime
 import sys
@@ -17,19 +19,31 @@ from committed_config import load_committed_config
 
 
 class RuntimeVoiceLoopTests(unittest.IsolatedAsyncioTestCase):
-    async def test_fake_runtime_completes_one_deterministic_turn(self):
-        temporary_directory = tempfile.TemporaryDirectory()
+    def setUp(self):
+        # The real build opens the voice cache, which purges entries of any other voice.
+        temporary_directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temporary_directory.cleanup)
+        self.root = Path(temporary_directory.name)
+        env = mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.root)})
+        env.start()
+        self.addCleanup(env.stop)
         config = load_committed_config()
-        config = replace(
-            config,
-            memory=replace(
-                config.memory,
-                db_path=str(Path(temporary_directory.name) / "jarvis.db"),
-            ),
-        )
+        self.config = replace(config, memory=replace(config.memory, db_path=str(self.root / "jarvis.db")))
 
-        runtime = build_runtime(config, use_fakes=True)
+    async def test_fake_runtime_never_acts_on_the_pc_or_its_audit_log(self):
+        runtime = build_runtime(self.config, use_fakes=True)
+        with mock.patch("jarvis.adapters.tools.windows._IS_WINDOWS", True), mock.patch(
+            "jarvis.adapters.tools.windows.subprocess.run"
+        ) as run:
+            result = await runtime.handle("sube el volumen")
+
+        self.assertEqual("fast_command", result.route)
+        self.assertTrue(result.response)
+        run.assert_not_called()
+        self.assertFalse((self.root / "jarvis").exists())
+
+    async def test_fake_runtime_completes_one_deterministic_turn(self):
+        runtime = build_runtime(self.config, use_fakes=True)
         await runtime.run_until_stopped()
 
         self.assertEqual(1, runtime.voice_loop.state()["turns"])
@@ -41,10 +55,9 @@ class RuntimeVoiceLoopTests(unittest.IsolatedAsyncioTestCase):
         # use_fakes=True builds VoiceLoop with its bare defaults (no echo tail,
         # barge-in on) rather than runtime.py's audio.barge_in-derived wiring,
         # so only the real build path proves the echo guard is actually wired.
-        config = load_committed_config()
-        runtime = build_runtime(config, use_fakes=False)
+        runtime = build_runtime(self.config, use_fakes=False)
 
-        self.assertFalse(config.audio.barge_in)
+        self.assertFalse(self.config.audio.barge_in)
         self.assertGreater(runtime.voice_loop.echo_tail_frames, 0)
         self.assertEqual(0, runtime.voice_loop.barge_in_frames)
 

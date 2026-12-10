@@ -30,6 +30,7 @@ from jarvis.adapters.fakes import (
     ScriptedHermes,
     ScriptedModel,
     ScriptedSTT,
+    SimulatedTool,
 )
 from jarvis.adapters.hermes.child import HermesChildAdapter
 from jarvis.adapters.memory.service import MemoryService
@@ -316,7 +317,7 @@ def _build_fake_runtime(config: RuntimeConfig, *, stt: Any = None, signals: Opti
     memory = _build_memory(config)
     model = ScriptedModel({"": "Respuesta de demostracion."}, default="Respuesta de demostracion.")
     hermes = ScriptedHermes()
-    tools = _build_tools(config, confirmer=_auto_approve)
+    tools = _build_tools(config, confirmer=_auto_approve, offline=True)
     signals = signals or CoreSignals()
     audio_output = AudioOutputQueue(render=_recording_render([]))
     tts = EchoTTS()
@@ -548,16 +549,23 @@ def _model_diagnostics(
     }
 
 
-def _build_tools(config: RuntimeConfig, confirmer: Any) -> ToolGateway:
+# Tools the fake runtime runs for real; any other one could act on the owner's PC.
+_OFFLINE_TOOLS = frozenset({"time", "date", "system_info", "file", "stop", "repeat"})
+
+
+def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False) -> ToolGateway:
     register_apps(config.desktop.get("apps", {}))
+    tools = build_windows_tools()
+    if offline:
+        tools = [tool if tool.name in _OFFLINE_TOOLS else SimulatedTool(tool) for tool in tools]
     return ToolGateway(
-        build_windows_tools(),
+        tools,
         allowlist=config.tools.allowlist if config.tools.allowlist else None,
         confirmer=confirmer,
         confirmation_timeout_seconds=config.tools.confirmation_timeout_seconds,
         authorized_scopes=[windows_path_for(p) for p in config.desktop.get("authorized_scopes", [])],
         trusted=config.desktop.get("trusted_operations", []),
-        audit=AuditLog(_data_dir() / "audit.jsonl"),
+        audit=AuditLog(None if offline else _data_dir() / "audit.jsonl"),
     )
 
 

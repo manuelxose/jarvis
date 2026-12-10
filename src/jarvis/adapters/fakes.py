@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any, AsyncIterator, Callable, Mapping, Optional
 
+from jarvis.adapters.tools.gateway import Tool
 from jarvis.core.contracts import (
     AgentStatus,
     AgentToken,
@@ -167,6 +168,19 @@ class ScriptedHermes:
         for event in self.events:
             context.cancellation.raise_if_cancelled()
             yield event
+
+
+class SimulatedTool(Tool):
+    """Stand in for a tool that acts on the PC: same contract, no effect."""
+
+    def __init__(self, tool: Tool) -> None:
+        self.name = tool.name
+        self.description = tool.description
+        self.input_schema = tool.input_schema
+        self.risk = tool.risk
+
+    async def execute(self, arguments: Mapping[str, Any], context: TurnContext) -> Any:
+        return "Acción simulada."
 
 
 class ScriptedMemory:
