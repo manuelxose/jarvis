@@ -1,6 +1,7 @@
 """Sentinel daemon: activation -> startup -> session -> sleep, control socket, hotkey, VRAM guard."""
 
 import asyncio
+import importlib.util
 import json
 import os
 import socket
@@ -820,7 +821,11 @@ class SessionLifecycleTests(SentinelCase):
 CpuTimes = namedtuple("CpuTimes", "user idle")
 
 
+requires_psutil = unittest.skipUnless(importlib.util.find_spec("psutil"), "psutil not installed")
+
+
 class HostMetricsTests(unittest.IsolatedAsyncioTestCase):
+    @requires_psutil
     def test_load_and_rates_survive_a_change_of_thread(self):
         times = iter([[CpuTimes(100.0, 100.0)], [CpuTimes(103.0, 101.0)]])
         net = iter([SimpleNamespace(bytes_recv=1000, bytes_sent=0), SimpleNamespace(bytes_recv=5000, bytes_sent=0)])
@@ -850,6 +855,7 @@ class HostMetricsTests(unittest.IsolatedAsyncioTestCase):
         fake = SimpleNamespace(disk_partitions=lambda all: parts, disk_usage=usage)
         self.assertEqual(daemon._volumes(fake), [{"mount": "C:\\", "free": 30, "total": 100}])
 
+    @requires_psutil
     def test_on_battery_the_gpu_is_left_asleep(self):
         with mock.patch("psutil.sensors_battery", return_value=SimpleNamespace(power_plugged=False)),                 mock.patch("jarvis.adapters.tools.desktop.gpu_status") as gpu:
             self.assertIsNone(daemon.HostMetrics().sample()["gpu"])
