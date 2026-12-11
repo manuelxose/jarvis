@@ -55,7 +55,7 @@ def _skip_high_rate(sink):
 
     def write(event: dict) -> None:
         name = event.get("name")
-        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot", "routing.state") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
+        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot", "routing.state", "records.snapshot") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
             return
         sink(event)
 
@@ -176,6 +176,7 @@ class Sentinel:
         self._stop = asyncio.Event()
         self._last_gesture: dict[str, Any] = {}
         self._mixer: Any = None
+        self._processes: Any = None
         self._output_prime: Optional[asyncio.Task[None]] = None
         self._output_status = "pending"
         self._prepared: Optional[asyncio.Task[JarvisRuntime]] = None
@@ -421,10 +422,33 @@ class Sentinel:
             ticks += 1
             if self.model is not None and ticks % 5 == 1:  # a newly opened interface learns the routing mode
                 self.model.publish_state()
+            if ticks % 5 == 1:
+                try:
+                    hub.publish("records.snapshot", **await asyncio.to_thread(self._records))
+                except Exception:  # noqa: BLE001 - the Command Center's records never kill the sentinel
+                    logger.debug("records snapshot failed", exc_info=True)
             try:
                 hub.publish("system.metrics", **await asyncio.to_thread(sampler.sample))
             except Exception:  # noqa: BLE001 - metrics never kill the sentinel
                 logger.debug("host metrics failed", exc_info=True)
+
+    def _records(self) -> dict[str, Any]:
+        """Spend, tool audit, remembered facts and busy processes for the Command Center (runs off the loop)."""
+        from jarvis.adapters.memory.store import MemoryStore  # noqa: PLC0415
+        from jarvis.application.runtime import _model_pricing  # noqa: PLC0415
+        from jarvis.observability import records  # noqa: PLC0415
+
+        if self._processes is None:
+            self._processes = records.ProcessSampler()
+        store = MemoryStore(self.config.memory.db_path)  # opened per read: the session's store lives only while awake
+        try:
+            memory = records.memory(store)
+        finally:
+            store.close()
+        return {"usage": records.usage(_data_dir() / "spend.json", self.config.models.max_daily_usd,
+                                       _model_pricing(self.config)),
+                "audit": records.audit(_data_dir() / "audit.jsonl"), "memory": memory,
+                "processes": self._processes.sample()}
 
     def _get_mixer(self) -> Any:
         if self._mixer is None:

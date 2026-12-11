@@ -150,6 +150,11 @@ class MemoryStore:
                 ).fetchall()
         return [self._from_row(row) for row in rows]
 
+    def counts(self) -> dict[str, int]:
+        with self._lock:
+            rows = self._conn.execute("SELECT tier, COUNT(*) FROM records GROUP BY tier").fetchall()
+        return {row[0]: row[1] for row in rows}
+
     def recall(self, query: str, *, limit: int = 6, exclude_tiers: Iterable[str] = ()) -> list[MemoryRecord]:
         """Relevance-ranked recall across long-term, conversation, and preference tiers."""
         tokens = _query_tokens(query)

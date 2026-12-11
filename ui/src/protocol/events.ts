@@ -187,6 +187,33 @@ export interface RoutingState extends JarvisEventEnvelope {
   readonly last: { readonly mode: string; readonly tier: string; readonly order: readonly string[]; readonly reason: string } | null
 }
 
+export interface ProcessRow { readonly pid: number; readonly name: string; readonly cpu_percent: number | null; readonly rss: number }
+
+/** Command Center records the Core keeps on disk, sent every ~10 s while an interface listens. */
+export interface RecordsSnapshot extends JarvisEventEnvelope {
+  readonly name: 'records.snapshot'
+  readonly usage: {
+    readonly date: string
+    readonly spent_usd: number
+    readonly by_provider: Record<string, number>
+    readonly max_daily_usd: number
+    readonly rates: Record<string, { readonly input: number; readonly output: number; readonly character: number }>
+  }
+  readonly audit: {
+    readonly total_bytes: number
+    readonly entries: readonly {
+      readonly ts: number | null; readonly tool: string; readonly risk: string; readonly origin: string
+      readonly decision: string; readonly outcome: string; readonly ms: number | null; readonly args: string
+    }[]
+  }
+  readonly memory: {
+    readonly available: boolean
+    readonly counts: Record<string, number>
+    readonly facts: readonly { readonly id: number; readonly tier: string; readonly category: string; readonly content: string; readonly source: string; readonly created_at: number; readonly last_used: number }[]
+  }
+  readonly processes: { readonly warming: boolean; readonly count: number; readonly cores: number; readonly by_cpu: readonly ProcessRow[]; readonly by_memory: readonly ProcessRow[] }
+}
+
 export interface SystemMetrics extends JarvisEventEnvelope {
   readonly name: 'system.metrics'
   readonly cpu_percent: number
@@ -260,6 +287,7 @@ export type JarvisEvent =
   | TasksSnapshot
   | ModelRoute
   | RoutingState
+  | RecordsSnapshot
   | CoreSignal
   | CoreSnapshot
   | SystemMetrics
@@ -287,6 +315,7 @@ export const JARVIS_EVENT_NAMES = [
   'tasks.snapshot',
   'model.route',
   'routing.state',
+  'records.snapshot',
   'core.signal',
   'core.snapshot',
   'system.metrics',

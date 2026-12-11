@@ -52,6 +52,8 @@ SCHEMAS: dict[str, dict[str, tuple[type, ...]]] = {
     "tasks.snapshot": {"agents": (list,), "tasks": (list,)},
     "model.route": {"trace_id": (str,), "mode": (str,), "tier": (str,), "order": (list,), "reason": (str,)},
     "routing.state": {"mode": (str,), "modes": (list,), "roles": (dict,), "last": (dict, type(None))},
+    # Command Center records: spend, tool audit, remembered facts (user text: kept out of the JSONL log), processes
+    "records.snapshot": {"usage": (dict,), "audit": (dict,), "memory": (dict,), "processes": (dict,)},
     # visual core (session-sequenced; kind-specific fields ride along unvalidated)
     "core.signal": {"session": (str,), "generation": (int,), "seq": (int,), "age_ms": _NUM, "kind": (str,)},
     "core.snapshot": {"session": (str,), "generation": (int,), "watermark": (int,), "age_ms": _NUM, "facts": (dict,), "fences": (dict,)},

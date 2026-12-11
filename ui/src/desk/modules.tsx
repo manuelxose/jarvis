@@ -15,13 +15,14 @@ import { ConversationWorkspace } from '../features/command-center/workspaces/Con
 import { OverviewWorkspace } from '../features/command-center/workspaces/OverviewWorkspace'
 import { SettingsWorkspace } from '../features/command-center/workspaces/SettingsWorkspace'
 import type { HostSample } from '../services/host-metrics'
-import type { ConversationTurn, RoutingState, TasksSnapshot } from '../protocol/events'
+import type { ConversationTurn, RecordsSnapshot, RoutingState, TasksSnapshot } from '../protocol/events'
 import type { VisualCoreSource } from '../services/visual-core-service'
 import { isActivity, mergeActivity, type ActivityEvent } from './activity'
 import { AgentsModule, ControlModule, SystemModule } from './ActivityModules'
 import { AppearanceModule } from './AppearanceModule'
 import { present, useDesk, type PanelHints } from './desk-store'
 import { DesktopModule } from './DesktopModule'
+import { AuditModule, MemoryModule, ProcessesModule, UsageModule } from './RecordsModules'
 import { RoutingModule } from './RoutingModule'
 import { TasksModule } from './TasksModule'
 
@@ -40,6 +41,8 @@ export interface ModuleContext {
   tasks: TasksSnapshot | null
   /** Routing mode and last model decision (routing.state, model.route), or null before the Core sends one. */
   routing: RoutingState | null
+  /** Spend, tool audit, remembered facts and busy processes (records.snapshot), or null before the Core sends one. */
+  records: RecordsSnapshot | null
 }
 
 export interface ModuleDefinition {
@@ -95,9 +98,30 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'memory', name: 'Memory', description: 'What Jarvis remembers.', icon: 'memory', category: 'Core',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 640], permissions: [],
-    serviceDependencies: ['memory read API (not published)'], implementationStatus: 'PLANNED',
-    statusNote: 'The Core now keeps conversations and facts (say «recuerda que…») in SQLite, but has no read API for this window yet. No sample memories are shown.', roadmap: '§2 Live data: memory read API', nav: true,
-    render: () => <Unavailable id="memory" />,
+    serviceDependencies: ['records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live from the Core memory (SQLite): the facts and preferences it keeps (say «recuerda que…») and how many turns it holds. Read-only: correcting or forgetting from this window is not built.', roadmap: '§2 Live data: memory read API', nav: true,
+    render: ({ records }) => <MemoryModule records={records} />,
+  },
+  {
+    id: 'usage', name: 'Usage', description: 'Cloud model spend today, by provider, against the daily cap.', icon: 'system', category: 'Core',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 420], permissions: [],
+    serviceDependencies: ['records.snapshot'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live from the Core spend ledger, the one that stops cloud calls at the daily cap. Costs are estimates from token counts and the configured prices; there is no history before today.', roadmap: '§8.4 Provider usage and costs', nav: true,
+    render: ({ records }) => <UsageModule records={records} />,
+  },
+  {
+    id: 'audit', name: 'Audit', description: 'Every tool decision the Core gateway made, newest first.', icon: 'control', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [520, 640], permissions: [],
+    serviceDependencies: ['records.snapshot'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live from the Core audit log (audit.jsonl), across sessions: the last 40 decisions with their risk, who asked and the result. Read-only.', roadmap: '§8.4 Activity and audit history', nav: true,
+    render: ({ records }) => <AuditModule records={records} />,
+  },
+  {
+    id: 'processes', name: 'Processes', description: 'The busiest and largest processes of this computer.', icon: 'system', category: 'Operations',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 560], permissions: [],
+    serviceDependencies: ['records.snapshot'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live: measured by the Core every 10 s. Read-only: ending a process from here is not built.', roadmap: '§8.4 Running processes', nav: true,
+    render: ({ records }) => <ProcessesModule records={records} />,
   },
   {
     id: 'system', name: 'System', description: 'Processor, memory, network, storage and graphics of this computer.', icon: 'system', category: 'Operations',
@@ -228,8 +252,8 @@ export function show(id: string, mode: PresentationMode = 'embedded'): void {
 
 /** Live data for whichever window renders modules: its own Core subscription plus the history the shell kept. */
 export function useModuleContext(): ModuleContext {
-  const { status, host, core, activity: live, turns, tasks, routing } = useJarvisEvents()
+  const { status, host, core, activity: live, turns, tasks, routing, records } = useJarvisEvents()
   const { recent } = useDesk()
   const activity = useMemo(() => mergeActivity(recent.filter(isActivity), live), [recent, live])
-  return { core, host, status, activity, turns, tasks, routing }
+  return { core, host, status, activity, turns, tasks, routing, records }
 }

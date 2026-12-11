@@ -1,0 +1,104 @@
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from jarvis.adapters.memory.store import MemoryStore
+from jarvis.observability import records
+from jarvis.observability.cost import ProviderRate
+from jarvis.observability.event_hub import validate
+
+
+class RecordsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_usage_reads_today_and_resets_a_previous_day(self) -> None:
+        spend = self.dir / "spend.json"
+        rates = {"deepseek": ProviderRate(0.14, 0.28)}
+        spend.write_text(json.dumps({"date": time.strftime("%Y-%m-%d"), "usd": 0.0123, "by_provider": {"deepseek": 0.0123}}))
+        today = records.usage(spend, 1.0, rates)
+        self.assertEqual((today["spent_usd"], today["by_provider"], today["max_daily_usd"]), (0.0123, {"deepseek": 0.0123}, 1.0))
+        self.assertEqual(today["rates"]["deepseek"], {"input": 0.14, "output": 0.28, "character": 0.0})
+        spend.write_text(json.dumps({"date": "2000-01-01", "usd": 9.0, "by_provider": {"deepseek": 9.0}}))
+        self.assertEqual(records.usage(spend, 1.0, rates)["spent_usd"], 0.0)
+        self.assertEqual(records.usage(self.dir / "missing.json", 0.0, {})["by_provider"], {})
+
+    def test_audit_lists_newest_first_and_skips_a_cut_or_damaged_line(self) -> None:
+        log = self.dir / "audit.jsonl"
+        rows = [{"ts": i, "tool": f"t{i}", "risk": "low", "origin": "voice", "trace": "x", "args": {"n": i},
+                 "decision": "auto", "outcome": "ok", "ms": 3} for i in range(5)]
+        log.write_text("\n".join(json.dumps(r) for r in rows[:3]) + "\n{broken\n" + "\n".join(json.dumps(r) for r in rows[3:]) + "\n")
+        got = records.audit(log, limit=3)
+        self.assertEqual([e["tool"] for e in got["entries"]], ["t4", "t3", "t2"])
+        self.assertEqual(got["entries"][0]["args"], '{"n": 4}')
+        log.write_text("x" * 10 + "\n" + json.dumps({**rows[0], "args": {"text": "y" * 500}}) + "\n" * 1)
+        long = records.audit(log)["entries"][0]["args"]
+        self.assertEqual(len(long), records.ARGS_CHARS)
+        self.assertTrue(long.endswith("…"))
+        big = self.dir / "big.jsonl"  # past the tail window the first (cut) line is dropped
+        big.write_text("\n".join(json.dumps({**rows[0], "tool": f"t{i}"}) for i in range(2000)) + "\n")
+        entries = records.audit(big, limit=1000)["entries"]
+        self.assertEqual(entries[0]["tool"], "t1999")
+        self.assertTrue(all(e["tool"] for e in entries))
+        self.assertEqual(records.audit(self.dir / "none.jsonl"), {"entries": [], "total_bytes": 0})
+
+    def test_memory_counts_every_tier_but_lists_only_facts(self) -> None:
+        store = MemoryStore(self.dir / "memory.db")
+        try:
+            store.add("hola", tier="conversation")
+            store.add("el coche está en la plaza 14", tier="long_term", category="fact")
+            store.add("café sin azúcar", tier="preference")
+            got = records.memory(store)
+        finally:
+            store.close()
+        self.assertTrue(got["available"])
+        self.assertEqual(got["counts"], {"conversation": 1, "long_term": 1, "preference": 1})
+        self.assertEqual(sorted(f["content"] for f in got["facts"]), ["café sin azúcar", "el coche está en la plaza 14"])
+        self.assertFalse(records.memory(None)["available"])
+
+    def test_process_sampler_needs_a_baseline_and_ranks_by_cpu_share(self) -> None:
+        reads = iter([[(10, "a", 1.0, 100), (11, "b", 1.0, 900)], [(10, "a", 1.0, 100), (11, "b", 1.5, 900), (12, "c", 0.0, 5)]])
+        sampler = records.ProcessSampler()
+        sampler._read = lambda: next(reads)
+        first = sampler.sample()
+        self.assertTrue(first["warming"])
+        self.assertEqual(first["by_cpu"], [])
+        sampler._previous = {pid: (busy, at - 1.0) for pid, (busy, at) in sampler._previous.items()}  # one second ago
+        second = sampler.sample()
+        self.assertFalse(second["warming"])
+        self.assertEqual(second["by_cpu"][0]["name"], "b")
+        self.assertAlmostEqual(second["by_cpu"][0]["cpu_percent"], round(50 / second["cores"], 1), delta=0.2)
+        self.assertEqual([p["name"] for p in second["by_memory"]], ["b", "a", "c"])
+        self.assertNotIn("c", [p["name"] for p in second["by_cpu"]])  # new since the last sample: no rate yet
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows process reader")
+    def test_windows_reader_agrees_with_psutil_for_this_process(self) -> None:
+        import psutil
+
+        mine = {row[0]: row for row in records._processes_windows()}[os.getpid()]
+        times = psutil.Process().cpu_times()
+        self.assertTrue(mine[1].lower().startswith("python"))
+        self.assertAlmostEqual(mine[2], times.user + times.system, delta=0.1)
+        self.assertAlmostEqual(mine[3], psutil.Process().memory_info().rss, delta=8 << 20)
+
+    def test_snapshot_payload_passes_the_event_schema(self) -> None:
+        store = MemoryStore(self.dir / "memory.db")
+        try:
+            payload = {"usage": records.usage(self.dir / "s.json", 0.0, {}), "audit": records.audit(self.dir / "a.jsonl"),
+                       "memory": records.memory(store), "processes": records.ProcessSampler().sample()}
+        finally:
+            store.close()
+        self.assertEqual(validate("records.snapshot", payload), "")
+        json.dumps(payload)
+
+
+if __name__ == "__main__":
+    unittest.main()

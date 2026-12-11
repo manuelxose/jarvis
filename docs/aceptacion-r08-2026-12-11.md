@@ -195,6 +195,25 @@ Cuellos de botella verificados, cada uno apagándolo por separado:
 - **Pendiente:** el proceso GPU retiene 657 MB con el Centro abierto (búferes de una ventana transparente de
   ~2600×1600 y del reactor); los renderizadores ocupan 146 y 40 MB. Paneles flotantes sueltos no se midieron.
 
+## 6 quater. Centro de mando: lo que el Core guarda (§8.4)
+
+El Core ya guardaba en disco el gasto diario, la auditoría de herramientas y la memoria, pero ninguna ventana lo
+leía. Ahora el centinela publica `records.snapshot` cada ~10 s mientras una interfaz escucha. El evento no va al
+registro JSONL porque lleva texto del usuario. Cuatro módulos lo muestran:
+
+| Módulo (§8.4) | Fuente | Estado | Verificado en vivo |
+|---|---|---|---|
+| Memory (3) | SQLite de memoria, conexión de lectura por muestra | PARTIALLY_FUNCTIONAL: solo lectura | 8 turnos, 0 hechos guardados |
+| Usage (19) | `spend.json`, el libro que corta la nube al llegar al límite | FUNCTIONAL | 0,157 $ hoy en 5 proveedores, límite 1 $; los 3 del benchmark salen «sin precio» porque no están configurados |
+| Audit (20, 22) | cola de `audit.jsonl` (últimas 40, entre sesiones) | FUNCTIONAL | 40 decisiones con riesgo, origen, resultado y argumentos |
+| Processes (7) | una llamada a `NtQuerySystemInformation` | FUNCTIONAL: solo lectura | 311–333 procesos; CPU y memoria iguales a psutil |
+
+- **Coste.** psutil tardaba 600 ms de CPU por muestra: los ~140 procesos protegidos se leían uno a uno. La lectura
+  única baja a 5,5 ms, unos 0,06 % de un núcleo cada 10 s. Con la interfaz abierta el centinela entero usa 1,2 % de un núcleo.
+- **Sin cambios de comportamiento.** Nada se escribe: ni corregir u olvidar memoria ni terminar procesos desde la
+  ventana.
+- **Pruebas.** `tests/test_records.py` (6) y `ui/src/testing/records-modules.spec.ts` en Chrome.
+
 ## 7. Pendiente
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.
