@@ -22,7 +22,7 @@ import { AgentsModule, ControlModule, SystemModule } from './ActivityModules'
 import { AppearanceModule } from './AppearanceModule'
 import { present, useDesk, type PanelHints } from './desk-store'
 import { DesktopModule } from './DesktopModule'
-import { AuditModule, CodingAgentsModule, DevelopmentModule, MemoryModule, NoticesModule, ProcessesModule, UsageModule, WindowsModule } from './RecordsModules'
+import { AuditModule, CodingAgentsModule, DevelopmentModule, MemoryModule, NoticesModule, ProcessesModule, TerminalsModule, UsageModule, WindowsModule } from './RecordsModules'
 import { RoutingModule } from './RoutingModule'
 import { TasksModule } from './TasksModule'
 
@@ -162,8 +162,22 @@ export const MODULES: readonly ModuleDefinition[] = [
     id: 'development', name: 'Development', description: 'Repositories, builds and tests.', icon: 'development', category: 'Operations',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [520, 640], permissions: [],
     serviceDependencies: ['records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
-    statusNote: 'Live from the Core: repositories in the workspace and VS Code folders (branch and last activity every minute, git status of the five most active every five minutes) and which development tools are running. Read-only. Missing: builds, tests, terminal output, and folders inside WSL.', roadmap: '§8.4 Development projects, Git repositories, VS Code, terminals, Codex, Claude Code', nav: true,
+    statusNote: 'Live from the Core: repositories in the workspace and VS Code folders (branch and last activity every minute, git status of the five most active every five minutes) and which development tools are running. Read-only. Missing: builds, tests and folders inside WSL; command output is in Terminals.', roadmap: '§8.4 Development projects, Git repositories, VS Code', nav: true,
     render: ({ records }) => <DevelopmentModule records={records} />,
+  },
+  {
+    id: 'terminals', name: 'Terminals', description: 'Commands Jarvis ran with their output, and the terminal windows open now.', icon: 'development', category: 'Operations',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [520, 620], permissions: [],
+    serviceDependencies: ['records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live from the Core: the last ten commands Jarvis ran, with exit code and the last 40 lines of output (lines that look like a credential are hidden), and the terminal windows open, every 10 s. Terminals Jarvis did not start show only their title: their output cannot be read from outside. Missing: following a command while it runs.', roadmap: '§8.4 Terminals', nav: true,
+    render: ({ records }) => <TerminalsModule records={records} />,
+  },
+  {
+    id: 'remote', name: 'Remote', description: 'The remote execution node (the VPS).', icon: 'system', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 360], permissions: [],
+    serviceDependencies: ['none: no remote node is configured'], implementationStatus: 'PLANNED',
+    statusNote: 'No remote node is connected. The contract for one (jobs, cancellation, an audit that keeps hashes and never the prompt) is implemented and tested on this computer only, in remote_contract.py; nothing opens a connection to the VPS. Connecting it, or deploying anything there, waits for your authorisation.', roadmap: '§8.4 Remote infrastructure', nav: true,
+    render: () => <Unavailable id="remote" />,
   },
   {
     id: 'coding', name: 'Coding agents', description: 'Claude Code and Codex sessions on this computer.', icon: 'development', category: 'Operations',

@@ -220,6 +220,11 @@ export interface RecordsSnapshot extends JarvisEventEnvelope {
     /** When `git status` last ran (it runs every five minutes on the five most active repositories); 0 before. */
     readonly status_at: number
     /** Claude Code and Codex sessions of the last days on this computer: where they ran, never what was said. */
+    /** Absent from Cores older than the Terminals module. */
+    readonly terminals?: {
+      readonly commands: readonly { readonly command: string; readonly cwd: string; readonly exit_code: number | null; readonly at: number | null; readonly output: string }[]
+      readonly windows: readonly { readonly app: string; readonly titles: readonly string[] }[]
+    }
     readonly agent_sessions: { readonly days?: number; readonly tools?: Record<string, { readonly available: boolean; readonly recent: number; readonly sessions: readonly AgentSession[] }> }
     readonly repositories: readonly {
       readonly name: string; readonly path: string; readonly branch: string; readonly detached: boolean; readonly last_activity: number

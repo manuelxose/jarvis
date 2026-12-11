@@ -33,6 +33,7 @@ from jarvis.core.contracts import TurnContext
 from .gateway import Risk, Tool, ToolResult
 
 _IS_WINDOWS = sys.platform == "win32"
+COMMAND_HISTORY = 10  # run_command results kept in the desktop context for the Command Center
 _NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if _IS_WINDOWS else {}
 
 # Files whose contents are credentials: reading or writing them is HIGH risk.
@@ -679,7 +680,8 @@ class RunCommandTool(_FileTool):
         text = output.decode("utf-8", errors="replace")
         tail = "\n".join(text.strip().splitlines()[-40:])
         record = {"argv": argv, "cwd": str(cwd), "exit_code": process.returncode, "tail": tail[-4000:]}
-        self.memory.remember(last_command=record, last_project=str(cwd))
+        history = [{**record, "at": round(time.time(), 3)}, *(self.memory.get("commands") or [])][:COMMAND_HISTORY]
+        self.memory.remember(last_command=record, commands=history, last_project=str(cwd))
         ok = process.returncode == 0
         say = "Comando completado." if ok else f"El comando ha fallado con código {process.returncode}."
         return ToolResult(say, record, ok=ok)

@@ -36,6 +36,10 @@ const SNAPSHOT = {
       'Claude Code': { available: true, recent: 30, sessions: [{ project: 'jarvis', cwd: 'C:\\work\\jarvis', branch: 'main', version: '2.1.345', via: 'claude-desktop', started: '2026-12-11T11:48:14Z', last_activity: 1765449000, bytes: 5242880 }] },
       Codex: { available: true, recent: 0, sessions: [] },
     } },
+    terminals: {
+      commands: [{ command: 'npm test', cwd: 'C:\\work\\web', exit_code: 1, at: 1765449990, output: 'FAIL src/a.test.ts\n[oculto: parece una credencial]' }],
+      windows: [{ app: 'Windows Terminal', titles: ['C:\\work\\jarvis'] }],
+    },
     tools: [{ name: 'VS Code', processes: 4 }, { name: 'Claude (app o Claude Code)', processes: 3 }, { name: 'Codex', processes: 0 }],
     repositories: [
       { name: 'jarvis', path: 'C:\\work\\jarvis', branch: 'main', detached: false, last_activity: 1765449000,
@@ -99,6 +103,18 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
   await expect(page.getByRole('region', { name: 'Claude Code' })).toContainText('en marcha')
   await expect(page.getByRole('list', { name: 'Sesiones de Claude Code' })).toContainText('app de escritorio · v2.1.345 · 5 MB')
   await expect(page.getByRole('region', { name: 'Codex' })).toContainText('Ninguna sesión en los últimos 7 días')
+
+  await nav('Terminals')
+  const commands = page.getByRole('region', { name: 'Comandos de Jarvis' })
+  await expect(commands).toContainText('npm test')
+  await expect(commands).toContainText('código 1')
+  await commands.getByText('npm test').click()
+  await expect(commands).toContainText('FAIL src/a.test.ts')
+  await expect(page.getByRole('region', { name: 'Terminales abiertas' })).toContainText('Windows Terminal')
+
+  await nav('Remote')
+  await expect(page.getByRole('region', { name: 'Remote' })).toContainText('Planned')
+  await expect(page.getByRole('region', { name: 'Remote' })).toContainText('nothing opens a connection to the VPS')
 
   await nav('Notices')
   const notices = page.getByRole('list', { name: 'Avisos' })

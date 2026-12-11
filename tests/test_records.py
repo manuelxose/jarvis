@@ -129,6 +129,20 @@ class RecordsTest(unittest.TestCase):
         self.assertEqual((got["untracked"], got["changed"], got["upstream"]), (1, 0, None))
         self.assertIn("error", records.git_status(str(self.dir / "nowhere")))
 
+    def test_terminals_read_command_history_hide_secrets_and_list_terminal_windows(self) -> None:
+        context = self.dir / "desktop_context.json"
+        open_windows = {"apps": [{"process": "WindowsTerminal.exe", "titles": ["C:\\work"]},
+                                 {"process": "chrome.exe", "titles": ["x"]}]}
+        self.assertEqual(records.terminals(context, open_windows)["commands"], [])  # nothing run yet
+        context.write_text(json.dumps({"last_command": {"argv": ["git", "status"], "cwd": "C:\\w", "exit_code": 0, "tail": "ok"}}))
+        self.assertEqual(records.terminals(context, open_windows)["commands"][0]["command"], "git status")  # older file
+        context.write_text(json.dumps({"commands": [
+            {"argv": ["npm", "test"], "cwd": "C:\\w", "exit_code": 1, "at": 5.0, "tail": "fail\nAPI_KEY=sk-hunter2\nend"}]}))
+        got = records.terminals(context, open_windows)
+        self.assertEqual(got["commands"][0]["output"], "fail\n[oculto: parece una credencial]\nend")
+        self.assertNotIn("hunter2", json.dumps(got))
+        self.assertEqual(got["windows"], [{"app": "Windows Terminal", "titles": ["C:\\work"]}])
+
     def test_agent_sessions_list_recent_metadata_and_never_content(self) -> None:
         project = self.dir / ".claude" / "projects" / "C--work-jarvis"
         project.mkdir(parents=True)

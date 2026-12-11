@@ -454,10 +454,12 @@ class Sentinel:
         finally:
             store.close()
         processes = self._processes.sample()
+        windows, development = self._windows(records), self._development(records)
+        development["terminals"] = records.terminals(_data_dir() / "desktop_context.json", windows)
         return {"usage": records.usage(_data_dir() / "spend.json", self.config.models.max_daily_usd,
                                        _model_pricing(self.config)),
                 "audit": records.audit(_data_dir() / "audit.jsonl"), "memory": memory,
-                "processes": processes, "windows": self._windows(records), "development": self._development(records)}
+                "processes": processes, "windows": windows, "development": development}
 
     def _windows(self, records: Any) -> dict[str, Any]:
         from jarvis.application.workspace import window_titles  # noqa: PLC0415

@@ -247,6 +247,18 @@ Tercer tramo:
   dependencias del Core. Sin él quedan canceladas, no fallidas, y no constan en los recuentos de «pass/fail»
   anteriores. Con él, 278/278.
 
+Cuarto tramo:
+
+| Módulo (§8.4) | Fuente | Estado | Verificado en vivo |
+|---|---|---|---|
+| Terminals (12) | los 10 últimos comandos que ejecutó Jarvis con `run_command` (ahora guarda un historial en `desktop_context.json`, antes solo el último), con código de salida y las 40 últimas líneas de salida; y las ventanas de terminal abiertas | PARTIALLY_FUNCTIONAL: no sigue un comando mientras corre; de las terminales que no abrió Jarvis solo se ve el título | vacío, y es cierto: Jarvis no ha ejecutado ningún comando en este equipo (no existe `desktop_context.json`) y no había ninguna terminal abierta |
+| Remote (18) | ninguna: no hay ningún nodo remoto configurado | PLANNED: el contrato (`remote_contract.py`) está implementado y probado solo en local; conectar con el VPS espera autorización | el módulo dice exactamente eso |
+
+- **Privacidad.** Las líneas de salida que parecen una credencial (el mismo `looks_secret` que usa la memoria) se
+  sustituyen por «[oculto: parece una credencial]» antes de salir del Core. El evento sigue fuera del registro JSONL.
+- Con esto, las 23 secciones de §8.4 tienen módulo. Remote es la única sin datos; varias siguen parciales
+  (automatizaciones programadas, aprobar desde Control). Media, que no es una de las 23, sigue PLANNED.
+
 ## 7. Pendiente
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.

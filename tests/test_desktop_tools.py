@@ -215,6 +215,10 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.data["exit_code"], 3)
         self.assertIn("boom", self.env.memory.get("last_command")["tail"])
+        await self.env.run("run_command", {"command": [sys.executable, "fail.py"], "cwd": str(self.env.project)})
+        history = self.env.memory.get("commands")
+        self.assertEqual([row["exit_code"] for row in history], [3, 3])  # newest first, for the Command Center
+        self.assertGreaterEqual(history[0]["at"], history[1]["at"])
 
 
 class CmdShimTests(unittest.IsolatedAsyncioTestCase):

@@ -161,6 +161,42 @@ def dev_tools(names: dict[int, str]) -> list[dict[str, Any]]:
     return [{"name": label, "processes": sum(running.count(exe) for exe in exes)} for label, exes in DEV_TOOLS]
 
 
+TERMINAL_APPS = {"windowsterminal.exe": "Windows Terminal", "pwsh.exe": "PowerShell", "powershell.exe": "Windows PowerShell",
+                 "cmd.exe": "Símbolo del sistema", "conhost.exe": "Consola", "mintty.exe": "Git Bash",
+                 "wezterm-gui.exe": "WezTerm", "alacritty.exe": "Alacritty"}
+COMMANDS = 10
+TAIL_LINES = 40
+
+
+def terminals(context_path: Path, open_windows: dict[str, Any]) -> dict[str, Any]:
+    """Commands Jarvis ran (run_command keeps them in the desktop context) and the terminal windows open now.
+
+    Terminals Jarvis did not start are only seen by their window title: their output is not readable from outside.
+    Output lines that look like a credential are hidden before they leave the Core.
+    """
+    from jarvis.adapters.memory.store import looks_secret  # noqa: PLC0415
+
+    try:
+        data = json.loads(context_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data = data if isinstance(data, dict) else {}
+    rows = data.get("commands")
+    if not isinstance(rows, list):  # written before the history existed: the last command alone
+        rows = [data["last_command"]] if isinstance(data.get("last_command"), dict) else []
+    commands = []
+    for row in rows[:COMMANDS]:
+        if not isinstance(row, dict):
+            continue
+        lines = str(row.get("tail") or "").splitlines()[-TAIL_LINES:]
+        commands.append({"command": " ".join(str(a) for a in row.get("argv") or []), "cwd": str(row.get("cwd") or ""),
+                         "exit_code": row.get("exit_code"), "at": row.get("at"),
+                         "output": "\n".join("[oculto: parece una credencial]" if looks_secret(line) else line for line in lines)})
+    return {"commands": commands,
+            "windows": [{"app": TERMINAL_APPS[app["process"].lower()], "titles": app["titles"]}
+                        for app in open_windows.get("apps", []) if app.get("process", "").lower() in TERMINAL_APPS]}
+
+
 def _git_dir(path: Path) -> Optional[Path]:
     dot = path / ".git"
     if dot.is_dir():

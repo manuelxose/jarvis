@@ -263,7 +263,47 @@ export function CodingAgentsModule({ records }: Props) {
   )
 }
 
-const LEVEL: Record<NoticeLevel, { label: string; tone: 'warning' | 'danger' | 'info' }> = {
+export function TerminalsModule({ records }: Props) {
+  if (!records) return <Panel title="Terminals"><EmptyState title="Sin datos de terminales" description={WAITING} /></Panel>
+  const terminals = records.development.terminals
+  if (!terminals) return <Panel title="Terminals"><EmptyState title="No disponible" description="Este Core es anterior al módulo de terminales; reinicia Jarvis." /></Panel>
+  return (
+    <Panel title="Terminals">
+      <div className={styles.stack}>
+        <section className={styles.stack} aria-label="Comandos de Jarvis">
+          <p className={styles.name} style={{ margin: 0 }}>Comandos que ha ejecutado Jarvis</p>
+          {terminals.commands.length ? terminals.commands.map(row => (
+            <details key={`${row.at}-${row.command}`} className={styles.stack}>
+              <summary>
+                <span className={styles.mono}>{row.command}</span>{' '}
+                <Badge tone={row.exit_code === 0 ? 'success' : 'danger'}>{row.exit_code === 0 ? 'correcto' : `código ${row.exit_code ?? '?'}`}</Badge>
+                {' '}<span className={styles.note}>{row.at ? ago(row.at) : 'antes del historial'} · {row.cwd}</span>
+              </summary>
+              <pre className={styles.mono} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, maxHeight: 240, overflow: 'auto' }}>{row.output || '(sin salida)'}</pre>
+            </details>
+          )) : <p className={styles.note}>Jarvis aún no ha ejecutado ningún comando. Pídeselo por voz («ejecuta git status en jarvis»).</p>}
+        </section>
+        <section className={styles.stack} aria-label="Terminales abiertas">
+          <p className={styles.name} style={{ margin: 0 }}>Terminales abiertas</p>
+          {terminals.windows.length ? (
+            <ul className={styles.list}>
+              {terminals.windows.map(win => (
+                <li key={win.app}>
+                  <span className={`${styles.name} ${styles.grow}`}>{win.app}</span>
+                  <span className={styles.mono}>{win.titles.length} {win.titles.length === 1 ? 'ventana' : 'ventanas'}</span>
+                  <span className={styles.mono} style={{ flexBasis: '100%', overflowWrap: 'anywhere', opacity: 0.75 }}>{win.titles.join(' · ')}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className={styles.note}>Ninguna ventana de terminal abierta.</p>}
+        </section>
+        <p className={styles.note}>De las terminales que no abrió Jarvis solo se ve el título: su salida no se puede leer desde fuera. Las líneas que parecen una credencial se ocultan.</p>
+      </div>
+    </Panel>
+  )
+}
+
+const LEVEL: Record<NoticeLevel,{ label: string; tone: 'warning' | 'danger' | 'info' }> = {
   action: { label: 'acción', tone: 'warning' }, problem: { label: 'problema', tone: 'danger' }, info: { label: 'aviso', tone: 'info' },
 }
 
