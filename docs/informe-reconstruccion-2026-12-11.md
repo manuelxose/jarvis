@@ -53,7 +53,7 @@ recuerdos relevantes por turno (filtrados por la tienda, que además rechaza lo 
 | Codex (CLI 0.164, sesión ChatGPT del operador) | PASS — tarea real de solo lectura por el planificador: esperó aprobación, respondió bien en 31 s, informó de tokens y guardó la sesión para reanudar |
 | Claude Code (CLI 2.1.309) | BLOCKED — instalado, pero `claude auth status` dice sin sesión; el adaptador lo detecta y lo muestra así. Requiere que el operador ejecute `claude` y /login |
 | Hermes | PARTIAL — tarea real completada en 28,8 s con el hijo local (`mistral:7b-instruct`, lento). Es el agente propio de Jarvis, **no** Hermes Agent de Nous, que no está instalado |
-| OpenClaw (2026.6.10) | PARTIAL — adaptador por el Gateway local (sin `--deliver`); el Gateway está registrado pero detenido, así que no se ha ejecutado ningún turno: formato de respuesta sin verificar |
+| OpenClaw (2026.6.10) | PARTIAL — con el Gateway arrancado solo para la prueba (su tarea programada está **deshabilitada** y no se tocó), un turno real llegó al agente `main` en una sesión propia `jarvis-<id>` y sin `--deliver`. Falló en OpenClaw: su modelo configurado `openai/gpt-5.5` lo rechaza el proveedor con cuenta ChatGPT, y no permite cambiar de modelo por ejecución. El fallo llegó a la tarea tal cual. Formato de respuesta correcta sin verificar |
 | Sistema de tareas | PASS — SQLite, 9 estados, dependencias, aprobación, pausa/reanudación, recuperación tras reinicio, worktree por tarea que escribe |
 | VPS Contabo | PARTIAL — contrato implementado y probado en local (`remote_contract.py`); nada desplegado ni tocado en el VPS |
 

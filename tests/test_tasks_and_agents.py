@@ -214,6 +214,24 @@ class AgentParserTests(unittest.IsolatedAsyncioTestCase):
             probed = agents.ClaudeCodeAgent(exe="claude").probe()
         self.assertEqual((probed.available, probed.billing), (True, "subscription_cli"))
 
+    async def test_openclaw_targets_the_default_agent_in_its_own_session_and_never_delivers(self):
+        claw = agents.OpenClawAgent(base=["node", "openclaw.mjs"])
+        with mock.patch.object(agents, "_listening", return_value=True), \
+             mock.patch.object(agents, "_status", return_value=(0, '[{"id": "ops"}, {"id": "main", "default": true}]')):
+            self.assertTrue(claw.probe().available)
+
+        async def fake_run(argv, cwd, stdin, on_line, **_):
+            self.assertEqual(argv[argv.index("--agent") + 1], "main")
+            self.assertEqual(argv[argv.index("--session-id") + 1], "jarvis-" + "c" * 12)
+            self.assertNotIn("--deliver", argv)
+            return 1, 'GatewayClientRequestError: model_not_found'
+
+        with mock.patch.object(agents, "run_jsonl", fake_run):
+            outcome = await claw.run(self.task(), Path("."), resume=False, progress=lambda d: None)
+        self.assertEqual((outcome.ok, outcome.error), (False, "GatewayClientRequestError: model_not_found"))
+        with mock.patch.object(agents, "_listening", return_value=False):
+            self.assertIn("detenido", agents.OpenClawAgent(base=["node", "x"]).probe().reason)
+
     async def test_run_jsonl_streams_and_kills_on_cancel(self):
         seen = []
         script = "import sys,time\nprint(sys.stdin.read().upper(), flush=True)\ntime.sleep(30)\n"

@@ -248,6 +248,7 @@ class OpenClawAgent:
     def __init__(self, base: Optional[list[str]] = None, port: int = 18789) -> None:
         self._base = base if base is not None else _npm_script("openclaw", "openclaw/openclaw.mjs")
         self._port = port
+        self._agent_id = ""
 
     def probe(self) -> Capability:
         if not self._base:
@@ -255,20 +256,36 @@ class OpenClawAgent:
         if not _listening("127.0.0.1", self._port):
             return Capability(self.name, "OpenClaw", False, f"Gateway de OpenClaw detenido (puerto {self._port})",
                               "unavailable", True, True, False, False)
-        return Capability(self.name, "OpenClaw", True, "Gateway local; las herramientas las aprueba OpenClaw",
+        code, out = _status([*self._base, "agents", "list", "--json"], timeout=60)
+        listed = _json(out)
+        rows = listed.get("agents") if listed else _json_list(out)
+        default = next((r for r in rows or [] if isinstance(r, dict) and r.get("default")), None) or next(iter(rows or []), None)
+        if code != 0 or not isinstance(default, dict) or not default.get("id"):
+            return Capability(self.name, "OpenClaw", False, "OpenClaw no tiene ningún agente configurado", "unavailable", True, True, False, False)
+        self._agent_id = str(default["id"])
+        return Capability(self.name, "OpenClaw", True, f"Gateway local, agente «{self._agent_id}»; las herramientas las aprueba OpenClaw",
                           "subscription_cli", True, True, False, False)
 
     async def run(self, task: Task, cwd: Path, *, resume: bool, progress: Callable[[str], None]) -> Outcome:
         lines: list[str] = []
-        # shortcut: the reply's JSON shape is unverified (the Gateway was stopped while this was written);
-        # common keys are tried, else the raw output is kept. Verify once the Gateway runs.
-        code, err = await run_jsonl([*(self._base or []), "agent", "--json", "--message", task.request], cwd, "",
+        # shortcut: the success reply's JSON shape is unverified (the operator's OpenClaw model was rejected by its
+        # provider, so no turn succeeded); common keys are tried, else the raw output is kept.
+        code, err = await run_jsonl([*(self._base or []), "agent", "--json", "--agent", self._agent_id or "main",
+                                     "--session-id", f"jarvis-{task.task_id}", "--message", task.request], cwd, "",
                                     lines.append, timeout=900)
         raw = "\n".join(lines)
         data = _json(raw) or {}
         text = next((str(data[k]) for k in ("reply", "text", "result", "message", "output") if data.get(k)), raw)
         ok = code == 0 and bool(text)
         return Outcome(ok=ok, text=text[:4000], error="" if ok else (err or f"openclaw terminó con código {code}"))
+
+
+def _json_list(text: str) -> Optional[list]:
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, list) else None
 
 
 def _listening(host: str, port: int) -> bool:

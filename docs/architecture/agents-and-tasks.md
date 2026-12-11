@@ -10,7 +10,7 @@ al operador pasa por la respuesta de Jarvis («Tarea preparada para Codex…») 
 | Codex | CLI 0.164 (npm) | ChatGPT, iniciada | `codex exec --json -s read-only\|workspace-write -C <dir> -` | Suscripción, CLI oficial |
 | Claude Code | CLI 2.1.309 | **sin sesión** | `claude -p --output-format stream-json --permission-mode plan\|acceptEdits` | Suscripción o API según el login; hoy no disponible |
 | Hermes | agente propio (`jarvis.adapters.hermes.agent_child`) | — | proceso hijo, Ollama local, sin herramientas | Local |
-| OpenClaw | 2026.6.10 (npm), Gateway como tarea programada | Gateway **detenido** | `openclaw agent --json --message …`, nunca `--deliver` | Lo que tenga configurado OpenClaw |
+| OpenClaw | 2026.6.10 (npm), Gateway como tarea programada **deshabilitada** | Gateway detenido; su modelo `openai/gpt-5.5` lo rechaza el proveedor | `openclaw agent --json --agent <predeterminado> --session-id jarvis-<id> --message …`, nunca `--deliver` | Lo que tenga configurado OpenClaw |
 | Hermes Agent (Nous) | no | — | no integrado | — |
 
 ## Responsabilidades (sin solapes)
