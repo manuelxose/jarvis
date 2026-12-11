@@ -177,6 +177,11 @@ class Sentinel:
         self._last_gesture: dict[str, Any] = {}
         self._mixer: Any = None
         self._processes: Any = None
+        self._repos: list[dict[str, Any]] = []
+        self._repos_at: Optional[float] = None
+        self._git: dict[str, Any] = {}
+        self._git_at: Optional[float] = None
+        self._git_wall = 0.0
         self._output_prime: Optional[asyncio.Task[None]] = None
         self._output_status = "pending"
         self._prepared: Optional[asyncio.Task[JarvisRuntime]] = None
@@ -445,10 +450,39 @@ class Sentinel:
             memory = records.memory(store)
         finally:
             store.close()
+        processes = self._processes.sample()
         return {"usage": records.usage(_data_dir() / "spend.json", self.config.models.max_daily_usd,
                                        _model_pricing(self.config)),
                 "audit": records.audit(_data_dir() / "audit.jsonl"), "memory": memory,
-                "processes": self._processes.sample()}
+                "processes": processes, "windows": self._windows(records), "development": self._development(records)}
+
+    def _windows(self, records: Any) -> dict[str, Any]:
+        from jarvis.application.workspace import window_titles  # noqa: PLC0415
+
+        try:
+            import win32gui  # noqa: PLC0415
+
+            foreground = win32gui.GetWindowText(win32gui.GetForegroundWindow())
+            titles = [window for window in window_titles() if not records.cloaked(window[0])]
+        except ImportError:  # not Windows, or pywin32 missing: say so instead of an empty desktop
+            return {"available": False, "foreground": "", "count": 0, "apps": []}
+        return records.windows(titles, self._processes.names, foreground)
+
+    def _development(self, records: Any) -> dict[str, Any]:
+        """Repositories every minute from .git alone; `git status` for the five most active every five minutes."""
+        from jarvis.adapters.tools.desktop import recent_vscode_folders  # noqa: PLC0415
+        from jarvis.application.tasks import workspace_root  # noqa: PLC0415
+
+        now = time.monotonic()
+        vscode = recent_vscode_folders()
+        if self._repos_at is None or now - self._repos_at >= 60:
+            self._repos, self._repos_at = records.repositories([str(workspace_root()), *vscode]), now
+        if self._git_at is None or now - self._git_at >= 300:
+            self._git = {repo["path"]: records.git_status(repo["path"]) for repo in self._repos[:5]}
+            self._git_at, self._git_wall = now, time.time()
+        return {"root": str(workspace_root()), "vscode_folders": vscode[:5], "tools": records.dev_tools(self._processes.names),
+                "status_at": round(self._git_wall, 3),
+                "repositories": [{**repo, "status": self._git.get(repo["path"])} for repo in self._repos]}
 
     def _get_mixer(self) -> Any:
         if self._mixer is None:

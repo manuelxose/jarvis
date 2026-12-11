@@ -214,6 +214,22 @@ registro JSONL porque lleva texto del usuario. Cuatro módulos lo muestran:
   ventana.
 - **Pruebas.** `tests/test_records.py` (6) y `ui/src/testing/records-modules.spec.ts` en Chrome.
 
+Segundo tramo: dos módulos más, leídos en el mismo evento.
+
+| Módulo (§8.4) | Fuente | Estado | Verificado en vivo |
+|---|---|---|---|
+| Development (9–14) | repositorios de `workspace` y de las carpetas de VS Code; rama y última actividad leídas de `.git` cada minuto, sin lanzar git; `git status` de los 5 más activos cada 5 min; herramientas en marcha por nombre de proceso | PARTIALLY_FUNCTIONAL: faltan compilaciones, pruebas, salida de terminal y carpetas dentro de WSL | 22 repositorios; `jarvis`: 8 cambiados, 1 sin seguimiento, sin rama remota; `guiatv-auctorio-media`: 74 por bajar |
+| Windows (8) | ventanas visibles de nivel superior, sin las ocultas por DWM | FUNCTIONAL: solo lectura | 5 ventanas y la del primer plano |
+
+- **Limitación.** `claude.exe` es a la vez la app de Claude y Claude Code, y por nombre no se distinguen: el módulo
+  dice «Claude (app o Claude Code)». La red ya estaba en System (bajada y subida), y no hay red por proceso.
+- **Coste.** Una muestra completa tarda 9,4 ms de CPU cada 10 s. Los 5 `git status` tardan 1 s de reloj cada
+  5 min. `git status` de los 22 repositorios tardaría 5 s, por eso solo se lanza para los 5 más activos.
+- **Medidas del centinela.** Entre reinicios variaban: con el commit anterior 2,8–4,2 % de un núcleo, con este
+  5,1–5,3 %. Por hilos, 3,6 puntos son de un solo hilo y ningún hilo de trabajo pasa de 0,4. El hilo de 3,6 no se
+  ha identificado; con la muestra en 9,4 ms cada 10 s, la diferencia no se explica por este cambio, pero no está
+  demostrado.
+
 ## 7. Pendiente
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.

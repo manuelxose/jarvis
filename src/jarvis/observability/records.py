@@ -130,6 +130,106 @@ def _processes_psutil() -> list[tuple[int, str, float, int]]:
     return rows
 
 
+TITLE_CHARS = 120
+REPOSITORIES = 40
+# Process names that mean a development tool is running. claude.exe is both the Claude app and Claude Code.
+DEV_TOOLS = (("VS Code", ("code.exe",)), ("Claude (app o Claude Code)", ("claude.exe",)), ("Codex", ("codex.exe",)),
+             ("Windows Terminal", ("windowsterminal.exe",)), ("PowerShell", ("pwsh.exe", "powershell.exe")),
+             ("WSL", ("wsl.exe", "wslhost.exe")), ("Git", ("git.exe",)))
+
+
+def cloaked(hwnd: int) -> bool:
+    """True for windows Windows reports visible but keeps hidden (suspended Store apps, the input host)."""
+    import ctypes  # noqa: PLC0415
+
+    value = ctypes.c_int(0)
+    result = ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(value), ctypes.sizeof(value))  # 14 = DWMWA_CLOAKED
+    return result == 0 and value.value != 0
+
+
+def windows(titles: list[tuple[int, str, int]], names: dict[int, str], foreground: str) -> dict[str, Any]:
+    """Visible windows grouped by the application that owns them; titles are cut, never stored."""
+    apps: dict[str, list[str]] = {}
+    for _, title, pid in titles:
+        apps.setdefault(names.get(pid, "?"), []).append(title if len(title) <= TITLE_CHARS else title[: TITLE_CHARS - 1] + "…")
+    return {"available": True, "foreground": foreground[:TITLE_CHARS], "count": len(titles),
+            "apps": [{"process": name, "titles": found} for name, found in sorted(apps.items(), key=lambda kv: (-len(kv[1]), kv[0].lower()))]}
+
+
+def dev_tools(names: dict[int, str]) -> list[dict[str, Any]]:
+    running = [name.lower() for name in names.values()]
+    return [{"name": label, "processes": sum(running.count(exe) for exe in exes)} for label, exes in DEV_TOOLS]
+
+
+def _git_dir(path: Path) -> Optional[Path]:
+    dot = path / ".git"
+    if dot.is_dir():
+        return dot
+    try:  # a worktree or submodule: ".git" is a file pointing at the real directory
+        line = dot.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    target = Path(line[len("gitdir:"):].strip()) if line.startswith("gitdir:") else None
+    if target is not None and not target.is_absolute():
+        target = path / target
+    return target if target is not None and target.is_dir() else None
+
+
+def repositories(roots: list[str]) -> list[dict[str, Any]]:
+    """Git repositories in or directly under each root, with branch and last activity read from .git (no git process)."""
+    found: dict[str, dict[str, Any]] = {}
+    for root in roots:
+        base = Path(root)
+        if not base.drive or not base.is_dir():  # WSL and other remote folders are not walked from Windows
+            continue
+        try:
+            candidates = [base] + sorted(child for child in base.iterdir() if child.is_dir())
+        except OSError:
+            continue
+        for path in candidates:
+            git = _git_dir(path)
+            if git is None or str(path).lower() in found:
+                continue
+            try:
+                head = (git / "HEAD").read_text(encoding="utf-8").strip()
+            except OSError:
+                continue
+            stamps = [p.stat().st_mtime for p in (git / "HEAD", git / "index", git / "logs" / "HEAD") if p.exists()]
+            found[str(path).lower()] = {"name": path.name, "path": str(path),
+                                         "branch": head[len("ref: refs/heads/"):] if head.startswith("ref: refs/heads/") else head[:7],
+                                         "detached": not head.startswith("ref:"), "last_activity": round(max(stamps, default=0.0), 3)}
+    return sorted(found.values(), key=lambda r: r["last_activity"], reverse=True)[:REPOSITORIES]
+
+
+def git_status(path: str, timeout: float = 5.0) -> dict[str, Any]:
+    """Changed, untracked and ahead/behind counts from one `git status` (porcelain v2, no window on Windows)."""
+    import subprocess  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+
+    flags = 0x08000000 if sys.platform == "win32" else 0  # CREATE_NO_WINDOW
+    try:
+        done = subprocess.run(["git", "-C", path, "status", "--porcelain=v2", "--branch"], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=timeout, creationflags=flags)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return {"error": type(error).__name__}
+    if done.returncode != 0:
+        return {"error": (done.stderr.strip().splitlines() or ["git failed"])[-1][:160]}
+    status: dict[str, Any] = {"changed": 0, "untracked": 0, "conflicts": 0, "ahead": None, "behind": None, "upstream": None}
+    for line in done.stdout.splitlines():
+        if line.startswith("# branch.upstream "):
+            status["upstream"] = line.split(" ", 2)[2]
+        elif line.startswith("# branch.ab "):
+            ahead, behind = line.split()[2:4]
+            status["ahead"], status["behind"] = int(ahead), -int(behind)
+        elif line.startswith(("1 ", "2 ")):
+            status["changed"] += 1
+        elif line.startswith("u "):
+            status["conflicts"] += 1
+        elif line.startswith("? "):
+            status["untracked"] += 1
+    return status
+
+
 class ProcessSampler:
     """Busiest processes by CPU since the previous sample, and largest by working set."""
 
@@ -138,6 +238,7 @@ class ProcessSampler:
 
         self._read = _processes_windows if sys.platform == "win32" else _processes_psutil
         self._previous: dict[int, tuple[float, float]] = {}
+        self.names: dict[int, str] = {}  # pid -> name from the last sample, for windows and development tools
 
     def sample(self, limit: int = TOP_PROCESSES) -> dict[str, Any]:
         import os  # noqa: PLC0415
@@ -154,6 +255,7 @@ class ProcessSampler:
             rows.append({"pid": pid, "name": name, "cpu_percent": cpu, "rss": rss})
         first = not self._previous
         self._previous = seen
+        self.names = {row["pid"]: row["name"] for row in rows}
         by_cpu = sorted((r for r in rows if r["cpu_percent"] is not None), key=lambda r: r["cpu_percent"], reverse=True)
         return {"warming": first, "count": len(rows), "cores": cores, "by_cpu": by_cpu[:limit],
                 "by_memory": sorted(rows, key=lambda r: r["rss"], reverse=True)[:limit]}

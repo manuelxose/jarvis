@@ -89,11 +89,52 @@ class RecordsTest(unittest.TestCase):
         self.assertAlmostEqual(mine[2], times.user + times.system, delta=0.1)
         self.assertAlmostEqual(mine[3], psutil.Process().memory_info().rss, delta=8 << 20)
 
+    def test_windows_group_by_application_and_cut_long_titles(self) -> None:
+        titles = [(1, "a.txt - Bloc de notas", 10), (2, "x" * 300, 11), (3, "b.txt - Bloc de notas", 10)]
+        got = records.windows(titles, {10: "notepad.exe", 11: "chrome.exe"}, "a.txt - Bloc de notas")
+        self.assertEqual(got["count"], 3)
+        self.assertEqual([app["process"] for app in got["apps"]], ["notepad.exe", "chrome.exe"])
+        self.assertEqual(len(got["apps"][1]["titles"][0]), records.TITLE_CHARS)
+        tools = {t["name"]: t["processes"] for t in records.dev_tools({1: "Code.exe", 2: "code.exe", 3: "pwsh.exe"})}
+        self.assertEqual((tools["VS Code"], tools["PowerShell"], tools["Codex"]), (2, 1, 0))
+
+    def test_repositories_read_branch_and_activity_from_git_alone(self) -> None:
+        root = self.dir / "workspace"
+        (root / "alpha" / ".git" / "logs").mkdir(parents=True)
+        (root / "alpha" / ".git" / "HEAD").write_text("ref: refs/heads/feat/x\n")
+        (root / "beta" / ".git").mkdir(parents=True)
+        (root / "beta" / ".git" / "HEAD").write_text("0123456789abcdef\n")
+        real = self.dir / "worktrees" / "gamma"
+        real.mkdir(parents=True)
+        (real / "HEAD").write_text("ref: refs/heads/main\n")
+        (root / "gamma").mkdir()
+        (root / "gamma" / ".git").write_text(f"gitdir: {real}\n")
+        (root / "plain").mkdir()
+        os.utime(root / "beta" / ".git" / "HEAD", (time.time() + 60, time.time() + 60))
+        got = records.repositories([str(root), str(root / "alpha"), "/home/user/remote"])
+        self.assertEqual(got[0]["name"], "beta")  # most recent activity first; "plain" has no .git, the WSL path is skipped
+        self.assertEqual(sorted(r["name"] for r in got), ["alpha", "beta", "gamma"])
+        self.assertEqual({r["name"]: (r["branch"], r["detached"]) for r in got},
+                         {"alpha": ("feat/x", False), "beta": ("0123456", True), "gamma": ("main", False)})
+
+    def test_git_status_counts_untracked_files(self) -> None:
+        import shutil
+        import subprocess
+
+        if shutil.which("git") is None:
+            self.skipTest("git not installed")
+        subprocess.run(["git", "init", "-q", str(self.dir)], check=True)
+        (self.dir / "new.txt").write_text("x")
+        got = records.git_status(str(self.dir))
+        self.assertEqual((got["untracked"], got["changed"], got["upstream"]), (1, 0, None))
+        self.assertIn("error", records.git_status(str(self.dir / "nowhere")))
+
     def test_snapshot_payload_passes_the_event_schema(self) -> None:
         store = MemoryStore(self.dir / "memory.db")
         try:
             payload = {"usage": records.usage(self.dir / "s.json", 0.0, {}), "audit": records.audit(self.dir / "a.jsonl"),
-                       "memory": records.memory(store), "processes": records.ProcessSampler().sample()}
+                       "memory": records.memory(store), "processes": records.ProcessSampler().sample(),
+                       "windows": records.windows([], {}, ""), "development": {"repositories": []}}
         finally:
             store.close()
         self.assertEqual(validate("records.snapshot", payload), "")

@@ -26,9 +26,22 @@ const SNAPSHOT = {
     by_cpu: [{ pid: 4242, name: 'chrome.exe', cpu_percent: 3.2, rss: 536870912 }],
     by_memory: [{ pid: 7, name: 'Memory Compression', cpu_percent: 0, rss: 864026624 }],
   },
+  windows: {
+    available: true, foreground: 'notas.txt - Bloc de notas', count: 3,
+    apps: [{ process: 'notepad.exe', titles: ['notas.txt - Bloc de notas', 'b.txt - Bloc de notas'] }, { process: 'chrome.exe', titles: ['Correo'] }],
+  },
+  development: {
+    root: 'C:\\work', vscode_folders: ['c:\\work'], status_at: 1765449000,
+    tools: [{ name: 'VS Code', processes: 4 }, { name: 'Codex', processes: 0 }],
+    repositories: [
+      { name: 'jarvis', path: 'C:\\work\\jarvis', branch: 'main', detached: false, last_activity: 1765449000,
+        status: { changed: 3, untracked: 1, conflicts: 0, ahead: 2, behind: 0, upstream: 'origin/main' } },
+      { name: 'web', path: 'C:\\work\\web', branch: 'abc1234', detached: true, last_activity: 1765400000, status: null },
+    ],
+  },
 }
 
-test('Memory, Usage, Audit and Processes show what the Core keeps', async ({ page }) => {
+test('Memory, Usage, Audit, Processes, Development and Windows show what the Core keeps', async ({ page }) => {
   await page.addInitScript(snapshot => {
     Object.defineProperty(window, 'jarvisDesktop', { value: {
       getMode: () => Promise.resolve('COMMAND_CENTER_WINDOWED'),
@@ -65,4 +78,15 @@ test('Memory, Usage, Audit and Processes show what the Core keeps', async ({ pag
   await nav('Processes')
   await expect(page.getByRole('list', { name: 'Más CPU' })).toContainText('chrome.exe')
   await expect(page.getByRole('list', { name: 'Más memoria' })).toContainText('824 MB')
+
+  await nav('Development')
+  await expect(page.getByLabel('Herramientas en marcha')).toContainText('En marcha: VS Code · Sin abrir: Codex')
+  const repos = page.getByRole('list', { name: 'Repositorios' })
+  await expect(repos.getByRole('listitem').first()).toContainText('3 cambiados · 1 sin seguimiento · 2 por subir')
+  await expect(repos.getByRole('listitem').nth(1)).toContainText('sin rama (abc1234)')
+  await expect(repos.getByRole('listitem').nth(1)).not.toContainText('cambiados')
+
+  await nav('Windows')
+  await expect(page.getByLabel('Ventana en primer plano')).toContainText('notas.txt - Bloc de notas')
+  await expect(page.getByRole('list', { name: 'Aplicaciones abiertas' }).getByRole('listitem').first()).toContainText('2 ventanas')
 })

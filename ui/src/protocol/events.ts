@@ -212,7 +212,23 @@ export interface RecordsSnapshot extends JarvisEventEnvelope {
     readonly facts: readonly { readonly id: number; readonly tier: string; readonly category: string; readonly content: string; readonly source: string; readonly created_at: number; readonly last_used: number }[]
   }
   readonly processes: { readonly warming: boolean; readonly count: number; readonly cores: number; readonly by_cpu: readonly ProcessRow[]; readonly by_memory: readonly ProcessRow[] }
+  readonly windows: { readonly available: boolean; readonly foreground: string; readonly count: number; readonly apps: readonly { readonly process: string; readonly titles: readonly string[] }[] }
+  readonly development: {
+    readonly root: string
+    readonly vscode_folders: readonly string[]
+    readonly tools: readonly { readonly name: string; readonly processes: number }[]
+    /** When git status last ran (it runs every five minutes on the five most active repositories); 0 before. */
+    readonly status_at: number
+    readonly repositories: readonly {
+      readonly name: string; readonly path: string; readonly branch: string; readonly detached: boolean; readonly last_activity: number
+      readonly status: GitStatus | null
+    }[]
+  }
 }
+
+export type GitStatus =
+  | { readonly changed: number; readonly untracked: number; readonly conflicts: number; readonly ahead: number | null; readonly behind: number | null; readonly upstream: string | null }
+  | { readonly error: string }
 
 export interface SystemMetrics extends JarvisEventEnvelope {
   readonly name: 'system.metrics'

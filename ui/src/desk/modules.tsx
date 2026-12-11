@@ -22,7 +22,7 @@ import { AgentsModule, ControlModule, SystemModule } from './ActivityModules'
 import { AppearanceModule } from './AppearanceModule'
 import { present, useDesk, type PanelHints } from './desk-store'
 import { DesktopModule } from './DesktopModule'
-import { AuditModule, MemoryModule, ProcessesModule, UsageModule } from './RecordsModules'
+import { AuditModule, DevelopmentModule, MemoryModule, ProcessesModule, UsageModule, WindowsModule } from './RecordsModules'
 import { RoutingModule } from './RoutingModule'
 import { TasksModule } from './TasksModule'
 
@@ -161,9 +161,16 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'development', name: 'Development', description: 'Repositories, builds and tests.', icon: 'development', category: 'Operations',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [520, 640], permissions: [],
-    serviceDependencies: ['none defined'], implementationStatus: 'PLANNED',
-    statusNote: 'Nothing feeds it yet (repositories, builds, agents). No sample data is shown.', roadmap: '§2 Live data: decide Development and Media', nav: true,
-    render: () => <Unavailable id="development" />,
+    serviceDependencies: ['records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live from the Core: repositories in the workspace and VS Code folders (branch and last activity every minute, git status of the five most active every five minutes) and which development tools are running. Read-only. Missing: builds, tests, terminal output, and folders inside WSL.', roadmap: '§8.4 Development projects, Git repositories, VS Code, terminals, Codex, Claude Code', nav: true,
+    render: ({ records }) => <DevelopmentModule records={records} />,
+  },
+  {
+    id: 'windows', name: 'Windows', description: 'Applications and windows open on this desktop.', icon: 'desktop', category: 'Environment',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 560], permissions: [],
+    serviceDependencies: ['records.snapshot'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live: the visible windows of this desktop and the one in front, every 10 s. Read-only here; Jarvis brings a window forward or closes an app by voice.', roadmap: '§8.4 Applications and windows', nav: true,
+    render: ({ records }) => <WindowsModule records={records} />,
   },
   {
     id: 'media', name: 'Media', description: 'Playback and audio devices.', icon: 'media', category: 'Operations',

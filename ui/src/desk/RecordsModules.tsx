@@ -2,7 +2,7 @@
 import { EmptyState } from '../components/data/EmptyState'
 import { Badge } from '../components/foundations/Badge'
 import { Panel } from '../components/layout/Panel'
-import type { ProcessRow, RecordsSnapshot } from '../protocol/events'
+import type { GitStatus, ProcessRow, RecordsSnapshot } from '../protocol/events'
 import styles from './desk.module.css'
 
 type Props = { records: RecordsSnapshot | null }
@@ -138,6 +138,83 @@ export function ProcessesModule({ records }: Props) {
           ? <p className={styles.note}>Midiendo: el consumo de CPU aparece en la siguiente muestra.</p>
           : <ProcessList label="Más CPU" rows={processes.by_cpu} value={row => `${(row.cpu_percent ?? 0).toFixed(1)} %`} />}
         <ProcessList label="Más memoria" rows={processes.by_memory} value={row => megabytes(row.rss)} />
+      </div>
+    </Panel>
+  )
+}
+
+const ago = (seconds: number) => {
+  const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60))
+  return minutes < 60 ? `hace ${minutes} min` : minutes < 48 * 60 ? `hace ${Math.round(minutes / 60)} h` : `hace ${Math.round(minutes / 1440)} días`
+}
+
+function gitSummary(status: GitStatus): { text: string; tone: 'success' | 'warning' | 'danger' | 'neutral' } {
+  if ('error' in status) return { text: `git: ${status.error}`, tone: 'danger' }
+  const parts = [
+    status.conflicts ? `${status.conflicts} en conflicto` : '',
+    status.changed ? `${status.changed} cambiados` : '',
+    status.untracked ? `${status.untracked} sin seguimiento` : '',
+    status.ahead ? `${status.ahead} por subir` : '',
+    status.behind ? `${status.behind} por bajar` : '',
+    status.upstream ? '' : 'sin rama remota',
+  ].filter(Boolean)
+  return { text: parts.length ? parts.join(' · ') : 'limpio y al día', tone: status.conflicts ? 'danger' : status.changed || status.untracked || status.ahead || status.behind ? 'warning' : 'success' }
+}
+
+export function DevelopmentModule({ records }: Props) {
+  if (!records) return <Panel title="Development"><EmptyState title="Sin datos de desarrollo" description={WAITING} /></Panel>
+  const { development } = records
+  const running = development.tools.filter(tool => tool.processes > 0)
+  return (
+    <Panel title="Development">
+      <div className={styles.stack}>
+        <p className={styles.note} aria-label="Herramientas en marcha">
+          {running.length ? `En marcha: ${running.map(tool => tool.name).join(', ')}` : 'Ninguna herramienta de desarrollo en marcha.'}
+          {' · '}Sin abrir: {development.tools.filter(tool => !tool.processes).map(tool => tool.name).join(', ') || 'ninguna'}
+        </p>
+        <p className={styles.note}>
+          Carpetas de VS Code: <span className={styles.mono}>{development.vscode_folders.join(' · ') || 'ninguna'}</span>
+        </p>
+        {development.repositories.length ? (
+          <ul className={styles.list} aria-label="Repositorios">
+            {development.repositories.map(repo => {
+              const git = repo.status && gitSummary(repo.status)
+              return (
+                <li key={repo.path} title={repo.path}>
+                  <span className={`${styles.name} ${styles.grow}`}>{repo.name}</span>
+                  <span className={styles.mono}>{repo.detached ? `sin rama (${repo.branch})` : repo.branch}</span>
+                  <span className={styles.mono}>{ago(repo.last_activity)}</span>
+                  {git && <span style={{ flexBasis: '100%' }}><Badge tone={git.tone}>{git.text}</Badge></span>}
+                </li>
+              )
+            })}
+          </ul>
+        ) : <EmptyState title="Sin repositorios" description={`No hay repositorios Git en ${development.root} ni en las carpetas de VS Code.`} />}
+        <p className={styles.note}>
+          {development.status_at ? `git status de los 5 repositorios más activos: ${when(development.status_at)}; se repite cada 5 min.` : 'git status aún no ha corrido.'}
+        </p>
+      </div>
+    </Panel>
+  )
+}
+
+export function WindowsModule({ records }: Props) {
+  if (!records) return <Panel title="Windows"><EmptyState title="Sin datos de ventanas" description={WAITING} /></Panel>
+  const { windows } = records
+  if (!windows.available) return <Panel title="Windows"><EmptyState title="No disponible" description="El Core no puede leer las ventanas en este sistema." /></Panel>
+  return (
+    <Panel title="Windows">
+      <div className={styles.stack}>
+        <p className={styles.note} aria-label="Ventana en primer plano">En primer plano: <strong>{windows.foreground || 'ninguna'}</strong></p>
+        <ul className={styles.list} aria-label="Aplicaciones abiertas">
+          {windows.apps.map(app => (
+            <li key={app.process}>
+              <span className={`${styles.name} ${styles.grow}`}>{app.process.replace(/\.exe$/i, '')}</span>
+              <span className={styles.mono}>{app.titles.length} {app.titles.length === 1 ? 'ventana' : 'ventanas'}</span>
+              <span className={styles.mono} style={{ flexBasis: '100%', overflowWrap: 'anywhere', opacity: 0.75 }}>{app.titles.join(' · ')}</span>
+            </li>
+          ))}
+        </ul>
       </div>
     </Panel>
   )
