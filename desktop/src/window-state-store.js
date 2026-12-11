@@ -10,8 +10,10 @@ const path = require('node:path')
 
 const { MODES } = require('./mode-manager')
 const { DEFAULT_SHORTCUTS, sanitizeShortcuts } = require('./shortcuts')
+const { sanitizeDesk } = require('./desk')
 
 const DEFAULT_STATE = Object.freeze({
+  desk: sanitizeDesk(null),
   initialMode: 'OVERLAY_COMPACT',
   overlay: { displayId: null, x: null, y: null, width: 360, height: 72 },
   commandCenter: { displayId: null, x: null, y: null, width: 1280, height: 800, maximized: false },
@@ -41,6 +43,7 @@ function sanitizeWindow(raw, defaults) {
 function sanitizeState(raw) {
   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
   return {
+    desk: sanitizeDesk(r.desk),
     initialMode: MODES.includes(r.initialMode) ? r.initialMode : DEFAULT_STATE.initialMode,
     overlay: sanitizeWindow(r.overlay, DEFAULT_STATE.overlay),
     commandCenter: sanitizeWindow(r.commandCenter, DEFAULT_STATE.commandCenter),

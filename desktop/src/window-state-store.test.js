@@ -134,7 +134,7 @@ test('round trip preserves displayId', () => {
 })
 
 test('defaults include shortcuts and launchAtLogin false', () => {
-  assert.deepEqual(DEFAULT_STATE.shortcuts, { toggleOverlay: 'Control+Alt+Shift+J', toggleCommandCenter: 'Control+Alt+Shift+C' })
+  assert.deepEqual(DEFAULT_STATE.shortcuts, { toggleOverlay: 'Control+Alt+Shift+J', toggleCommandCenter: 'Control+Alt+Shift+C', toggleHud: 'Control+Alt+Shift+H', commandPalette: 'Control+Alt+Shift+K', recover: 'Control+Alt+Shift+R' })
   assert.equal(DEFAULT_STATE.launchAtLogin, false)
 })
 
@@ -156,7 +156,7 @@ test('non-boolean launchAtLogin becomes false', () => {
 
 test('custom shortcuts and launchAtLogin round-trip', () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jarvis-wstate-')), 'state.json')
-  const written = { ...DEFAULT_STATE, launchAtLogin: true, shortcuts: { toggleOverlay: 'Control+Shift+F9', toggleCommandCenter: 'Alt+Shift+K' } }
+  const written = { ...DEFAULT_STATE, launchAtLogin: true, shortcuts: { ...DEFAULT_STATE.shortcuts, toggleOverlay: 'Control+Shift+F9', toggleCommandCenter: 'Alt+Shift+K' } }
   saveState(file, written)
   assert.deepEqual(loadState(file), written)
   assert.deepEqual(loadStateWithDiagnostics(file).shortcutRejections, [])

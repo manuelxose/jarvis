@@ -12,11 +12,12 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // Two entry points: the Command Center (index.html, default) and the
-      // Desktop Overlay (overlay.html) — same design system, separate windows.
+      // One entry per kind of window: the Command Center (index.html, default), the companion
+      // overlay (overlay.html) and detached module windows and the HUD (panel.html?module=<id>).
       input: {
         main: path.resolve(import.meta.dirname, 'index.html'),
         overlay: path.resolve(import.meta.dirname, 'overlay.html'),
+        panel: path.resolve(import.meta.dirname, 'panel.html'),
         'visual-core-fixtures': path.resolve(import.meta.dirname, 'visual-core-fixtures.html'),
       },
     },

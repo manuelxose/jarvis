@@ -5,9 +5,35 @@
   grid-template-rows: var(--layout-topbar-height) 1fr;
   height: 100vh;
   width: 100%;
-  background: var(--surface-app-gradient), var(--surface-app);
+  isolation: isolate;
   color: var(--text-primary);
   font-family: var(--font-sans);
+}
+
+/* The workspace fill and its grid are separate layers, each at its own Appearance setting; what they leave is the desktop. */
+.frame::before,
+.frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.frame::before {
+  background: var(--surface-app-base);
+  opacity: var(--holo-bg);
+}
+
+.frame::after {
+  background: var(--surface-app-grid);
+  opacity: var(--holo-grid);
+}
+
+/* A frameless window has no edge of its own. */
+:global(html[data-frameless]) .frame {
+  outline: var(--border-width-hairline) solid var(--border-strong);
+  outline-offset: -1px;
 }
 
 .topbar {
@@ -17,9 +43,11 @@
   justify-content: space-between;
   padding: 0 var(--space-5);
   border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+  background: var(--surface-panel-glass); /* the window's own controls stay legible over any desktop */
 }
 
 .sidebar {
+  background: var(--surface-panel-glass);
   border-right: var(--border-width-hairline) solid var(--border-subtle);
   padding: var(--space-3) var(--space-1);
   overflow-y: auto;

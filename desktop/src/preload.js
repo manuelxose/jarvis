@@ -9,9 +9,10 @@ const { contextBridge, ipcRenderer } = require('electron')
 const modes = ['HIDDEN', 'OVERLAY_COMPACT', 'OVERLAY_EXPANDED', 'COMMAND_CENTER_WINDOWED', 'COMMAND_CENTER_FULLSCREEN']
 const coreStates = ['connecting', 'connected', 'reconnecting', 'disconnected', 'auth-failure', 'incompatible-version']
 const isPlainEvent = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value) && value.v === 1 && typeof value.name === 'string'
-const settingsActions = ['toggleOverlay', 'toggleCommandCenter']
+const settingsActions = ['toggleOverlay', 'toggleCommandCenter', 'toggleHud', 'commandPalette', 'recover']
+const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const isSettings = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value) &&
-  typeof value.launchAtLogin === 'boolean' && Array.isArray(value.shortcuts) && value.shortcuts.length === 2 &&
+  typeof value.launchAtLogin === 'boolean' && Array.isArray(value.shortcuts) && value.shortcuts.length === settingsActions.length &&
   settingsActions.every(action => value.shortcuts.filter(item => item && item.action === action &&
     typeof item.accelerator === 'string' && item.accelerator.length > 0 && item.accelerator.length <= 64 && typeof item.registered === 'boolean').length === 1)
 function subscribe(channel, accept, callback) {
@@ -71,6 +72,17 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
       const result = await ipcRenderer.invoke('core:control', action)
       return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
     },
+  },
+  // The desktop environment: one state snapshot, one typed action channel. Every action is validated
+  // again in the main process (desktop/src/desk.js); nothing here reaches the OS directly.
+  desk: {
+    get: async () => {
+      const value = await ipcRenderer.invoke('desk:get')
+      return isPlainObject(value) && isPlainObject(value.state) && isPlainObject(value.self) ? value : null
+    },
+    act: async action => isPlainObject(action) && typeof action.type === 'string' && action.type.length <= 32 ? (await ipcRenderer.invoke('desk:act', action)) === true : false,
+    onState: callback => subscribe('desk:state', isPlainObject, callback),
+    onPalette: callback => subscribe('desk:palette', value => value === undefined, callback),
   },
   setOverlayInteractive: (interactive) => { if (typeof interactive === 'boolean') ipcRenderer.send('overlay:set-interactive', interactive) },
   moveOverlayTo: (x, y) => {

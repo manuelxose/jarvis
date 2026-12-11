@@ -11,7 +11,8 @@ import asyncio
 import logging
 import re
 import time
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, replace
 from typing import Any, AsyncIterator, Callable, Mapping, Optional
 
 from jarvis.core.contracts import (
@@ -38,6 +39,8 @@ logger = logging.getLogger("jarvis.turn_manager")
 # Sentence-sized chunks keep speech natural without waiting for the whole
 # answer. The first chunk is released as early as possible (first sentence end,
 # or a comma once it is long enough) because it gates time-to-first-audio.
+HISTORY_TURNS = 6  # exchanges sent back to the model: enough for "and that one?", small enough for a 3B model
+HISTORY_REPLY_CHARS = 400
 _MAX_CHUNK_CHARS = 220
 _MIN_CHUNK_CHARS = 40
 _FIRST_PHRASE_MIN_CHARS = 24
@@ -207,6 +210,8 @@ class TurnManager:
         self._agent_tools = agent_tools or tools
         self._current: Optional[TurnContext] = None
         self._lock = asyncio.Lock()
+        # The session's last exchanges, for the model only. In memory: it ends with the session.
+        self._history: deque[tuple[str, str]] = deque(maxlen=HISTORY_TURNS)
 
     @property
     def active(self) -> bool:
@@ -221,7 +226,7 @@ class TurnManager:
     async def handle(self, text: str, *, conversation_id: str = "default") -> TurnResult:
         """Run one complete turn from transcript to response playback."""
         async with self._lock:
-            self._current = TurnContext.fresh(conversation_id)
+            self._current = replace(TurnContext.fresh(conversation_id), history=tuple(self._history))
             context = self._current
         trace = InteractionTrace(context.trace_id)
         started = time.monotonic()
@@ -257,6 +262,8 @@ class TurnManager:
             trace.mark("total_request_ms")
             ok = True
             cost_dict = self._build_turn_cost(context, route, model_before, tts_before)
+            if response.strip():
+                self._history.append((text, response.strip()[:HISTORY_REPLY_CHARS]))
             return TurnResult(
                 transcript=text,
                 response=response,

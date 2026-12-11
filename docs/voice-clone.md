@@ -621,3 +621,19 @@ Procedure:
    `enroll --icl` (in-context cloning) using a clean, exact-transcript
    sample per D023's revisit note — ICL trades about 250 ms of extra TTFA
    for a reference that may sound closer to the owner.
+
+## Sampling and spoken figures (2026-12-11)
+
+Owner's `default` profile, 0.6B model, x-vector mode, chunk 4, two takes per sentence; scored with the speaker
+encoder (cosine to the enrolled voice) and transcribed back with the Whisper model Jarvis uses.
+
+| Sampling (temperature / top-k / repetition penalty) | Similarity mean (min) | Word errors, 5 plain sentences |
+| --- | --- | --- |
+| 0.9 / 50 / 1.05 (library defaults, in use) | 0.967 (0.944) | 0 |
+| 0.7 / 30 / 1.1 | 0.966 (0.935) | 0 |
+| 0.5 / 20 / 1.1 | 0.960 (0.932) | 0 |
+
+No setting beat the defaults, so sampling is unchanged. What did fail was figures: "2,5 GB" was said as "2.35" and
+as a made-up word (two takes, both wrong), while "dos coma cinco gigas" was right both times. `adapters/tts/spoken.py`
+now writes clock times, quantities and units in words before the clone synthesizes them. Not evaluated: prosody and
+naturalness by ear, the ICL mode and the 1.7B model.

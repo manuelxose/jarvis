@@ -7,20 +7,54 @@
  */
 
 :root {
+  /*
+   * Holographic controls. desk/appearance.ts writes these from the active preset and the user's changes;
+   * the values here are the CINEMATIC preset, for the moment before the script runs. Every token below
+   * that mentions --holo-* follows them live.
+   */
+  --holo-bg: 0.78;
+  --holo-panel: 0.55;
+  --holo-text: 1;
+  --holo-instrument: 1;
+  --holo-readability: 0.3;
+  --holo-blur: 6px;
+  --holo-border: 0.8;
+  --holo-border-glow: 0.5;
+  --holo-glow: 0.5;
+  --holo-tint: 0.5;
+  --holo-grid: 0.8;
+  --holo-grid-size: 1;
+  --holo-scanlines: 0.15;
+  --holo-noise: 0.5;
+  --holo-density: 1;
+  --holo-speed: 1;
+  --holo-motion: 1;
+  --holo-reactor-scale: 1;
+  --holo-reactor-backing: 0.85;
+
   /* Surfaces */
   --surface-app: #02070b;
-  /* Top to bottom: film grain, darkened edges, three grid levels, construction circles, the reactor's light on the air. */
-  --surface-app-gradient:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .045 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+  /* The fill of the workspace: darkened edges over the reactor's light on the air. Drawn at --holo-bg. */
+  --surface-app-base:
     radial-gradient(ellipse at 50% 50%, transparent 55%, rgb(0 0 0 / 0.5) 100%),
-    linear-gradient(rgb(82 217 255 / 0.014) 1px, transparent 1px) 0 0 / 12px 12px,
-    linear-gradient(90deg, rgb(82 217 255 / 0.014) 1px, transparent 1px) 0 0 / 12px 12px,
-    linear-gradient(rgb(82 217 255 / 0.028) 1px, transparent 1px) 0 0 / 48px 48px,
-    linear-gradient(90deg, rgb(82 217 255 / 0.028) 1px, transparent 1px) 0 0 / 48px 48px,
-    linear-gradient(rgb(82 217 255 / 0.04) 1px, transparent 1px) 0 0 / 240px 240px,
-    linear-gradient(90deg, rgb(82 217 255 / 0.04) 1px, transparent 1px) 0 0 / 240px 240px,
-    repeating-radial-gradient(circle at 55% 46%, transparent 0 159px, rgb(82 217 255 / 0.03) 159px 160px),
     radial-gradient(ellipse at 55% 46%, #082030 0%, #04101a 40%, #02070b 76%);
+  /* Three grid levels and the construction circles. Drawn at --holo-grid. */
+  --surface-app-grid:
+    linear-gradient(rgb(82 217 255 / 0.014) 1px, transparent 1px) 0 0 / calc(12px * var(--holo-grid-size)) calc(12px * var(--holo-grid-size)),
+    linear-gradient(90deg, rgb(82 217 255 / 0.014) 1px, transparent 1px) 0 0 / calc(12px * var(--holo-grid-size)) calc(12px * var(--holo-grid-size)),
+    linear-gradient(rgb(82 217 255 / 0.028) 1px, transparent 1px) 0 0 / calc(48px * var(--holo-grid-size)) calc(48px * var(--holo-grid-size)),
+    linear-gradient(90deg, rgb(82 217 255 / 0.028) 1px, transparent 1px) 0 0 / calc(48px * var(--holo-grid-size)) calc(48px * var(--holo-grid-size)),
+    linear-gradient(rgb(82 217 255 / 0.04) 1px, transparent 1px) 0 0 / calc(240px * var(--holo-grid-size)) calc(240px * var(--holo-grid-size)),
+    linear-gradient(90deg, rgb(82 217 255 / 0.04) 1px, transparent 1px) 0 0 / calc(240px * var(--holo-grid-size)) calc(240px * var(--holo-grid-size)),
+    repeating-radial-gradient(circle at 55% 46%, transparent 0 159px, rgb(82 217 255 / 0.03) 159px 160px);
+  --surface-app-gradient: var(--surface-app-grid), var(--surface-app-base);
+  --surface-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* A panel is tinted glass: the surface fades, the text on it does not. */
+  --surface-panel-glass: color-mix(in srgb, color-mix(in srgb, #0a2536 calc(var(--holo-tint) * 100%), #05090d) calc(var(--holo-panel) * 100%), transparent);
+  --holo-panel-glow: 0 0 calc(var(--holo-glow) * 22px) rgb(82 217 255 / calc(var(--holo-glow) * 0.16)), inset 0 0 calc(var(--holo-glow) * 26px) rgb(82 217 255 / calc(var(--holo-glow) * 0.07));
+  --holo-edge-glow: 0 0 calc(var(--holo-border-glow) * 8px) rgb(82 217 255 / calc(var(--holo-border-glow) * 0.8));
+  /* Readability protection: a dark halo that keeps text legible over a bright desktop. */
+  --holo-halo: 0 0 calc(var(--holo-readability) * 3px) rgb(0 0 0 / var(--holo-readability)), 0 0 calc(var(--holo-readability) * 9px) rgb(0 0 0 / var(--holo-readability)), 0 1px 2px rgb(0 0 0 / var(--holo-readability));
   --surface-panel: #07131c;
   --surface-panel-soft: #0b1c28;
   --surface-floating: #081722;
@@ -30,8 +64,8 @@
   --surface-scrim: rgb(1 5 8 / 0.72);
 
   /* Text */
-  --text-primary: #dcf5fd;
-  --text-secondary: #86adbd;
+  --text-primary: rgb(220 245 253 / var(--holo-text));
+  --text-secondary: rgb(134 173 189 / var(--holo-text));
   --text-disabled: #6b8c9a;
   --text-on-accent: #031018;
 
@@ -49,9 +83,9 @@
   --state-offline: #7396a5;
 
   /* Borders */
-  --border-subtle: rgb(82 217 255 / 0.14);
-  --border-strong: rgb(82 217 255 / 0.3);
-  --border-accent: rgb(82 217 255 / 0.75);
+  --border-subtle: rgb(82 217 255 / calc(0.175 * var(--holo-border)));
+  --border-strong: rgb(82 217 255 / calc(0.375 * var(--holo-border)));
+  --border-accent: rgb(82 217 255 / calc(0.94 * var(--holo-border)));
   --border-danger: rgb(239 80 80 / 0.45);
 
   /* Typography */
@@ -81,14 +115,14 @@
   --font-feature-numeric: "tnum" 1;
 
   /* Geometry — 4px base spacing scale */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-10: 40px;
+  --space-1: calc(4px * var(--holo-density));
+  --space-2: calc(8px * var(--holo-density));
+  --space-3: calc(12px * var(--holo-density));
+  --space-4: calc(16px * var(--holo-density));
+  --space-5: calc(20px * var(--holo-density));
+  --space-6: calc(24px * var(--holo-density));
+  --space-8: calc(32px * var(--holo-density));
+  --space-10: calc(40px * var(--holo-density));
 
   --radius-sm: 2px;
   --radius-md: 2px;
@@ -134,6 +168,16 @@
   --z-toast: 40;
 
   scrollbar-color: var(--border-strong) transparent;
+}
+
+/* Appearance: a speed other than 1 scales the durations. The values above are the specified ones and stay the default. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-holo-speed] {
+    --motion-duration-fast: calc(120ms / var(--holo-speed));
+    --motion-duration-base: calc(200ms / var(--holo-speed));
+    --motion-duration-slow: calc(320ms / var(--holo-speed));
+    --motion-duration-reveal: calc(620ms / var(--holo-speed));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

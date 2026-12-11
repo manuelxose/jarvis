@@ -290,8 +290,8 @@ function CoreSvg({ startup, state, variant, mode, source }: CoreSvgProps) {
   const color = useRef<readonly [number, number, number]>([0, 0, 0])
   const [motion] = useState(createHudMotion)
   const [reactorFrame] = useState(createReactorFrame)
-  // shortcut: only the large core gets the engine, the always-on overlays keep the cheap SVG reactor; widen the tier if they should match.
-  const [wantGl, setWantGl] = useState(HUD_VARIANTS[variant].tier === 3)
+  // Every size gets the engine; the SVG reactor is the fallback where there is no real GPU.
+  const [wantGl, setWantGl] = useState(true)
   const [engine, setEngine] = useState<ReactorEngine | null>(null)
 
   const base: Frame = frameFor({ state, variant, mode, t: 0, level: 0 })

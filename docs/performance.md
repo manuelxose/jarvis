@@ -136,3 +136,21 @@ For a like-for-like local Whisper versus Alibaba Qwen realtime STT comparison on
 | Question before the voice has loaded | `test_qwen_clone_tts` |
 | Repeated or simultaneous activations | `test_daemon.test_duplicate_activations_during_startup_are_ignored` |
 | Application launch failure | `test_workspace` |
+
+## Desktop interface idle cost (2026-12-11)
+
+Measured on the reference machine (3840x2160 at 150 %, Jarvis Core connected and idle), CPU summed over every
+process of the shell for 20 s on a scratch profile, in percent of one core (the PC has 20 logical cores).
+
+| Layout | Before | After | What changed |
+| --- | --- | --- | --- |
+| Compact companion only | 10 %, 198 MB | not re-measured | nothing: the small GPU reactor already idles at 15 fps |
+| Companion + 4 detached panels (the owner's saved layout) | 69 %, 528 MB | **29 %, 413 MB** | looping decorations step 12 times a second; the load chart no longer glides between samples |
+| Command Center, windowed | 157 %, 658 MB | **65 %, 539 MB** | the same, plus no text halo inside the reactor |
+
+Why: every frame of a transparent window is composited whole, so cost follows frames per second, not how much
+moves. The free-running loops (`pass`, `feed`, `aim`, `scan`, `slide`), the eased 700 ms bar transitions and the
+chart's 900 ms glide kept the windows repainting at display rate. The largest single item was the readability halo
+(`text-shadow`, three blurred shadows) inherited by the reactor's own rotating lettering: removing it there took
+the Command Center from 124 % to 65 %. Still the main cost: the reactor's SVG HUD redrawn 30 times a second.
+The sentinel itself idles at 3 % of one core and 80 MB.

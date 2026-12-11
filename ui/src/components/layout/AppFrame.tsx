@@ -20,7 +20,8 @@ export function AppFrame({ topbar, sidebar, right, liveMessage, children }: AppF
       <div className={styles.srOnly} role="status" aria-live="polite" data-testid="live-status">
         {liveMessage}
       </div>
-      <header className={styles.topbar}>{topbar}</header>
+      {/* data-drag: in a frameless window the top bar is the title bar (index.css). */}
+      <header className={styles.topbar} data-drag>{topbar}</header>
       <nav className={styles.sidebar} aria-label="Workspaces" tabIndex={-1}>
         {sidebar}
       </nav>

@@ -752,7 +752,7 @@ class Acceptance:
         return {'x': 2 if margin else bounds['width'] // 2, 'y': bounds['height'] - 3}
 
     def agree(self, overlay, expanded):
-        return overlay['mode'] == ('OVERLAY_EXPANDED' if expanded else 'OVERLAY_COMPACT') and overlay['geometry'].get('label') == ('Collapse' if expanded else 'Expand') and overlay['bounds']['height'] == (520 if expanded else 160)
+        return overlay['mode'] == ('OVERLAY_EXPANDED' if expanded else 'OVERLAY_COMPACT') and overlay['geometry'].get('label') == ('Collapse' if expanded else 'Expand') and overlay['bounds']['height'] == (520 if expanded else 200)
 
     def native_recipient(self, app, hwnd, target):
         """UIA independently observes a safe control focus change after OS input.

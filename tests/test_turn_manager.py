@@ -23,6 +23,7 @@ from jarvis.adapters.fakes import (
     ScriptedMemory,
     ScriptedModel,
 )
+from jarvis.adapters.models._transport import voice_messages
 from jarvis.adapters.tts.ack_cache import AckAudioCache, cache_key
 from jarvis.application.routing import Router
 from jarvis.application.turn_manager import SentenceChunker, TurnManager, TurnResult
@@ -480,6 +481,26 @@ class TurnManagerMemoryTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual("cual es la capital de francia", model.calls[0])
 
+
+class ConversationHistoryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_the_model_receives_the_session_so_far(self):
+        seen = []
+
+        class _Model:
+            async def generate(self, prompt, context):
+                seen.append(context.history)
+                yield f"Respuesta {len(seen)}."
+
+        manager = _make_manager(model=_Model())
+        await manager.handle("explícame la relatividad")
+        await manager.handle("y en una frase")
+        self.assertEqual((), seen[0])
+        self.assertEqual((("explícame la relatividad", "Respuesta 1."),), seen[1])
+
+    def test_messages_put_the_session_between_the_persona_and_the_question(self):
+        messages = voice_messages("y ahora", [("hola", "Señor.")])
+        self.assertEqual(["system", "user", "assistant", "user"], [m["role"] for m in messages])
+        self.assertEqual("y ahora", messages[-1]["content"])
 
 if __name__ == "__main__":
     unittest.main()

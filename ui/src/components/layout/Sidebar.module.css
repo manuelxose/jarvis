@@ -34,7 +34,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(36px, 6vh, 52px);
+  width: clamp(30px, 4.6vh, 52px); /* eleven sections share the column; a short window scrolls it */
   aspect-ratio: 1;
   color: var(--accent-primary);
 }
@@ -71,7 +71,7 @@
 .item[aria-current='page'] .reticle::after {
   border-left-color: var(--accent-primary);
   border-right-color: var(--accent-primary);
-  animation: aim 6s steps(180) infinite;
+  animation: aim 6s steps(72) infinite;
 }
 
 @keyframes aim {

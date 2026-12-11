@@ -8,7 +8,7 @@ Started 2026-12-10. The repository had phase reports but no single list of what 
 - [x] Command Center and overlay restyled around it, with film icons and the J.A.R.V.I.S. initials. The Overview shows only live facts.
 - [x] Moving panels with this computer's real processor, memory, network, storage and GPU data, published by the daemon every 2 s while the interface is open.
 - [x] Reactor drawn by a GPU shader engine in the Command Center (`ui/src/components/jarvis/visual-core/engine/`, see [engineering/cinematic-reactor-engine.md](engineering/cinematic-reactor-engine.md)): volumetric plasma, HDR bloom, and light that follows the spectrum of the voice as measured in the playback loop. The SVG reactor stays as the fallback and in the overlays. Measured 2026-12-10 in headless Edge on the RTX 3070 Laptop: 60 Hz held at 1920x1080 with 1-5 ms of GPU per frame, depending on what else uses the GPU. Verdict PARTIAL: not yet run in the Electron shell or against the real Core and voice.
-- [ ] Connect the sections that still show sample data, all marked as such on screen: Conversation, Memory, System, Agents, Development and Media (`ui/src/mocks/fixtures.ts`), plus the conversation in the expanded overlay. What each one needs is in section 2.
+- [ ] Connect the sections that still show sample data, all marked as such on screen: Conversation, Memory, Development and Media (`ui/src/mocks/fixtures.ts`), plus the conversation in the expanded overlay. System and Agents show live data since 2026-12-11. What each one needs is in section 2.
 - [ ] Regenerate the reference screenshots. The Linux ones (`ui/src/testing/*-snapshots`), the Windows ones (`desktop/visual-baselines`) and the Phase 4 evidence images show the previous design.
 - [x] Try the new interface in the real Electron shell, with synthetic voice levels and this computer's real metrics (2026-12-10). Hardware acceleration is now on. CPU is a share of one core on a 20-thread machine that was busy with other work, so read it as approximate:
 
@@ -33,9 +33,19 @@ From the [Phase 5 handoff](engineering/phase-5-handoff.md):
 
 - [ ] A transcript event with turn ids, for Conversation and the expanded overlay.
 - [ ] A read API for memory, with redaction and ownership checks, for Memory.
-- [ ] Agent activity mapped from the existing `agent.*` events, for Agents.
-- [ ] Put the live history of `system.metrics`, which the Overview already draws, in System.
+- [x] Agent activity mapped from the existing `agent.*` events, for Agents and Hermes (2026-12-11). Read-only and for the current session; starting or cancelling a run from the interface is not built.
+- [x] Put the live history of `system.metrics`, which the Overview already draws, in System (2026-12-11).
 - [ ] Decide whether Development and Media stay. Neither has a data source today.
+
+## 2b. Holographic desktop
+
+Milestone JARVIS-HDE-01, 2026-12-11: transparent frameless windows, modules in their own windows, ambient HUD, workspaces, appearance settings with presets, compositor profiles. Details, evidence and the status of every module are in [architecture/holographic-desktop.md](architecture/holographic-desktop.md).
+
+- [ ] Try the window gestures with a real mouse: drag, resize grip, edge snapping and click-through into another application.
+- [ ] Find why a restored panel sometimes opens on another display when a full-screen application is in front (seen 3 times in about 15 launches, three displays with mixed scaling).
+- [ ] Measure CPU and GPU with transparency on, for each compositor profile and the PERFORMANCE preset.
+- [ ] Presentation intents sent by the assistant. The interface accepts them; the Core publishes no event for them.
+- [ ] Approve or reject a tool action from the Control window. Today the gateway asks elsewhere and the window only lists what ran.
 
 ## 3. Windows checks that need a person
 

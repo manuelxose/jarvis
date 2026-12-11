@@ -3,11 +3,15 @@
 // Pure accelerator validation for the desktop global shortcuts. No Electron,
 // no fs, and it must not require window-state-store (which requires this).
 
-const SHORTCUT_ACTIONS = Object.freeze(['toggleOverlay', 'toggleCommandCenter'])
+const SHORTCUT_ACTIONS = Object.freeze(['toggleOverlay', 'toggleCommandCenter', 'toggleHud', 'commandPalette', 'recover'])
 
 const DEFAULT_SHORTCUTS = Object.freeze({
   toggleOverlay: 'Control+Alt+Shift+J',
   toggleCommandCenter: 'Control+Alt+Shift+C',
+  toggleHud: 'Control+Alt+Shift+H',
+  commandPalette: 'Control+Alt+Shift+K',
+  // Restores a visible, clickable interface whatever the transparency and click-through settings are.
+  recover: 'Control+Alt+Shift+R',
 })
 
 // Normalized accelerators that must never be taken: Core's daemon hotkey

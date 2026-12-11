@@ -32,6 +32,8 @@ from jarvis.core.contracts import HealthReport, HealthStatus, TurnContext
 from jarvis.core.errors import ProviderConfigError, ProviderError, ProviderUnavailable
 from jarvis.core.turn import TurnCancelled
 
+from .spoken import spoken
+
 WORKER_SCRIPT = Path(__file__).with_name("qwen_worker.py")
 _LANGUAGES = {"es": "Spanish", "en": "English", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese"}
 
@@ -296,7 +298,7 @@ class QwenCloneTTS:
             segment = await anext(segments, None)
         while segment is not None:
             context.cancellation.raise_if_cancelled()
-            segment = segment.strip()
+            segment = spoken(segment.strip())  # figures as words: the model misreads decimals and units
             if segment:
                 async for chunk in self._synthesize_segment(segment, context):
                     yield chunk

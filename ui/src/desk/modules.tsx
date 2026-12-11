@@ -1,0 +1,223 @@
+/**
+ * The module registry. Navigation, the command palette, the right rail, detached windows, workspaces and the
+ * roadmap status table are all generated from this list: a new module is one entry here.
+ * See docs/architecture/holographic-desktop.md ("Adding a module").
+ */
+import { useMemo, type ReactNode } from 'react'
+import { useJarvisEvents, type ConnectionStatus } from '../app/useJarvisEvents'
+import { EmptyState } from '../components/data/EmptyState'
+import { CoreLog } from '../components/jarvis/CoreLog'
+import { ClockPanel, GraphicsPanel } from '../components/jarvis/hud/HostPanels'
+import type { HudIconName } from '../components/jarvis/hud/HudIcon'
+import { VoicePanel } from '../components/jarvis/hud/VoicePanel'
+import { Panel } from '../components/layout/Panel'
+import { ConversationWorkspace } from '../features/command-center/workspaces/ConversationWorkspace'
+import { DevelopmentWorkspace } from '../features/command-center/workspaces/DevelopmentWorkspace'
+import { MediaWorkspace } from '../features/command-center/workspaces/MediaWorkspace'
+import { MemoryWorkspace } from '../features/command-center/workspaces/MemoryWorkspace'
+import { OverviewWorkspace } from '../features/command-center/workspaces/OverviewWorkspace'
+import { SettingsWorkspace } from '../features/command-center/workspaces/SettingsWorkspace'
+import type { HostSample } from '../services/host-metrics'
+import type { VisualCoreSource } from '../services/visual-core-service'
+import { isActivity, mergeActivity, type ActivityEvent } from './activity'
+import { AgentsModule, ControlModule, SystemModule } from './ActivityModules'
+import { AppearanceModule } from './AppearanceModule'
+import { present, useDesk, type PanelHints } from './desk-store'
+import { DesktopModule } from './DesktopModule'
+
+export type ImplementationStatus = 'FUNCTIONAL' | 'PARTIALLY_FUNCTIONAL' | 'PLANNED' | 'BLOCKED' | 'UNSUPPORTED'
+export type PresentationMode = 'embedded' | 'native' | 'widget'
+
+export interface ModuleContext {
+  core: VisualCoreSource
+  host: readonly HostSample[]
+  status: ConnectionStatus
+  /** Turn events of this desktop session, oldest first. */
+  activity: readonly ActivityEvent[]
+}
+
+export interface ModuleDefinition {
+  id: string
+  name: string
+  description: string
+  icon: HudIconName
+  category: 'Core' | 'Operations' | 'Environment' | 'Instrument'
+  /** embedded: the centre of the Command Center. native: its own window. widget: the right rail. */
+  presentationModes: readonly PresentationMode[]
+  minimumWindowSize: readonly [number, number]
+  preferredWindowSize: readonly [number, number]
+  /** What the module can do beyond drawing. Empty for every module today: the interface is read-only towards the system. */
+  permissions: readonly string[]
+  /** Core events or shell services it needs to show anything. */
+  serviceDependencies: readonly string[]
+  implementationStatus: ImplementationStatus
+  /** What is real today and what is missing, in one or two sentences. Shown to the user. */
+  statusNote: string
+  /** Where docs/roadmap.md covers it, or why it is outside. */
+  roadmap: string
+  /** Listed in the Command Center navigation. */
+  nav: boolean
+  render: (context: ModuleContext) => ReactNode
+}
+
+const SAMPLE = 'Sample data only: this section is not connected to Jarvis yet.'
+const WINDOW = [320, 240] as const
+
+function Unavailable({ id }: { id: string }) {
+  const module = moduleById(id)!
+  return <Panel title={module.name}><EmptyState title={STATUS_LABEL[module.implementationStatus]} description={module.statusNote} /></Panel>
+}
+
+export const STATUS_LABEL: Record<ImplementationStatus, string> = {
+  FUNCTIONAL: 'Functional', PARTIALLY_FUNCTIONAL: 'Partly functional', PLANNED: 'Planned', BLOCKED: 'Blocked', UNSUPPORTED: 'Not supported',
+}
+
+export const MODULES: readonly ModuleDefinition[] = [
+  {
+    id: 'overview', name: 'Overview', description: 'The reactor, the state of Jarvis Core and this computer.', icon: 'overview', category: 'Core',
+    presentationModes: ['embedded'], minimumWindowSize: [900, 560], preferredWindowSize: [1280, 800], permissions: [],
+    serviceDependencies: ['core.snapshot', 'core.signal', 'system.metrics'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live: reactor state, startup sequence, host metrics and voice levels come from Jarvis Core.', roadmap: '§1 Interface (done)', nav: true,
+    render: ({ core, host }) => <OverviewWorkspace core={core} host={host} />,
+  },
+  {
+    id: 'conversation', name: 'Conversation', description: 'What was said in each turn.', icon: 'conversation', category: 'Core',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 640], permissions: [],
+    serviceDependencies: ['transcript event (not published)'], implementationStatus: 'PLANNED',
+    statusNote: `${SAMPLE} The Core does not publish a transcript event.`, roadmap: '§2 Live data: transcript event', nav: true,
+    render: () => <ConversationWorkspace />,
+  },
+  {
+    id: 'memory', name: 'Memory', description: 'What Jarvis remembers.', icon: 'memory', category: 'Core',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 640], permissions: [],
+    serviceDependencies: ['memory read API (not published)'], implementationStatus: 'PLANNED',
+    statusNote: `${SAMPLE} The Core has no read API for memories.`, roadmap: '§2 Live data: memory read API', nav: true,
+    render: () => <MemoryWorkspace />,
+  },
+  {
+    id: 'system', name: 'System', description: 'Processor, memory, network, storage and graphics of this computer.', icon: 'system', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: [300, 420], preferredWindowSize: [420, 860], permissions: [],
+    serviceDependencies: ['system.metrics'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live: every number is measured by Jarvis Core on this computer. Read-only.', roadmap: '§2 Live data: system.metrics history', nav: true,
+    render: ({ host }) => <SystemModule host={host} />,
+  },
+  {
+    id: 'agents', name: 'Agents', description: 'Turns handled by the Core, by route, with duration, tools and cost.', icon: 'agents', category: 'Operations',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 620], permissions: [],
+    serviceDependencies: ['agent.started', 'agent.progress', 'agent.completed', 'turn.cost'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live runs from the Core events of this session. Missing: starting, pausing or cancelling a run, and history across sessions.', roadmap: '§2 Live data: agent activity', nav: true,
+    render: ({ activity }) => <AgentsModule activity={activity} />,
+  },
+  {
+    id: 'hermes', name: 'Hermes', description: 'Turns the Core routed to the Hermes agent.', icon: 'hermes', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 620], permissions: [],
+    serviceDependencies: ['agent.* with route hermes'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live Hermes runs, read-only. Missing: Hermes sessions, memory, skills and toolsets, which the Core does not publish.', roadmap: 'Not in the roadmap; uses §2 agent activity', nav: true,
+    render: ({ activity }) => <AgentsModule activity={activity} route="hermes" />,
+  },
+  {
+    id: 'control', name: 'Control', description: 'Tools Jarvis executed on this computer and how they are authorised.', icon: 'control', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 620], permissions: [],
+    serviceDependencies: ['command.executed'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live list of executed tools. Authorisation, confirmation and audit live in the Core tool gateway; approving from this window is not built.', roadmap: 'Not in the roadmap; documents docs/desktop-control.md', nav: true,
+    render: ({ activity }) => <ControlModule activity={activity} />,
+  },
+  {
+    id: 'development', name: 'Development', description: 'Repositories, builds and tests.', icon: 'development', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [520, 640], permissions: [],
+    serviceDependencies: ['none defined'], implementationStatus: 'PLANNED',
+    statusNote: `${SAMPLE} The roadmap still has to decide what feeds it.`, roadmap: '§2 Live data: decide Development and Media', nav: true,
+    render: () => <DevelopmentWorkspace />,
+  },
+  {
+    id: 'media', name: 'Media', description: 'Playback and audio devices.', icon: 'media', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 420], permissions: [],
+    serviceDependencies: ['none defined'], implementationStatus: 'PLANNED',
+    statusNote: `${SAMPLE} The roadmap still has to decide what feeds it.`, roadmap: '§2 Live data: decide Development and Media', nav: true,
+    render: () => <MediaWorkspace />,
+  },
+  {
+    id: 'automation', name: 'Automation', description: 'Scheduled and triggered tasks.', icon: 'agents', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 360], permissions: [],
+    serviceDependencies: ['scheduler (does not exist)'], implementationStatus: 'PLANNED',
+    statusNote: 'Jarvis Core has no scheduler or trigger engine, so there is nothing to show or run. No automation is simulated here.', roadmap: 'Not in the roadmap', nav: false,
+    render: () => <Unavailable id="automation" />,
+  },
+  {
+    id: 'openclaw', name: 'OpenClaw', description: 'OpenClaw integration.', icon: 'agents', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 360], permissions: [],
+    serviceDependencies: ['OpenClaw adapter (does not exist)'], implementationStatus: 'UNSUPPORTED',
+    statusNote: 'This repository contains no OpenClaw code, adapter or configuration. The module exists so the gap is visible, not hidden.', roadmap: 'Not in the roadmap', nav: false,
+    render: () => <Unavailable id="openclaw" />,
+  },
+  {
+    id: 'desktop', name: 'Desktop', description: 'Modes, windows, workspaces, the ambient HUD and what each module really does.', icon: 'desktop', category: 'Environment',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: [340, 320], preferredWindowSize: [480, 720], permissions: ['window management of Jarvis windows'],
+    serviceDependencies: ['desktop shell'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Controls the real windows of the desktop application. In a browser only the module table works.', roadmap: 'Milestone JARVIS-HDE-01', nav: true,
+    render: () => <DesktopModule />,
+  },
+  {
+    id: 'appearance', name: 'Appearance', description: 'Transparency, optics, motion and reactor settings, with presets.', icon: 'settings', category: 'Environment',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: [300, 320], preferredWindowSize: [400, 760], permissions: [],
+    serviceDependencies: [], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Every control changes the running interface at once and is kept between launches.', roadmap: 'Milestone JARVIS-HDE-01', nav: false,
+    render: () => <AppearanceModule />,
+  },
+  {
+    id: 'settings', name: 'Settings', description: 'Start at sign-in, shortcuts and appearance.', icon: 'settings', category: 'Environment',
+    presentationModes: ['embedded'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 640], permissions: ['start at sign-in'],
+    serviceDependencies: ['desktop shell'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Sign-in preference and registered shortcuts are read from the desktop shell.', roadmap: '§1 Interface', nav: true,
+    render: () => <><SettingsWorkspace /><AppearanceModule /></>,
+  },
+  {
+    id: 'clock', name: 'Local time', description: 'Time, uptime and power.', icon: 'system', category: 'Instrument',
+    presentationModes: ['widget', 'native'], minimumWindowSize: [240, 150], preferredWindowSize: [300, 190], permissions: [],
+    serviceDependencies: ['system.metrics'], implementationStatus: 'FUNCTIONAL', statusNote: 'Live.', roadmap: '§1 Interface', nav: false,
+    render: ({ host }) => <ClockPanel sample={host.at(-1)} />,
+  },
+  {
+    id: 'graphics', name: 'Graphics', description: 'Graphics processor load, memory and temperature.', icon: 'system', category: 'Instrument',
+    presentationModes: ['widget', 'native'], minimumWindowSize: [240, 170], preferredWindowSize: [300, 220], permissions: [],
+    serviceDependencies: ['system.metrics'], implementationStatus: 'FUNCTIONAL', statusNote: 'Live. Not read on battery.', roadmap: '§1 Interface', nav: false,
+    render: ({ host }) => <GraphicsPanel history={host} />,
+  },
+  {
+    id: 'voice', name: 'Voice', description: 'Measured output and microphone levels.', icon: 'conversation', category: 'Instrument',
+    presentationModes: ['widget', 'native'], minimumWindowSize: [240, 170], preferredWindowSize: [300, 220], permissions: [],
+    serviceDependencies: ['core.signal'], implementationStatus: 'FUNCTIONAL', statusNote: 'Live.', roadmap: '§1 Interface', nav: false,
+    render: ({ core }) => <VoicePanel core={core} />,
+  },
+  {
+    id: 'activity', name: 'Activity', description: 'State changes of the Core in this session.', icon: 'agents', category: 'Instrument',
+    presentationModes: ['widget', 'native'], minimumWindowSize: [240, 200], preferredWindowSize: [320, 420], permissions: [],
+    serviceDependencies: ['core.snapshot'], implementationStatus: 'FUNCTIONAL', statusNote: 'Live.', roadmap: '§1 Interface', nav: false,
+    render: ({ core }) => <Panel title="Activity"><CoreLog core={core} /></Panel>,
+  },
+]
+
+export const DEFAULT_RAIL: readonly string[] = ['clock', 'graphics', 'voice', 'activity']
+export const moduleById = (id: string): ModuleDefinition | undefined => MODULES.find(module => module.id === id)
+export const canShow = (module: ModuleDefinition, mode: PresentationMode) => module.presentationModes.includes(mode)
+
+/** Size of a module's window the first time it opens; afterwards the window keeps what the user gave it. */
+export const windowHints = (module: ModuleDefinition): PanelHints => ({
+  width: module.preferredWindowSize[0], height: module.preferredWindowSize[1], minWidth: module.minimumWindowSize[0], minHeight: module.minimumWindowSize[1],
+})
+
+/** Opens a module in the place asked for, through the one presentation intent. */
+export function show(id: string, mode: PresentationMode = 'embedded'): void {
+  const module = moduleById(id)
+  if (!module) return
+  const how = canShow(module, mode) ? mode : module.presentationModes[0]!
+  present({ moduleId: id, presentationMode: how === 'embedded' ? 'embedded' : 'native', context: windowHints(module) })
+}
+
+/** Live data for whichever window renders modules: its own Core subscription plus the history the shell kept. */
+export function useModuleContext(): ModuleContext {
+  const { status, host, core, activity: live } = useJarvisEvents()
+  const { recent } = useDesk()
+  const activity = useMemo(() => mergeActivity(recent.filter(isActivity), live), [recent, live])
+  return { core, host, status, activity }
+}

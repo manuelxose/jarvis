@@ -51,7 +51,7 @@ test('preload filters malformed messages and unsubscribes idempotently without e
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { require: () => ({
     contextBridge: { exposeInMainWorld(name, value) { assert.equal(name, 'jarvisDesktop'); bridge = value } }, ipcRenderer: ipc,
   }) }, { filename })
-  assert.deepEqual(Object.keys(bridge).sort(), ['core', 'settings', 'getMode', 'moveOverlayTo', 'onModeChanged', 'requestMode', 'setOverlayInteractive'].sort())
+  assert.deepEqual(Object.keys(bridge).sort(), ['core', 'desk', 'settings', 'getMode', 'moveOverlayTo', 'onModeChanged', 'requestMode', 'setOverlayInteractive'].sort())
   assert.equal(await bridge.getMode(), 'OVERLAY_COMPACT')
   answer = { evil: true }; assert.equal(await bridge.getMode(), null)
   for (const value of [null, 42, {}, 'invalid']) { bridge.requestMode(value); bridge.setOverlayInteractive(value) }
@@ -74,7 +74,7 @@ function fixture(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const dist = path.join(dir, 'dist')
   fs.mkdirSync(path.join(dist, 'assets'), { recursive: true })
-  for (const name of ['index.html', 'overlay.html']) fs.writeFileSync(path.join(dist, name), '<div id="root"></div><script type="module" src="/assets/app.js"></script><link href="/assets/app.css" rel="stylesheet"><link rel="icon" href="/favicon.svg">')
+  for (const name of ['index.html', 'overlay.html', 'panel.html']) fs.writeFileSync(path.join(dist, name), '<div id="root"></div><script type="module" src="/assets/app.js"></script><link href="/assets/app.css" rel="stylesheet"><link rel="icon" href="/favicon.svg">')
   fs.writeFileSync(path.join(dist, 'assets/app.js'), 'export const mounted = true')
   fs.writeFileSync(path.join(dist, 'assets/app.css'), 'body {}')
   fs.writeFileSync(path.join(dist, 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
@@ -104,6 +104,9 @@ test('settings preload validates payloads, denies non-booleans locally and dispo
   const valid = { launchAtLogin: false, shortcuts: [
     { action: 'toggleOverlay', accelerator: 'Control+Alt+Shift+J', registered: false },
     { action: 'toggleCommandCenter', accelerator: 'Control+Alt+Shift+C', registered: true },
+    { action: 'toggleHud', accelerator: 'Control+Alt+Shift+H', registered: true },
+    { action: 'commandPalette', accelerator: 'Control+Alt+Shift+K', registered: true },
+    { action: 'recover', accelerator: 'Control+Alt+Shift+R', registered: true },
   ] }
   answer = valid
   assert.deepEqual(await bridge.settings.get(), valid)
@@ -249,6 +252,10 @@ function harness(t, config = {}) {
       if (!config.fullscreenDeferred && this.fullscreen !== val) this.nativeFullscreen(val)
     }
     setIgnoreMouseEvents(...args) { this.ignore.push(args) }
+    setOpacity(value) { this.opacity = value }
+    setAlwaysOnTop(...args) { this.onTop = args }
+    setFocusable(value) { this.focusable = value }
+    showInactive() { this.visible = true; this.inactive = true }
     setSize(...args) { this.size = args }
     setBounds(bounds) {
       this.size = [bounds.width, bounds.height]
@@ -280,7 +287,7 @@ function harness(t, config = {}) {
     fs.writeFileSync(path.join(dir, 'window-state.json'), config.rawState)
     app.paths.userData = dir
   }
-  const stateStore = { ...store, ...(config.rawState === undefined ? { loadStateWithDiagnostics: () => ({ state: { ...store.DEFAULT_STATE, initialMode: config.initialMode || 'OVERLAY_COMPACT', ...config.state }, recovered: null }) } : {}), saveState: (...args) => { if (config.stateReject) throw new Error('disk error'); writes.push(structuredClone(args)) } }
+  const stateStore = { ...store, ...(config.rawState === undefined ? { loadStateWithDiagnostics: () => ({ state: { ...store.DEFAULT_STATE, initialMode: config.initialMode || 'OVERLAY_COMPACT', ...config.state, desk: config.desk || { ...store.DEFAULT_STATE.desk, compositor: 'opaque' } }, recovered: null }) } : {}), saveState: (...args) => { if (config.stateReject) throw new Error('disk error'); writes.push(structuredClone(args)) } }
   const ui = config.ui || { preflight() { if (config.distReject) throw new Error('missing') }, respond() {} }
   const native = { trays: [], templates: [], registered: new Map(), registerCalls: [], unregisterAll: 0, dialogs: [], loginSets: [], login: { openAtLogin: config.loginInitially === true }, dialogResponse: 0 }
   class Tray extends EventEmitter {
@@ -487,7 +494,7 @@ test('IPC checks owned main-frame origin and strict payload types/bounds', async
 
 test('overlay bounds, interaction transitions and lifecycle fail closed', async t => {
   const h = harness(t); await flush(); const win = h.wins[0], event = h.owned(win)
-  assert.deepEqual(win.size, [420, 160])
+  assert.deepEqual(win.size, [420, 200])
   h.ipcMain.emit('mode:request', event, 'COMMAND_CENTER_FULLSCREEN')
   assert.equal(h.handlers.get('mode:get')(event), 'OVERLAY_COMPACT')
   h.ipcMain.emit('overlay:set-interactive', event, true)
@@ -504,7 +511,7 @@ test('overlay bounds, interaction transitions and lifecycle fail closed', async 
   assert.deepEqual(win.size, [420, 520])
   assert.deepEqual(win.webContents.sent.at(-1), ['mode:changed', 'OVERLAY_EXPANDED'])
   h.ipcMain.emit('mode:request', event, 'OVERLAY_COMPACT'); await flush()
-  assert.deepEqual(win.size, [420, 160])
+  assert.deepEqual(win.size, [420, 200])
   h.control.requestMode('COMMAND_CENTER_WINDOWED'); await flush()
   const countHidden = win.ignore.length
   h.ipcMain.emit('overlay:set-interactive', event, true)
@@ -805,7 +812,7 @@ test('expanding the overlay near the bottom or right edge keeps it fully visible
   h.control.requestMode('OVERLAY_EXPANDED'); await flush()
   assert.deepEqual(overlay.bounds, { x: 1500, y: 560, width: 420, height: 520 })
   h.control.requestMode('OVERLAY_COMPACT'); await flush()
-  assert.deepEqual(overlay.size, [420, 160]); assert.ok(within(overlay.bounds, primaryArea.workArea))
+  assert.deepEqual(overlay.size, [420, 200]); assert.ok(within(overlay.bounds, primaryArea.workArea))
 })
 
 test('removing the display holding the windowed Command Center repositions and persists it', async t => {
@@ -934,7 +941,7 @@ for (const loginItem of [false, true]) test(`tray probe starts hidden with nativ
   await h.tick(0)
   assert.equal(h.app.paths.userData, state); assert.equal(h.app.paths.sessionData, state)
   assert.equal(h.wins.length, 0); assert.equal(h.native.trays.length, 1)
-  assert.equal(h.native.registered.size, 2); assert.equal(h.native.loginSets.length, 0)
+  assert.equal(h.native.registered.size, 5); assert.equal(h.native.loginSets.length, 0)
   assert.ok(h.logs.some(r => r.stage === 'tray-probe-ready' && r.mode === 'HIDDEN'))
   item(h, 'Launch at sign-in').click({ checked: false }); await h.tick(0)
   assert.equal(h.native.loginSets.length, loginItem ? 1 : 0)
@@ -1015,7 +1022,7 @@ test('default shortcuts register and drive mode transitions', async t => {
   const h = harness(t); await h.tick(0)
   const { DEFAULT_SHORTCUTS } = require('./shortcuts')
   assert.deepEqual([...h.native.registered.keys()], Object.values(DEFAULT_SHORTCUTS))
-  assert.equal(h.logs.filter(r => r.stage === 'shortcut-registered').length, 2)
+  assert.equal(h.logs.filter(r => r.stage === 'shortcut-registered').length, 5)
   const overlay = h.native.registered.get(DEFAULT_SHORTCUTS.toggleOverlay), center = h.native.registered.get(DEFAULT_SHORTCUTS.toggleCommandCenter)
   const mode = () => h.native.templates.at(-1) && (item(h, 'Hide overlay') ? 'overlay' : 'other')
   overlay(); await h.tick(0); assert.equal(item(h, 'Show overlay') !== undefined, true) // overlay -> HIDDEN
@@ -1035,7 +1042,7 @@ test('shortcut collision (register false) or throw logs shortcut-unavailable, ma
   assert.equal(itemLike(h, /^Toggle Command Center/).label.includes('unavailable'), false)
   assert.equal(h.stages().includes('failure'), false); assert.equal(h.app.quits, 0)
   const t2 = harness(t, { shortcutThrows: true }); await t2.tick(0)
-  assert.equal(t2.logs.filter(r => r.stage === 'shortcut-unavailable' && r.reason === 'register-threw').length, 2)
+  assert.equal(t2.logs.filter(r => r.stage === 'shortcut-unavailable' && r.reason === 'register-threw').length, 5)
   assert.equal(t2.stages().includes('failure'), false)
 })
 
@@ -1043,7 +1050,7 @@ test('shortcut rejections from persisted state are logged and defaults still reg
   const h = harness(t, { rawState: JSON.stringify({ shortcuts: { toggleOverlay: 'Control+Shift+P' } }) }); await h.tick(0)
   const rejected = h.logs.find(r => r.stage === 'shortcut-rejected')
   assert.equal(rejected.action, 'toggleOverlay'); assert.equal(rejected.reason, 'reserved')
-  assert.equal(h.native.registered.size, 2)
+  assert.equal(h.native.registered.size, 5)
 })
 
 test('launch-at-sign-in defaults off and never enables the OS login item; enabling persists, applies and stays truthful', async t => {
@@ -1159,4 +1166,93 @@ test('overlay cursor hit-test runs on movement (plus a slow refresh), and the po
   h.control.requestMode('OVERLAY_COMPACT')
   await h.tick(16 * 3)
   assert.ok(polls > stopped, 'showing the overlay restarts the poll')
+})
+
+// ---- Holographic desktop: native panel windows, ambient HUD, compositor profiles ----
+const deskAct = (h, win, action) => h.handlers.get('desk:act')(h.owned(win), action)
+const panelWin = (h, id) => h.wins.find(w => w.settings.title === `Jarvis ${id}` && !w.dead)
+
+test('a module detaches into its own transparent native window, shares the desk state and closes without touching Core', async t => {
+  const h = harness(t, { initialMode: 'COMMAND_CENTER_WINDOWED', desk: store.DEFAULT_STATE.desk }); await flush()
+  const center = h.wins[0]
+  assert.deepEqual([center.settings.frame, center.settings.transparent, center.settings.backgroundColor], [false, true, '#00000000']) // true-alpha profile
+  assert.equal(deskAct(h, center, { type: 'panel.open', module: 'system', width: 520, height: 400 }), true); await flush()
+  const panel = panelWin(h, 'system')
+  assert.deepEqual([panel.settings.frame, panel.settings.transparent, panel.settings.width, panel.settings.webPreferences.sandbox, panel.settings.webPreferences.contextIsolation], [false, true, 520, true, true])
+  assert.equal(panel.webContents.mainFrame.url, 'app://panel/?module=system')
+  panel.emit('ready-to-show'); assert.equal(panel.visible, true)
+  // The panel is a first-class sender: it reads the same state and may change it.
+  const seen = await h.handlers.get('desk:get')(h.owned(panel))
+  assert.deepEqual([seen.self, seen.state.panels.system.open, seen.state.mode], [{ kind: 'panel', module: 'system', frameless: true }, true, 'COMMAND_CENTER_WINDOWED'])
+  assert.equal(deskAct(h, panel, { type: 'panel.set', module: 'system', alwaysOnTop: true, clickThrough: true, opacity: 0.5 }), true)
+  assert.deepEqual([panel.onTop, panel.ignore.at(-1), panel.opacity], [[true, 'pop-up-menu'], [true], 0.5])
+  assert.ok(center.webContents.sent.some(([channel, state]) => channel === 'desk:state' && state.panels.system?.clickThrough === true))
+  // A stranger, or a frame that navigated away, changes nothing.
+  assert.equal(await h.handlers.get('desk:act')({ sender: {}, senderFrame: panel.webContents.mainFrame }, { type: 'recover' }), false)
+  assert.equal(await h.handlers.get('desk:act')({ sender: panel.webContents, senderFrame: { url: 'https://evil.test/' } }, { type: 'recover' }), false)
+  assert.equal(deskAct(h, panel, { type: 'compositor', profile: 'opaque' }), false) // only the Command Center rebuilds windows
+  // Moving it near an edge snaps and is remembered; the write is debounced.
+  panel.bounds = { x: 8, y: 300, width: 520, height: 400 }; panel.emit('moved')
+  assert.equal(panel.bounds.x, 0); await h.tick(300)
+  assert.deepEqual([h.writes.at(-1)[1].desk.panels.system.x, h.writes.at(-1)[1].desk.panels.system.open], [0, true])
+  panel.close(); await flush()
+  assert.equal(panel.dead, true); assert.equal(center.dead, false); assert.equal(h.coreBridge.stopCalls, undefined)
+  assert.equal((await h.handlers.get('desk:get')(h.owned(center))).state.panels.system.open, false)
+  assert.equal(h.stages().includes('failure'), false)
+})
+
+test('open panels and the HUD return after a restart; the HUD is passive until told otherwise', async t => {
+  const desk = { ...store.DEFAULT_STATE.desk, panels: { voice: { open: true, x: 40, y: 60, width: 420, height: 300 }, agents: { open: false } }, hud: { enabled: true } }
+  const h = harness(t, { desk: store.sanitizeState({ desk }).desk }); await flush()
+  const voice = panelWin(h, 'voice'), hud = panelWin(h, 'hud')
+  assert.equal(panelWin(h, 'agents'), undefined)
+  assert.deepEqual([voice.settings.x, voice.settings.y], [40, 60])
+  assert.deepEqual([hud.settings.skipTaskbar, hud.settings.focusable, hud.settings.transparent], [true, false, true])
+  hud.emit('ready-to-show')
+  assert.deepEqual([hud.ignore.at(-1), hud.onTop, hud.inactive], [[true], [true, 'pop-up-menu'], true]) // clicks pass through, focus is never taken
+  assert.ok(hud.settings.width < 600 && hud.settings.height < 600, 'the HUD is a small window, never a full-screen layer')
+  deskAct(h, h.wins[0], { type: 'hud', interactive: true }); assert.deepEqual(hud.ignore.at(-1), [false])
+  h.native.registered.get('Control+Alt+Shift+H')(); await flush() // the global shortcut turns the HUD off
+  assert.equal(hud.dead, true)
+})
+
+test('the recovery shortcut undoes click-through, opacity and position, and shows the Command Center', async t => {
+  const h = harness(t, { desk: store.DEFAULT_STATE.desk }); await flush()
+  const overlay = h.wins[0]
+  deskAct(h, overlay, { type: 'panel.open', module: 'system' })
+  deskAct(h, overlay, { type: 'panel.set', module: 'system', clickThrough: true, opacity: 0.3 })
+  deskAct(h, overlay, { type: 'windowOpacity', value: 0.3 }); assert.equal(overlay.opacity, 0.3)
+  const before = panelWin(h, 'system')
+  h.native.registered.get('Control+Alt+Shift+R')(); await flush()
+  const after = panelWin(h, 'system'); after.emit('ready-to-show')
+  assert.equal(before.dead, true); assert.deepEqual([after.ignore.at(-1), after.opacity], [[false], 1])
+  const center = h.wins.find(w => w.settings.title === 'Jarvis command-center')
+  assert.deepEqual([center.visible, center.opacity, overlay.opacity], [true, 1, 1])
+  assert.ok(h.stages().includes('interface-recovered')); assert.equal(h.stages().includes('failure'), false)
+})
+
+test('a transparent Command Center goes fullscreen by display bounds and a compositor change rebuilds it in place', async t => {
+  const h = harness(t, { initialMode: 'COMMAND_CENTER_WINDOWED', desk: store.DEFAULT_STATE.desk, displays: [{ ...primaryArea, bounds: primaryArea.workArea }] }); await flush()
+  const center = h.wins[0], windowed = center.getBounds()
+  h.control.requestMode('COMMAND_CENTER_FULLSCREEN'); await h.tick(0)
+  assert.deepEqual(center.fullscreenCalls, []) // the native call that never reports back is not used
+  assert.deepEqual([center.isFullScreen(), center.getBounds().width, h.handlers.get('mode:get')(h.owned(center))], [true, 1920, 'COMMAND_CENTER_FULLSCREEN'])
+  h.control.requestMode('COMMAND_CENTER_WINDOWED'); await h.tick(0)
+  assert.deepEqual([center.isFullScreen(), center.getBounds()], [false, windowed])
+  assert.equal(deskAct(h, center, { type: 'self.resize', width: 200, height: 99999 }), true)
+  assert.deepEqual([center.getBounds().width, center.getBounds().height], [900, 1080]) // clamped to the minimum and the work area
+  assert.equal(deskAct(h, center, { type: 'compositor', profile: 'opaque' }), true); await flush()
+  const rebuilt = h.wins.at(-1)
+  assert.deepEqual([center.dead, rebuilt.settings.title, rebuilt.settings.frame, rebuilt.settings.transparent, rebuilt.visible], [true, 'Jarvis command-center', undefined, undefined, true])
+  assert.equal(h.handlers.get('mode:get')(h.owned(rebuilt)), 'COMMAND_CENTER_WINDOWED'); assert.equal(h.stages().includes('failure'), false)
+})
+
+test('acceptance probes keep the opaque framed window and ignore desk actions', async t => {
+  const state = fs.mkdtempSync(path.resolve('tray-probe-fixture-'))
+  t.after(() => fs.rmSync(state, { recursive: true, force: true }))
+  const h = harness(t, { trayProbe: { state, loginItem: false }, desk: { ...store.DEFAULT_STATE.desk, hud: { ...store.DEFAULT_STATE.desk.hud, enabled: true } } }); await h.tick(0)
+  assert.equal(h.wins.length, 0) // the saved HUD is not restored under a probe
+  h.native.registered.get('Control+Alt+Shift+C')(); await h.tick(0)
+  assert.deepEqual([h.wins[0].settings.frame, h.wins[0].settings.transparent], [undefined, undefined])
+  assert.equal(deskAct(h, h.wins[0], { type: 'hud', enabled: true }), false); assert.equal(h.wins.length, 1)
 })

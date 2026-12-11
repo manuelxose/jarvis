@@ -93,7 +93,7 @@ class OllamaProvider:
         payload = self._merged_body(
             {
                 "model": self.model,
-                "messages": voice_messages(prompt),
+                "messages": voice_messages(prompt, context.history),
                 "stream": True,
                 "keep_alive": self.keep_alive,
             },
