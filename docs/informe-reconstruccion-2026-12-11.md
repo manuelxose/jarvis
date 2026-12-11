@@ -15,6 +15,7 @@ Esta iteración ataca los defectos que más se notaban en el uso diario y deja m
   expandida y el módulo Conversación muestran intercambios reales en lugar de una conversación inventada.
 
 No se ha completado el encargo entero: de los hitos R01–R08 quedan partes grandes sin hacer (ver §11).
+La aceptación de R08, con su veredicto por punto, está en `docs/aceptacion-r08-2026-12-11.md`.
 
 ## 2. Arquitectura antes / después
 
@@ -90,7 +91,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 | `desktop` suite completa | PARTIAL — 15 fallos **previos** (sondas visuales/controlador, idénticos sin mis cambios) |
 | Playwright `overlay-shell.spec.ts` (Chrome instalado) | PASS — 5/5, incluida la nueva prueba de arrastre/doble clic/menú radial |
 | Playwright `command-center.spec.ts` | PARTIAL — pasa en Chrome; las líneas base de captura son de Linux y las de Conversación/Memoria/Desarrollo/Medios hay que regenerarlas allí |
-| `controls.spec.ts`, `event-stream.spec.ts` | FAIL de entorno (salida 9009: no encuentran `python` en el PATH); no relacionados |
+| `controls.spec.ts`, `event-stream.spec.ts` | PASS en R08 con un `python3` disponible; `controls` acepta ahora `ERR_CONNECTION_RESET` (Windows) |
 | Validación visual en Windows (arrastre, menú radial, doble clic, icono en barra de tareas) | PASS — inspección real |
 | Turno de extremo a extremo sin audio (cálculo, charla, memoria tras reinicio) | PASS |
 | Voz: claps, bienvenida, barge-in, conversación audible | NOT TESTED en esta iteración |
@@ -99,6 +100,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 | `desktop` core-bridge/security/bootstrap | PASS — 173/173 (canal `core:task` nuevo) |
 | Playwright `tasks-module.spec.ts` (Chrome) | PASS — 1/1 |
 | Tarea real Codex y Hermes por el planificador | PASS — ver §5 |
+| R08: regresión completa y benchmark de inteligencia en español (13 categorías × 3) | Ver `docs/aceptacion-r08-2026-12-11.md`: 11 PASS, 2 PARTIAL |
 
 ## 10. Seguridad
 
@@ -117,7 +119,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
   Ninguno acierta «3 reuniones de 45 min desde las 9:30» y los rápidos necesitan la GPU de la voz, así que
   el respaldo local sigue siendo `qwen2.5:3b` en CPU. Qwen 3.5 0,8B y 9B no se midieron.
 - Enrutador por niveles con `deepseek-v4-pro`, modos (offline, mínima latencia, máxima inteligencia…): no hecho.
-- R07: Claude Code bloqueado hasta que el operador inicie sesión en su CLI; OpenClaw sin probar mientras su Gateway esté detenido; Hermes Agent de Nous no instalado (el «Hermes» es el agente local propio). Sin automatizaciones programadas (cron/disparadores): el planificador ejecuta tareas pedidas, no horarios. Sin aviso por voz al terminar una tarea. Transporte del VPS (WireGuard/Tailscale) y despliegue: pendientes de autorización.
+- R07: Claude Code bloqueado hasta que el operador inicie sesión en su CLI; OpenClaw sin respuesta correcta mientras su cuenta rechace el modelo configurado; Hermes Agent de Nous no instalado (el «Hermes» es el agente local propio). Sin automatizaciones programadas (cron/disparadores): el planificador ejecuta tareas pedidas, no horarios. Sin aviso por voz al terminar una tarea. Transporte del VPS (WireGuard/Tailscale) y despliegue: pendientes de autorización.
 - Centro de mando: no rehecho; 23 módulos pedidos, varios siguen «planned». Paneles flotantes sin cambios.
 - Entrada de texto en la HUD: no hecha (el Core no tiene aún un comando de turno por texto).
 - Consumo de Electron muy por encima del objetivo (ver §7); sin perfilar en esta iteración.
@@ -129,7 +131,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 
 ## 12. Git
 
-Rama `jarvis-r01-r06` (incluye R07), commits locales sin publicar. `.serena/` (preexistente, sin seguimiento) no se toca.
+Rama `jarvis-r01-r06` (incluye R07 y R08), commits locales sin publicar. `.serena/` (preexistente, sin seguimiento) no se toca.
 
 ## 13. Cómo lanzarlo
 

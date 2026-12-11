@@ -162,6 +162,7 @@ above instead.
 | `JARVIS_OLLAMA_OPTIONS` | unset | `adapters/hermes/agent_child.py` | JSON object of Ollama `options` (e.g. `{"num_gpu": 0}` for a CPU-only model) for the Hermes child; the runtime sets it from the Ollama provider's `extra_body.options` (`application/runtime.py::_hermes_env`). Malformed values are ignored. |
 | `JARVIS_TTS_VENV` | `%LOCALAPPDATA%\jarvis\venv-tts` | `scripts/setup_tts_worker.bat` | Where the isolated cloned-voice worker venv is created. Setup-time only; the runtime resolves the worker interpreter from `tts.worker_python` or the same default path via `LOCALAPPDATA` (`adapters/tts/qwen_clone.py::default_worker_python`), not from this variable. |
 | `JARVIS_VOICE_PROFILE` | `""` | `adapters/tts/qwen_worker.py` (`--profile-dir` default) | Default voice profile directory when the worker script is invoked directly rather than through `tts.profile_dir`. |
+| `JARVIS_WORKSPACE_ROOT` | `~/Documents/workspace` | `application/tasks.py::workspace_root` | Folder where «encarga a Codex que … en el proyecto X» looks for `X` when delegating a task. |
 | `JARVIS_WSL_DISTRO` | `Ubuntu` | `adapters/tools/desktop.py` | WSL distribution name used to translate WSL paths for desktop tools. |
 
 ## Diagnostics
