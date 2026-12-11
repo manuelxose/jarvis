@@ -101,7 +101,9 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 
 ## 11. Limitaciones pendientes (honestas)
 
-- Modelos Qwen 3.5 y alternativa no‑Qwen: **sin medir** (falta descargar; necesita tu permiso).
+- Modelos Qwen 3.5 2B/4B y `gemma3:4b` (no‑Qwen): **medidos** (`docs/bench/llm-2026-12-11-local.json`).
+  Ninguno acierta «3 reuniones de 45 min desde las 9:30» y los rápidos necesitan la GPU de la voz, así que
+  el respaldo local sigue siendo `qwen2.5:3b` en CPU. Qwen 3.5 0,8B y 9B no se midieron.
 - Enrutador por niveles con `deepseek-v4-pro`, modos (offline, mínima latencia, máxima inteligencia…): no hecho.
 - Codex, Claude Code, OpenClaw, sistema persistente de tareas, VPS: no hecho.
 - Centro de mando: no rehecho; 23 módulos pedidos, varios siguen «planned». Paneles flotantes sin cambios.

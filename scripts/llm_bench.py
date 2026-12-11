@@ -33,6 +33,10 @@ CANDIDATES = {
     "deepseek-v4-pro": (DEEPSEEK, "deepseek-v4-pro", {}),
     "qwen2.5-3b-cpu": (OLLAMA, "qwen2.5:3b-instruct", {"options": {"num_gpu": 0}}),
     "qwen2.5-3b-gpu": (OLLAMA, "qwen2.5:3b-instruct", {"options": {"num_gpu": 99}}),
+    "qwen3.5-2b-gpu": (OLLAMA, "qwen3.5:2b", {"think": False, "options": {"num_gpu": 99}}),
+    "qwen3.5-4b-gpu": (OLLAMA, "qwen3.5:4b", {"think": False, "options": {"num_gpu": 99}}),
+    "qwen3.5-4b-cpu": (OLLAMA, "qwen3.5:4b", {"think": False, "options": {"num_gpu": 0}}),
+    "gemma3-4b-gpu": (OLLAMA, "gemma3:4b", {"options": {"num_gpu": 99}}),
 }
 
 
@@ -40,6 +44,7 @@ def run(base: str, model: str, extra: dict, prompt: str) -> dict:
     messages = [{"role": "system", "content": PERSONA}, {"role": "user", "content": prompt}]
     if base == OLLAMA:
         url, body, headers = f"{base}/api/chat", {"model": model, "messages": messages, "stream": True, "keep_alive": "20s",  # short: never squat on the voice model's VRAM
+                                                 **{k: v for k, v in extra.items() if k != "options"},
                                                  "options": {"num_ctx": 2048, "num_predict": 150, **extra.get("options", {})}}, {}
     else:
         url, body = f"{base}/chat/completions", {"model": model, "messages": messages, "stream": True, "max_tokens": 400, **extra}
