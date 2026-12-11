@@ -289,6 +289,23 @@ Sexto tramo, Terminals en directo (12):
   no sale, la última línea sin salto se conserva) y con la prueba en Chrome con un puente simulado. **No verificado
   en vivo:** un comando real solo se lanza desde un turno de voz.
 
+Séptimo tramo, sesiones de Claude Code y Codex en curso (13, 14):
+
+- Cada sesión de la lista lleva «activa» si escribió en los últimos 2 minutos, su modelo, cuántas respuestas lleva,
+  los tokens de entrada (con el % en caché) y de salida y, en Codex, cuánto de su ventana de contexto ocupa.
+  Se actualiza cada 20 s (antes, la lista cada 60 s).
+- **Cómo se cuenta.** Claude Code escribe una respuesta en varias líneas con el mismo id: cuenta la última, una vez.
+  Codex escribe su propio total acumulado (`token_count`), y se toma el último. Cada archivo se lee de forma
+  incremental: solo los bytes añadidos desde la lectura anterior, y una línea a medio escribir espera a la siguiente.
+- **Privacidad.** Para llegar a los números hay que analizar líneas que contienen la conversación; se descartan al
+  momento y solo salen los números y el nombre del modelo. Una prueba lo comprueba.
+- **No se muestra dinero.** Con una suscripción no se paga por token, y con una clave de API el precio depende del
+  contrato: inventar una cifra sería engañoso.
+- **Coste.** La primera lectura de las 24 sesiones listadas tarda ~1,4 s de CPU una vez (hay archivos de 27 MB), en
+  un hilo aparte. Después, ~31 ms cada 20 s (~0,15 % de un núcleo). El evento pasa de 18,4 a 20,9 KB.
+- **En vivo:** esta misma sesión de Claude Code aparece «activa» y pasó de 915 a 920 respuestas entre dos lecturas.
+  Las tres de Codex muestran un contexto del 9, el 8 y el 24 %.
+
 ## 7. Pendiente
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.

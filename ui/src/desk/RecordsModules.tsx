@@ -19,6 +19,8 @@ const DECISION: Record<string, { label: string; tone: 'success' | 'info' | 'dang
 }
 
 const usd = (value: number) => `${value.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: value < 1 ? 4 : 2 })} $`
+const tokens = (count: number) => count >= 1e6 ? `${(count / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 1 })} M`
+  : count >= 1e3 ? `${Math.round(count / 1e3)} k` : String(count)
 const megabytes = (bytes: number) => bytes >= 1 << 30 ? `${(bytes / (1 << 30)).toFixed(1)} GB` : `${Math.round(bytes / (1 << 20))} MB`
 const when = (seconds: number | null) => seconds == null ? '—'
   : new Date(seconds * 1000).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -245,13 +247,22 @@ export function CodingAgentsModule({ records }: Props) {
               : data.sessions.length ? (
                 <ul className={styles.list} aria-label={`Sesiones de ${tool}`}>
                   {data.sessions.map(session => (
-                    <li key={`${session.cwd}-${session.last_activity}`} title={session.cwd}>
+                    <li key={`${session.cwd}-${session.started}`} title={session.cwd}>
                       <span className={`${styles.name} ${styles.grow}`}>{session.project}</span>
+                      {session.active && <Badge tone="success">activa</Badge>}
                       <span className={styles.mono}>{session.branch ?? 'sin rama'}</span>
                       <span className={styles.mono}>{ago(session.last_activity)}</span>
                       <span className={styles.mono} style={{ flexBasis: '100%', opacity: 0.75 }}>
                         {VIA[session.via ?? ''] ?? session.via ?? '—'} · v{session.version ?? '?'} · {megabytes(session.bytes)}
                       </span>
+                      {session.usage && (
+                        <span className={styles.mono} style={{ flexBasis: '100%' }} aria-label={`Uso de ${session.project}`}>
+                          {session.usage.model ?? 'modelo ?'} · {session.usage.replies} {session.usage.replies === 1 ? 'respuesta' : 'respuestas'}
+                          {' · '}entrada {tokens(session.usage.input)}{session.usage.input ? ` (${Math.round(100 * session.usage.cached / session.usage.input)} % en caché)` : ''}
+                          {' · '}salida {tokens(session.usage.output)}
+                          {session.usage.context_percent != null && ` · contexto ${session.usage.context_percent} %`}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -259,7 +270,11 @@ export function CodingAgentsModule({ records }: Props) {
             {data.recent > data.sessions.length && <p className={styles.note}>{data.recent} sesiones en {sessions.days ?? 7} días; se muestran las {data.sessions.length} más recientes.</p>}
           </section>
         ))}
-        <p className={styles.note}>Solo se leen el proyecto, la rama y la versión de cada sesión, nunca lo que se dijo en ella.</p>
+        <p className={styles.note}>
+          De cada sesión solo se leen el proyecto, la rama, la versión y los tokens, nunca lo que se dijo en ella. Se
+          actualiza cada 20 s; «activa» es que escribió en los últimos 2 minutos. Son tokens, no dinero: con una suscripción
+          no se cobran por token, y con una clave de API el coste depende del contrato.
+        </p>
       </div>
     </Panel>
   )

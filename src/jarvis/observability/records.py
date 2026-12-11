@@ -305,11 +305,112 @@ def _codex_meta(path: Path) -> Optional[dict[str, Any]]:
             "via": meta.get("originator"), "started": meta.get("timestamp")}
 
 
-def agent_sessions(home: Path, cache: dict[str, Optional[dict[str, Any]]], now: Optional[float] = None) -> dict[str, Any]:
-    """Recent Claude Code and Codex sessions on this computer, newest first, metadata only.
+SESSION_ACTIVE_SECONDS = 120
 
-    *cache* maps a file to its metadata: the first lines never change, so each file is read once.
+
+class _Usage:
+    """Token counts of one session file, read incrementally: only the bytes appended since the last read."""
+
+    __slots__ = ("offset", "replies", "model", "total", "context")
+
+    def __init__(self) -> None:
+        self.offset = 0
+        self.replies: dict[str, tuple[int, int, int, int]] = {}  # Claude Code: one entry per reply id, the last seen
+        self.model: Optional[str] = None
+        self.total: Optional[dict[str, int]] = None  # Codex keeps its own running total
+        self.context: Optional[int] = None
+
+
+def _new_lines(path: Path, state: _Usage) -> list[bytes]:
+    """Complete lines appended since the last read; a line still being written waits for the next read."""
+    with path.open("rb") as handle:
+        handle.seek(state.offset)
+        data = handle.read()
+    end = data.rfind(b"\n") + 1
+    state.offset += end
+    return data[:end].splitlines()
+
+
+def _number(mapping: dict[str, Any], key: str) -> int:
+    value = mapping.get(key)
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+
+
+def _claude_usage(lines: list[bytes], state: _Usage) -> None:
+    """Usage of each reply. A reply is written as several lines with the same id: the last one counts once.
+
+    The lines hold the conversation; it is parsed here only to reach the usage numbers and is never kept.
     """
+    for raw in lines:
+        if b'"usage"' not in raw or b'"assistant"' not in raw:
+            continue
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        message = row.get("message") if isinstance(row, dict) and row.get("type") == "assistant" else None
+        if not isinstance(message, dict) or not isinstance(message.get("usage"), dict):
+            continue
+        usage = message["usage"]
+        state.replies[str(message.get("id") or len(state.replies))] = (
+            _number(usage, "input_tokens"), _number(usage, "cache_read_input_tokens"),
+            _number(usage, "cache_creation_input_tokens"), _number(usage, "output_tokens"))
+        model = message.get("model")
+        if isinstance(model, str) and not model.startswith("<"):  # "<synthetic>": a message Claude Code made up itself
+            state.model = model
+
+
+def _codex_usage(lines: list[bytes], state: _Usage) -> None:
+    """Codex writes a running total (token_count) after each turn, and the model in turn_context."""
+    for raw in lines:
+        if b'"token_count"' not in raw and b'"turn_context"' not in raw:
+            continue
+        try:
+            row = json.loads(raw)
+        except ValueError:
+            continue
+        payload = row.get("payload") if isinstance(row, dict) and isinstance(row.get("payload"), dict) else {}
+        if row.get("type") == "turn_context" and isinstance(payload.get("model"), str):
+            state.model = payload["model"]
+        info = payload.get("info") if payload.get("type") == "token_count" else None
+        if isinstance(info, dict) and isinstance(info.get("total_token_usage"), dict):
+            total = info["total_token_usage"]
+            state.total = {"input": _number(total, "input_tokens"), "cached": _number(total, "cached_input_tokens"),
+                           "cache_write": _number(total, "cache_write_input_tokens"), "output": _number(total, "output_tokens")}
+            state.replies[str(len(state.replies))] = (0, 0, 0, 0)  # one per turn, for the count
+            last, window = info.get("last_token_usage"), _number(info, "model_context_window")
+            if isinstance(last, dict) and window:
+                state.context = min(100, round(100 * _number(last, "input_tokens") / window))
+
+
+def session_usage(path: Path, codex: bool, cache: dict[str, _Usage]) -> Optional[dict[str, Any]]:
+    """Tokens a session used so far (input includes cached), its model and, for Codex, how full its context is."""
+    key = str(path)
+    state = cache.get(key)
+    try:
+        if state is None or path.stat().st_size < state.offset:  # new, or rewritten from scratch
+            state = cache[key] = _Usage()
+        (_codex_usage if codex else _claude_usage)(_new_lines(path, state), state)
+    except OSError:
+        return None
+    if state.total is not None:
+        tokens = dict(state.total)
+    elif state.replies:
+        sums = [sum(column) for column in zip(*state.replies.values())]
+        tokens = {"input": sums[0] + sums[1] + sums[2], "cached": sums[1], "cache_write": sums[2], "output": sums[3]}
+    else:
+        return None
+    return {**tokens, "replies": len(state.replies), "model": state.model, "context_percent": state.context}
+
+
+def agent_sessions(home: Path, cache: dict[str, Optional[dict[str, Any]]], now: Optional[float] = None,
+                   usage: Optional[dict[str, _Usage]] = None) -> dict[str, Any]:
+    """Recent Claude Code and Codex sessions on this computer, newest first: metadata and token counts, never content.
+
+    *cache* maps a file to its metadata: the first lines never change, so each file is read once. *usage* keeps each
+    file's read position, so a later call reads only what the session appended since.
+    """
+    usage = {} if usage is None else usage
     now = time.time() if now is None else now
     sources = (("Claude Code", home / ".claude" / "projects", "*/*.jsonl", _claude_meta),
                ("Codex", home / ".codex" / "sessions", "*/*/*/*.jsonl", _codex_meta))
@@ -335,7 +436,11 @@ def agent_sessions(home: Path, cache: dict[str, Optional[dict[str, Any]]], now: 
             meta = cache[key]
             if meta is not None:
                 rows.append({**meta, "project": Path(meta["cwd"]).name or meta["cwd"], "last_activity": round(mtime, 3),
-                             "bytes": size})
+                             "bytes": size, "active": now - mtime <= SESSION_ACTIVE_SECONDS,
+                             "usage": session_usage(path, tool == "Codex", usage)})
+        shown = {str(path) for _, _, path in recent[:SESSIONS]}
+        for key in [key for key in usage if key not in shown and Path(key).is_relative_to(base)]:
+            del usage[key]  # a session that left the list is read again from the start if it comes back
         result[tool] = {"available": base.is_dir(), "recent": len(recent), "sessions": rows}
     return {"days": SESSION_DAYS, "tools": result}
 

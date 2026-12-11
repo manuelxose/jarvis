@@ -33,7 +33,8 @@ const SNAPSHOT = {
   development: {
     root: 'C:\\work', vscode_folders: ['c:\\work'], status_at: 1765449000,
     agent_sessions: { days: 7, tools: {
-      'Claude Code': { available: true, recent: 30, sessions: [{ project: 'jarvis', cwd: 'C:\\work\\jarvis', branch: 'main', version: '2.1.345', via: 'claude-desktop', started: '2026-12-11T11:48:14Z', last_activity: 1765449000, bytes: 5242880 }] },
+      'Claude Code': { available: true, recent: 30, sessions: [{ project: 'jarvis', cwd: 'C:\\work\\jarvis', branch: 'main', version: '2.1.345', via: 'claude-desktop', started: '2026-12-11T11:48:14Z', last_activity: 1765449000, bytes: 5242880,
+        active: true, usage: { input: 219206929, cached: 217087036, cache_write: 1000, output: 700458, replies: 915, model: 'claude-opus-5-5', context_percent: null } }] },
       Codex: { available: true, recent: 0, sessions: [] },
     } },
     terminals: {
@@ -113,6 +114,8 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
   await nav('Coding agents')
   await expect(page.getByRole('region', { name: 'Claude Code' })).toContainText('en marcha')
   await expect(page.getByRole('list', { name: 'Sesiones de Claude Code' })).toContainText('app de escritorio · v2.1.345 · 5 MB')
+  await expect(page.getByRole('list', { name: 'Sesiones de Claude Code' })).toContainText('activa')
+  await expect(page.getByLabel('Uso de jarvis')).toHaveText('claude-opus-5-5 · 915 respuestas · entrada 219,2 M (99 % en caché) · salida 700 k')
   await expect(page.getByRole('region', { name: 'Codex' })).toContainText('Ninguna sesión en los últimos 7 días')
 
   await nav('Terminals')

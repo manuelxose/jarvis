@@ -264,6 +264,13 @@ export interface RecordsSnapshot extends JarvisEventEnvelope {
 export interface AgentSession {
   readonly project: string; readonly cwd: string; readonly branch: string | null; readonly version: string | null
   readonly via: string | null; readonly started: string | null; readonly last_activity: number; readonly bytes: number
+  /** Written to in the last two minutes. Absent from older Cores. */
+  readonly active?: boolean
+  /** Tokens so far (input includes cached), model, and for Codex how full its context is; null before the first reply. */
+  readonly usage?: {
+    readonly input: number; readonly cached: number; readonly cache_write: number; readonly output: number
+    readonly replies: number; readonly model: string | null; readonly context_percent: number | null
+  } | null
 }
 
 export type GitStatus =

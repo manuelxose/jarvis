@@ -169,7 +169,47 @@ class RecordsTest(unittest.TestCase):
         self.assertNotIn("hunter2", json.dumps(got))
         self.assertNotIn("xxxxx", json.dumps(got))
         self.assertEqual(len(cache), 2)  # each file read once, then served from the cache
+        self.assertTrue(claude["sessions"][0]["active"])
+        self.assertIsNone(claude["sessions"][0]["usage"])  # no reply yet
         self.assertFalse(records.agent_sessions(self.dir / "nobody", {})["tools"]["Codex"]["available"])
+
+    def test_session_usage_counts_each_reply_once_and_reads_only_what_was_appended(self) -> None:
+        path = self.dir / "s.jsonl"
+
+        def reply(rid: str, out: int, text: str = "hunter2") -> str:
+            return json.dumps({"type": "assistant", "message": {"id": rid, "model": "claude-x", "content": text,
+                               "usage": {"input_tokens": 10, "cache_read_input_tokens": 100,
+                                         "cache_creation_input_tokens": 5, "output_tokens": out}}}) + "\n"
+
+        # one reply written as two lines (the last counts), a user line quoting "usage", and a line still being written
+        path.write_text(reply("a", 1) + reply("a", 7) + json.dumps({"type": "user", "message": {"content": '"usage"'}}) + "\n"
+                        + reply("b", 3)[:40])
+        cache: dict = {}
+        got = records.session_usage(path, False, cache)
+        self.assertEqual(got, {"input": 115, "cached": 100, "cache_write": 5, "output": 7, "replies": 1, "model": "claude-x",
+                               "context_percent": None})
+        offset = cache[str(path)].offset
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(reply("b", 3)[40:] + json.dumps({"type": "assistant", "message": {"id": "c", "model": "<synthetic>",
+                                                                                        "usage": {"output_tokens": 0}}}) + "\n")
+        got = records.session_usage(path, False, cache)
+        self.assertEqual((got["replies"], got["output"], got["model"]), (3, 10, "claude-x"))
+        self.assertGreater(cache[str(path)].offset, offset)
+        self.assertNotIn("hunter2", json.dumps(got))
+        path.write_text("")  # rewritten: read again from the start
+        self.assertIsNone(records.session_usage(path, False, cache))
+
+    def test_codex_usage_takes_the_running_total_model_and_context(self) -> None:
+        path = self.dir / "rollout.jsonl"
+        total = {"input_tokens": 1000, "cached_input_tokens": 800, "cache_write_input_tokens": 0, "output_tokens": 50}
+        path.write_text(
+            json.dumps({"type": "turn_context", "payload": {"model": "gpt-x"}}) + "\n"
+            + json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": None}}) + "\n"
+            + json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": {
+                "total_token_usage": total, "last_token_usage": {"input_tokens": 500}, "model_context_window": 2000}}}) + "\n")
+        self.assertEqual(records.session_usage(path, True, {}),
+                         {"input": 1000, "cached": 800, "cache_write": 0, "output": 50, "replies": 1, "model": "gpt-x",
+                          "context_percent": 25})
 
     def test_snapshot_payload_passes_the_event_schema(self) -> None:
         store = MemoryStore(self.dir / "memory.db")

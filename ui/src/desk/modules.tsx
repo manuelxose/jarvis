@@ -187,7 +187,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     id: 'coding', name: 'Coding agents', description: 'Claude Code and Codex sessions on this computer.', icon: 'development', category: 'Operations',
     presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [480, 600], permissions: [],
     serviceDependencies: ['records.snapshot', 'tasks.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
-    statusNote: 'Live from the session files Claude Code and Codex keep on this computer (last 7 days): project, branch, version and when they were last active, never what was said. Jarvis delegates work to them in Tasks. Missing: following a session as it runs and its cost.', roadmap: '§8.4 Codex, Claude Code', nav: true,
+    statusNote: 'Live from the session files Claude Code and Codex keep on this computer (last 7 days), every 20 s: project, branch, version, whether it is working now, its model and the tokens it used (and for Codex how full its context is), never what was said. Jarvis delegates work to them in Tasks. Not shown: money, since tokens are not billed per token on a subscription, and what a session is doing.', roadmap: '§8.4 Codex, Claude Code', nav: true,
     render: ({ records }) => <CodingAgentsModule records={records} />,
   },
   {
