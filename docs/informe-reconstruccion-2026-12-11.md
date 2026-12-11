@@ -100,7 +100,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 | `desktop` core-bridge/security/bootstrap | PASS — 173/173 (canal `core:task` nuevo) |
 | Playwright `tasks-module.spec.ts` (Chrome) | PASS — 1/1 |
 | Tarea real Codex y Hermes por el planificador | PASS — ver §5 |
-| R08: regresión completa y benchmark de inteligencia en español (13 categorías × 3) | Ver `docs/aceptacion-r08-2026-12-11.md`: 11 PASS, 2 PARTIAL |
+| R08: regresión completa y benchmark de inteligencia en español (13 categorías × 3) | Ver `docs/aceptacion-r08-2026-12-11.md`: 12 PASS, 1 PARTIAL (razonamiento multiturno) |
 
 ## 10. Seguridad
 

@@ -324,10 +324,15 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
             "abre el proyecto en el que estaba trabajando",
             "cierra todo lo relacionado con ese proyecto",
             "borra el archivo jarvis-uat-delete.txt de la carpeta temporal",
+            "ejecuta git status en el proyecto jarvis",
+            "lanza los tests de jarvis",
+            "corre npm install en krypt",
+            "abre una terminal y después sube el volumen",
         ):
             with self.subTest(text=text):
                 self.assertEqual((await router.route(text, TurnContext.fresh("t"))).route, "desktop")
         self.assertEqual((await router.route("abre spotify", TurnContext.fresh("t"))).route, "fast_command")
+        self.assertNotEqual((await router.route("¿qué opinas de git?", TurnContext.fresh("t"))).route, "desktop")
         self.assertEqual((await router.route("mira este error y arréglalo", TurnContext.fresh("t"))).route, "hermes")
 
 

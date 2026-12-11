@@ -1,6 +1,6 @@
 # Identidad de J.A.R.V.I.S. — especificación
 
-Versión: `2026-12-11.2` (`src/jarvis/identity.py`, constante `IDENTITY_VERSION`). Toda superficie que hable
+Versión: `2026-12-11.3` (`src/jarvis/identity.py`, constante `IDENTITY_VERSION`). Toda superficie que hable
 —modelo local, DeepSeek, el hijo de Hermes— usa `PERSONA` o `AGENT_PERSONA` de ese módulo. Cambiar el texto
 obliga a subir la versión y a repasar los ejemplos de abajo con `scripts/llm_bench.py`.
 

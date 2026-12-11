@@ -291,8 +291,8 @@ class Router:
     # Multi-action or referential desktop requests go to the desktop planner
     # (the TurnManager falls back to the model when no planner is wired).
     DESKTOP_MULTI = re.compile(
-        r"\b(?:abre|abrir|cierra|arranca|inicia|reinicia|ejecuta|lanza|mueve|borra|crea|busca|minimiza|maximiza|pon)\b"
-        r".*\sy\s+(?:luego\s+|despues\s+)?(?:abre|abrir|cierra|arranca|inicia|reinicia|ejecuta|lanza|mueve|borra|crea|busca|minimiza|maximiza|pon)\b"
+        r"\b(?:abre|abrir|cierra|arranca|inicia|reinicia|ejecuta|lanza|mueve|borra|crea|busca|minimiza|maximiza|pon|sube|baja)\b"
+        r".*\sy\s+(?:luego\s+|despues\s+)?(?:abre|abrir|cierra|arranca|inicia|reinicia|ejecuta|lanza|mueve|borra|crea|busca|minimiza|maximiza|pon|sube|baja)\b"
     )
     DESKTOP_REFERENCE = re.compile(
         r"\b(?:abre|cierra|reinicia)\b.*\b(?:proyecto|carpeta)\b.*\b(?:estaba|trabajando|ultimo|ese|eso|anterior)\b"
@@ -305,12 +305,21 @@ class Router:
         r"\b(?:borra|borrar|elimina|eliminar|suprime)\b.*\b(?:archivo|fichero|carpeta|directorio|proyecto)\b"
     )
 
+    # «ejecuta git status en jarvis» alone reached the chat model, which can only say it cannot; the planner
+    # owns run_command and its risk gate.
+    DESKTOP_RUN = re.compile(
+        r"\b(?:ejecuta|ejecutar|lanza|lanzar|corre|correr|run)\s+(?:el\s+comando\s+)?"
+        r"(?:git|npm|pnpm|yarn|npx|node|python|py|pytest|pip|uv|dotnet|cargo|make|docker|ollama|tsc|ruff|mypy"
+        r"|(?:los\s+|las\s+)?(?:tests|test|pruebas))\b"
+    )
+
     async def route(self, text: str, context: TurnContext) -> RouteDecision:
         normalized_text = normalize(text)
         if (
             self.DESKTOP_MULTI.search(normalized_text)
             or self.DESKTOP_REFERENCE.search(normalized_text)
             or self.DESKTOP_DESTRUCTIVE.search(normalized_text)
+            or self.DESKTOP_RUN.search(normalized_text)
         ):
             return RouteDecision(route="desktop", confidence=0.8, reason="multi-step or referential desktop request")
         command = self._classifier.match(text)

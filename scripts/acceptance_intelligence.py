@@ -28,6 +28,7 @@ from jarvis.adapters.fakes import EchoTTS, RecordingAudioPlayer  # noqa: E402
 from jarvis.adapters.memory.service import MemoryService  # noqa: E402
 from jarvis.adapters.memory.store import MemoryStore  # noqa: E402
 from jarvis.adapters.tools.calculator import CalculatorTool  # noqa: E402
+from jarvis.adapters.tools.desktop import DesktopContext, build_desktop_tools  # noqa: E402
 from jarvis.adapters.tools.windows import build_windows_tools  # noqa: E402
 from jarvis.application.planner import DesktopPlanner  # noqa: E402
 from jarvis.application.routing import FastCommandClassifier, Router  # noqa: E402
@@ -60,10 +61,12 @@ class Recorder:
 
 
 class Gateway:
-    """The real tool registry for the planner's prompt, with execution disabled."""
+    """The runtime's tool list (Windows + desktop tools, as runtime registers them) for the planner; never executes."""
 
-    def __init__(self) -> None:
-        self._tools = build_windows_tools()
+    def __init__(self, data_dir: Path) -> None:
+        desktop = build_desktop_tools(scopes=(ROOT,), data_dir=data_dir, memory=DesktopContext(data_dir / "desktop.json"),
+                                      cancel_operations=lambda: 0)
+        self._tools = [*build_windows_tools(), *desktop]
         self.names = {t.name for t in self._tools}
 
     def tools(self):
@@ -137,22 +140,23 @@ async def run(config_path: Path) -> dict[str, Any]:
     add("comandos_locales", all(got[k] == v or (v is None and got[k] not in ("calculate",)) for k, v in expected.items()),
         [], "órdenes reconocidas sin modelo; «pon el volumen al 50» no es una cuenta", routed=got)
 
-    planner = DesktopPlanner(model=chain, gateway=Gateway(), context=lambda: {"profiles": [], "recent_folders": []})
-    started = time.perf_counter()
-    try:
-        plan = await planner.plan("abre una terminal y después sube el volumen", TurnContext.fresh("acceptance"))
-        steps, error = [(name, args) for name, args in plan.steps], ""
-    except Exception as exc:  # noqa: BLE001 - a planner failure is a FAIL, recorded
-        steps, error = [], f"{type(exc).__name__}: {exc}"
-    names = [name for name, _ in steps]
-    # open_application(terminal) also opens a console, through the generic tool instead of the dedicated one.
-    generic = names == ["open_application", "volume_up"] and str(steps[0][1].get("application", "")).lower() == "terminal"
-    add("llamadas_estructuradas", names == ["terminal_open", "volume_up"], [],
-        "el modelo devuelve un plan JSON válido con terminal_open y volume_up, en orden (no se ejecuta); "
-        "open_application(terminal) cuenta como PARTIAL",
-        steps=steps, error=error, ms=round((time.perf_counter() - started) * 1000))
-    if generic:
-        cases[-1]["verdict"] = "PARTIAL"
+    planner = DesktopPlanner(model=chain, gateway=Gateway(tmp), context=lambda: {"profiles": [], "recent_folders": [],
+                                                                                 "last_project": str(ROOT)})
+    router, plans, started = Router(), {}, time.perf_counter()
+    for text in ("abre una terminal y después sube el volumen", "ejecuta git status en el proyecto jarvis"):
+        try:
+            routed = (await router.route(text, TurnContext.fresh("acceptance"))).route
+            plan = await planner.plan(text, TurnContext.fresh("acceptance"))
+            plans[text] = {"route": routed, "steps": plan.steps}
+        except Exception as exc:  # noqa: BLE001 - a planner failure is a FAIL, recorded
+            plans[text] = {"route": None, "steps": [], "error": f"{type(exc).__name__}: {exc}"}
+    first, second = plans.values()
+    add("llamadas_estructuradas",
+        first["route"] == "desktop" and [n for n, _ in first["steps"]] == ["terminal_open", "volume_up"]
+        and second["route"] == "desktop" and [n for n, _ in second["steps"]] == ["run_command"]
+        and "git status" in str(second["steps"][0][1].get("command")), [],
+        "llega al planificador y devuelve JSON válido: terminal_open + volume_up en orden; run_command(git status) "
+        "para una orden suelta (nada se ejecuta)", plans=plans, ms=round((time.perf_counter() - started) * 1000))
 
     t = await turn(m, "Dame un plan en tres pasos para migrar Krypt de SQLite a Postgres sin perder datos.")
     numbered = len(re.findall(r"(?m)^\s*(?:\d[.)]|[-*•])\s+|\b(primero|segundo|tercero)\b", t["reply"], flags=re.IGNORECASE))

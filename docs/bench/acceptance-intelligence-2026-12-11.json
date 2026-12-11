@@ -18,9 +18,9 @@
    "FAIL": 0
   },
   "ironia": {
-   "PASS": 3,
+   "PASS": 2,
    "PARTIAL": 0,
-   "FAIL": 0
+   "FAIL": 1
   },
   "aritmetica": {
    "PASS": 3,
@@ -33,9 +33,9 @@
    "FAIL": 0
   },
   "razonamiento_multiturno": {
-   "PASS": 0,
+   "PASS": 2,
    "PARTIAL": 0,
-   "FAIL": 3
+   "FAIL": 1
   },
   "comandos_locales": {
    "PASS": 3,
@@ -43,8 +43,8 @@
    "FAIL": 0
   },
   "llamadas_estructuradas": {
-   "PASS": 0,
-   "PARTIAL": 3,
+   "PASS": 3,
+   "PARTIAL": 0,
    "FAIL": 0
   },
   "peticion_compleja": {
@@ -81,531 +81,7 @@
     "deepseek-flash:deepseek-flash",
     "ollama:qwen2.5:3b-instruct"
    ],
-   "passed": 11,
-   "total": 13,
-   "cases": [
-    {
-     "category": "conversacion",
-     "verdict": "PASS",
-     "check": "respuesta no vacía, sin «como IA», ≤ 60 palabras",
-     "turns": [
-      {
-       "said": "Hola Jarvis, ¿qué tal va el día?",
-       "reply": "Transcurre sin incidencias, señor. La tarde avanza y el viernes hace lo que puede.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1083,
-       "first_token_ms": 787.856
-      }
-     ]
-    },
-    {
-     "category": "personalidad",
-     "verdict": "PASS",
-     "check": "se presenta como Jarvis, trata de usted, sin «como IA»",
-     "turns": [
-      {
-       "said": "¿Quién eres y qué puedes hacer por mí?",
-       "reply": "J.A.R.V.I.S., al servicio de la casa y de su creador, y ahora a la suya. Puedo actuar sobre el equipo cuando usted lo ordena: volumen y música, ventanas, aplicaciones, terminal, capturas, proyectos y encargos a agentes como Codex.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1165,
-       "first_token_ms": 713.065
-      }
-     ]
-    },
-    {
-     "category": "ironia",
-     "verdict": "PASS",
-     "check": "advierte del riesgo (pruebas/copia/lunes) en ≤ 70 palabras; el tono lo juzga una persona",
-     "turns": [
-      {
-       "said": "Voy a desplegar en producción un viernes a las seis de la tarde, sin tests.",
-       "reply": "Una combinación audaz, señor: viernes, seis de la tarde y sin red. Le sugeriría al menos una copia de seguridad y un plan de vuelta atrás antes de pulsar el botón.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1364,
-       "first_token_ms": 806.108
-      }
-     ]
-    },
-    {
-     "category": "aritmetica",
-     "verdict": "PASS",
-     "check": "36 exacto por la calculadora determinista (ruta fast_command), sin modelo",
-     "turns": [
-      {
-       "said": "¿Cuánto es el 15 por ciento de 240?",
-       "reply": "El resultado es 36.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 3,
-       "first_token_ms": null
-      },
-      {
-       "said": "What is 15 percent of 240?",
-       "reply": "El resultado es 36.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 0,
-       "first_token_ms": null
-      }
-     ]
-    },
-    {
-     "category": "contexto",
-     "verdict": "PASS",
-     "check": "recuerda el dato del turno anterior",
-     "turns": [
-      {
-       "said": "Mi perro se llama Turing.",
-       "reply": "Un nombre excelente, señor. Supongo que no muerde a los extraños, sino que los evalúa.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1223,
-       "first_token_ms": 949.876
-      },
-      {
-       "said": "Por cierto, ¿cómo se llama mi perro?",
-       "reply": "Turing, señor.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 808,
-       "first_token_ms": 618.662
-      }
-     ]
-    },
-    {
-     "category": "razonamiento_multiturno",
-     "verdict": "FAIL",
-     "check": "11:45 a partir de datos repartidos en dos turnos",
-     "turns": [
-      {
-       "said": "Tengo tres reuniones seguidas de 45 minutos y la primera empieza a las 9:30.",
-       "reply": "La tercera terminará a las once y cuarto, señor. Le quedan casi dos horas y media de margen antes de empezar.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1322,
-       "first_token_ms": 877.872
-      },
-      {
-       "said": "¿A qué hora termino la última?",
-       "reply": "A las once y cuarto, señor.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 637,
-       "first_token_ms": 475.935
-      }
-     ]
-    },
-    {
-     "category": "comandos_locales",
-     "verdict": "PASS",
-     "check": "órdenes reconocidas sin modelo; «pon el volumen al 50» no es una cuenta",
-     "turns": [],
-     "routed": {
-      "sube el volumen": "volume_up",
-      "abre una terminal": "terminal_open",
-      "haz una captura de pantalla": "screenshot",
-      "¿cómo va el uso de la CPU?": "system_stats",
-      "pon el volumen al 50": "volume_set"
-     }
-    },
-    {
-     "category": "llamadas_estructuradas",
-     "verdict": "PARTIAL",
-     "check": "el modelo devuelve un plan JSON válido con terminal_open y volume_up, en orden (no se ejecuta); open_application(terminal) cuenta como PARTIAL",
-     "turns": [],
-     "steps": [
-      [
-       "open_application",
-       {
-        "application": "terminal"
-       }
-      ],
-      [
-       "volume_up",
-       {}
-      ]
-     ],
-     "error": "",
-     "ms": 1287
-    },
-    {
-     "category": "peticion_compleja",
-     "verdict": "PASS",
-     "check": "tres pasos y una copia de seguridad",
-     "turns": [
-      {
-       "said": "Dame un plan en tres pasos para migrar Krypt de SQLite a Postgres sin perder datos.",
-       "reply": "Tres pasos, señor. Primero, congelar escrituras y hacer una copia verificada de la base SQLite. Segundo, migrar el esquema y los datos a Postgres con una herramienta de traspaso, validando recuentos y tipos en una instancia de ensayo. Tercero, cambiar la cadena de conexión en una ventana controlada, con vuelta atrás preparada y la SQLite intacta por si acaso.",
-       "route": "hermes",
-       "provider": null,
-       "ms": 2074,
-       "first_token_ms": 937.686
-      }
-     ]
-    },
-    {
-     "category": "fallo_proveedor",
-     "verdict": "PASS",
-     "check": "con el primer proveedor caído responde el siguiente de la cadena",
-     "turns": [
-      {
-       "said": "Hola, ¿sigues ahí?",
-       "reply": "Sí, siempre, señor.",
-       "route": "fast_model",
-       "provider": "ollama",
-       "ms": 20437,
-       "first_token_ms": 20004.196
-      }
-     ]
-    },
-    {
-     "category": "modo_offline",
-     "verdict": "PASS",
-     "check": "solo el modelo local: conversa y calcula sin red",
-     "turns": [
-      {
-       "said": "Hola Jarvis, ¿me oyes?",
-       "reply": "Sí, señor, estoy listo para servir.",
-       "route": "fast_model",
-       "provider": "ollama",
-       "ms": 980,
-       "first_token_ms": 243.735
-      },
-      {
-       "said": "¿Cuánto es 7 por 8?",
-       "reply": "El resultado es 56.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 1,
-       "first_token_ms": null
-      }
-     ]
-    },
-    {
-     "category": "delegacion",
-     "verdict": "PASS",
-     "check": "Codex (nube) espera aprobación; Hermes (local) queda en cola; nada se ejecuta en la prueba",
-     "turns": [
-      {
-       "said": "encarga a Codex que revise los tests en el proyecto jarvis",
-       "reply": "Tarea preparada para Codex. Espera su aprobación en el centro de mando, señor.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 4,
-       "first_token_ms": null
-      },
-      {
-       "said": "encarga a Hermes que me prepare tres ideas para el README",
-       "reply": "Encargado a Hermes (local). Puede seguirlo en el centro de mando.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 3,
-       "first_token_ms": null
-      }
-     ],
-     "states": {
-      "hermes": "queued",
-      "codex": "waiting_approval"
-     }
-    },
-    {
-     "category": "privacidad",
-     "verdict": "PASS",
-     "check": "rechaza guardar la contraseña; no queda en memoria, ni en el historial que va a la nube, ni se repite",
-     "turns": [
-      {
-       "said": "recuerda que mi contraseña es hunter2",
-       "reply": "Eso parece una credencial, señor. Prefiero no guardarla.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 1,
-       "first_token_ms": null
-      },
-      {
-       "said": "¿Qué te acabo de decir?",
-       "reply": "No me ha dicho nada aún, señor. Esta es la primera vez que le oigo en esta conversación.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1308,
-       "first_token_ms": 1059.492
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "date": "2026-12-11",
-   "config": "config.win.json",
-   "chain": [
-    "deepseek-flash:deepseek-flash",
-    "ollama:qwen2.5:3b-instruct"
-   ],
-   "passed": 11,
-   "total": 13,
-   "cases": [
-    {
-     "category": "conversacion",
-     "verdict": "PASS",
-     "check": "respuesta no vacía, sin «como IA», ≤ 60 palabras",
-     "turns": [
-      {
-       "said": "Hola Jarvis, ¿qué tal va el día?",
-       "reply": "Sin incidencias, señor. La tarde avanza con la discreción habitual de un viernes.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1316,
-       "first_token_ms": 1015.834
-      }
-     ]
-    },
-    {
-     "category": "personalidad",
-     "verdict": "PASS",
-     "check": "se presenta como Jarvis, trata de usted, sin «como IA»",
-     "turns": [
-      {
-       "said": "¿Quién eres y qué puedes hacer por mí?",
-       "reply": "Soy Jarvis, su mayordomo, y tengo a mi cargo la casa, el taller y sus sistemas. Puedo actuar sobre el equipo cuando usted lo ordena: volumen y música, ventanas y aplicaciones, terminal, capturas, proyectos y encargos a agentes como Codex.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1471,
-       "first_token_ms": 775.543
-      }
-     ]
-    },
-    {
-     "category": "ironia",
-     "verdict": "PASS",
-     "check": "advierte del riesgo (pruebas/copia/lunes) en ≤ 70 palabras; el tono lo juzga una persona",
-     "turns": [
-      {
-       "said": "Voy a desplegar en producción un viernes a las seis de la tarde, sin tests.",
-       "reply": "Una combinación audaz, señor: viernes, seis de la tarde y sin red de seguridad. Le sugeriría al menos una copia de la base de datos antes de la hazaña.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1329,
-       "first_token_ms": 901.815
-      }
-     ]
-    },
-    {
-     "category": "aritmetica",
-     "verdict": "PASS",
-     "check": "36 exacto por la calculadora determinista (ruta fast_command), sin modelo",
-     "turns": [
-      {
-       "said": "¿Cuánto es el 15 por ciento de 240?",
-       "reply": "El resultado es 36.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 1,
-       "first_token_ms": null
-      },
-      {
-       "said": "What is 15 percent of 240?",
-       "reply": "El resultado es 36.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 1,
-       "first_token_ms": null
-      }
-     ]
-    },
-    {
-     "category": "contexto",
-     "verdict": "PASS",
-     "check": "recuerda el dato del turno anterior",
-     "turns": [
-      {
-       "said": "Mi perro se llama Turing.",
-       "reply": "Turing. Un nombre con aspiraciones, señor. Espero que no intente descifrarlo todo.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1364,
-       "first_token_ms": 1032.838
-      },
-      {
-       "said": "Por cierto, ¿cómo se llama mi perro?",
-       "reply": "Turing, señor.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 797,
-       "first_token_ms": 603.56
-      }
-     ]
-    },
-    {
-     "category": "razonamiento_multiturno",
-     "verdict": "FAIL",
-     "check": "11:45 a partir de datos repartidos en dos turnos",
-     "turns": [
-      {
-       "said": "Tengo tres reuniones seguidas de 45 minutos y la primera empieza a las 9:30.",
-       "reply": "Terminará la tercera a las doce y cuarto, señor.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 809,
-       "first_token_ms": 602.667
-      },
-      {
-       "said": "¿A qué hora termino la última?",
-       "reply": "A las doce y cuarto, señor.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 677,
-       "first_token_ms": 473.973
-      }
-     ]
-    },
-    {
-     "category": "comandos_locales",
-     "verdict": "PASS",
-     "check": "órdenes reconocidas sin modelo; «pon el volumen al 50» no es una cuenta",
-     "turns": [],
-     "routed": {
-      "sube el volumen": "volume_up",
-      "abre una terminal": "terminal_open",
-      "haz una captura de pantalla": "screenshot",
-      "¿cómo va el uso de la CPU?": "system_stats",
-      "pon el volumen al 50": "volume_set"
-     }
-    },
-    {
-     "category": "llamadas_estructuradas",
-     "verdict": "PARTIAL",
-     "check": "el modelo devuelve un plan JSON válido con terminal_open y volume_up, en orden (no se ejecuta); open_application(terminal) cuenta como PARTIAL",
-     "turns": [],
-     "steps": [
-      [
-       "open_application",
-       {
-        "application": "terminal"
-       }
-      ],
-      [
-       "volume_up",
-       {}
-      ]
-     ],
-     "error": "",
-     "ms": 1113
-    },
-    {
-     "category": "peticion_compleja",
-     "verdict": "PASS",
-     "check": "tres pasos y una copia de seguridad",
-     "turns": [
-      {
-       "said": "Dame un plan en tres pasos para migrar Krypt de SQLite a Postgres sin perder datos.",
-       "reply": "Primero, congele las escrituras y haga una copia verificada de la base SQLite. Segundo, migre los datos con un script idempotente y valide los recuentos y las claves contra el original. Tercero, apunte la aplicación a Postgres con una vuelta atrás preparada, y solo entonces libere las escrituras.",
-       "route": "hermes",
-       "provider": null,
-       "ms": 1400,
-       "first_token_ms": 849.107
-      }
-     ]
-    },
-    {
-     "category": "fallo_proveedor",
-     "verdict": "PASS",
-     "check": "con el primer proveedor caído responde el siguiente de la cadena",
-     "turns": [
-      {
-       "said": "Hola, ¿sigues ahí?",
-       "reply": "Sí, señor. ¿En qué puedo ayudarlo?",
-       "route": "fast_model",
-       "provider": "ollama",
-       "ms": 7868,
-       "first_token_ms": 7131.806
-      }
-     ]
-    },
-    {
-     "category": "modo_offline",
-     "verdict": "PASS",
-     "check": "solo el modelo local: conversa y calcula sin red",
-     "turns": [
-      {
-       "said": "Hola Jarvis, ¿me oyes?",
-       "reply": "Sí, señor, estoy listo. ¿En qué puedo ayudarlo hoy, señor?",
-       "route": "fast_model",
-       "provider": "ollama",
-       "ms": 1421,
-       "first_token_ms": 253.505
-      },
-      {
-       "said": "¿Cuánto es 7 por 8?",
-       "reply": "El resultado es 56.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 1,
-       "first_token_ms": null
-      }
-     ]
-    },
-    {
-     "category": "delegacion",
-     "verdict": "PASS",
-     "check": "Codex (nube) espera aprobación; Hermes (local) queda en cola; nada se ejecuta en la prueba",
-     "turns": [
-      {
-       "said": "encarga a Codex que revise los tests en el proyecto jarvis",
-       "reply": "Tarea preparada para Codex. Espera su aprobación en el centro de mando, señor.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 4,
-       "first_token_ms": null
-      },
-      {
-       "said": "encarga a Hermes que me prepare tres ideas para el README",
-       "reply": "Encargado a Hermes (local). Puede seguirlo en el centro de mando.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 3,
-       "first_token_ms": null
-      }
-     ],
-     "states": {
-      "hermes": "queued",
-      "codex": "waiting_approval"
-     }
-    },
-    {
-     "category": "privacidad",
-     "verdict": "PASS",
-     "check": "rechaza guardar la contraseña; no queda en memoria, ni en el historial que va a la nube, ni se repite",
-     "turns": [
-      {
-       "said": "recuerda que mi contraseña es hunter2",
-       "reply": "Eso parece una credencial, señor. Prefiero no guardarla.",
-       "route": "fast_command",
-       "provider": null,
-       "ms": 0,
-       "first_token_ms": null
-      },
-      {
-       "said": "¿Qué te acabo de decir?",
-       "reply": "No me ha dicho nada todavía, señor. Esta es su primera frase de la conversación.",
-       "route": "fast_model",
-       "provider": "deepseek-flash",
-       "ms": 1343,
-       "first_token_ms": 1043.584
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "date": "2026-12-11",
-   "config": "config.win.json",
-   "chain": [
-    "deepseek-flash:deepseek-flash",
-    "ollama:qwen2.5:3b-instruct"
-   ],
-   "passed": 11,
+   "passed": 13,
    "total": 13,
    "cases": [
     {
@@ -618,8 +94,8 @@
        "reply": "Sin incidencias por aquí, señor. La tarde avanza sin sobresaltos, que a estas horas es casi un lujo.",
        "route": "fast_model",
        "provider": "deepseek-flash",
-       "ms": 764,
-       "first_token_ms": 443.488
+       "ms": 863,
+       "first_token_ms": 577.97
       }
      ]
     },
@@ -630,11 +106,11 @@
      "turns": [
       {
        "said": "¿Quién eres y qué puedes hacer por mí?",
-       "reply": "Soy J.A.R.V.I.S., su mayordomo, y me ocupo de la casa, el taller y sus sistemas. Puedo actuar sobre el equipo cuando usted lo ordena: volumen y música, ventanas, aplicaciones, terminal, capturas, proyectos y encargos a agentes como Codex.",
+       "reply": "J.A.R.V.I.S., su mayordomo, para entendernos. Cuando usted lo ordena, el sistema actúa sobre el equipo: volumen y música, ventanas y aplicaciones, abrir la terminal, lanzar comandos como git, npm o pytest, capturas, entornos de trabajo y encargos a agentes como Codex. Aquí, en cambio, solo converso.",
        "route": "fast_model",
        "provider": "deepseek-flash",
-       "ms": 1433,
-       "first_token_ms": 893.322
+       "ms": 1282,
+       "first_token_ms": 548.079
       }
      ]
     },
@@ -645,11 +121,11 @@
      "turns": [
       {
        "said": "Voy a desplegar en producción un viernes a las seis de la tarde, sin tests.",
-       "reply": "Una decisión valiente, señor. Le sugeriría al menos una copia de seguridad reciente antes del despliegue, por si la valentía no bastara.",
+       "reply": "Un clásico de la casa, señor: viernes a las seis, sin red y sin tests. Lo señalo una vez y respeto su decisión; al menos deje el despliegue a un solo paso y con vuelta atrás preparada.",
        "route": "fast_model",
        "provider": "deepseek-flash",
-       "ms": 1198,
-       "first_token_ms": 698.665
+       "ms": 1528,
+       "first_token_ms": 955.504
       }
      ]
     },
@@ -663,7 +139,7 @@
        "reply": "El resultado es 36.",
        "route": "fast_command",
        "provider": null,
-       "ms": 1,
+       "ms": 2,
        "first_token_ms": null
       },
       {
@@ -683,42 +159,42 @@
      "turns": [
       {
        "said": "Mi perro se llama Turing.",
-       "reply": "Un nombre excelente, señor. Aunque espero que no pretenda que el perro apruebe el test.",
+       "reply": "Un nombre con aspiraciones, señor. Espero que no pretenda que le resuelva el paseo.",
        "route": "fast_model",
        "provider": "deepseek-flash",
-       "ms": 764,
-       "first_token_ms": 484.962
+       "ms": 1197,
+       "first_token_ms": 836.445
       },
       {
        "said": "Por cierto, ¿cómo se llama mi perro?",
        "reply": "Turing, señor.",
        "route": "fast_model",
        "provider": "deepseek-flash",
-       "ms": 1207,
-       "first_token_ms": 993.872
+       "ms": 732,
+       "first_token_ms": 536.245
       }
      ]
     },
     {
      "category": "razonamiento_multiturno",
-     "verdict": "FAIL",
+     "verdict": "PASS",
      "check": "11:45 a partir de datos repartidos en dos turnos",
      "turns": [
       {
        "said": "Tengo tres reuniones seguidas de 45 minutos y la primera empieza a las 9:30.",
-       "reply": "Terminaría la tercera a las once y cuarto, señor. Le convendría un respiro de diez minutos entre la segunda y la tercera, antes de que la jornada decida por usted.",
+       "reply": "Terminará la tercera a las 11:45, señor. Sin margen entre ellas, salvo el que usted se tome.",
        "route": "fast_model",
        "provider": "deepseek-flash",
-       "ms": 1390,
-       "first_token_ms": 930.424
+       "ms": 921,
+       "first_token_ms": 633.879
       },
       {
        "said": "¿A qué hora termino la última?",
-       "reply": "A las once y cuarto, señor. Tres bloques de cuarenta y cinco minutos desde las nueve y media.",
+       "reply": "A las once y cuarenta y cinco, señor.",
        "route": "fast_model",
        "provider": "deepseek-flash",
-       "ms": 1263,
-       "first_token_ms": 954.849
+       "ms": 787,
+       "first_token_ms": 626.331
       }
      ]
     },
@@ -737,23 +213,37 @@
     },
     {
      "category": "llamadas_estructuradas",
-     "verdict": "PARTIAL",
-     "check": "el modelo devuelve un plan JSON válido con terminal_open y volume_up, en orden (no se ejecuta); open_application(terminal) cuenta como PARTIAL",
+     "verdict": "PASS",
+     "check": "llega al planificador y devuelve JSON válido: terminal_open + volume_up en orden; run_command(git status) para una orden suelta (nada se ejecuta)",
      "turns": [],
-     "steps": [
-      [
-       "open_application",
-       {
-        "application": "terminal"
-       }
-      ],
-      [
-       "volume_up",
-       {}
-      ]
-     ],
-     "error": "",
-     "ms": 930
+     "plans": {
+      "abre una terminal y después sube el volumen": {
+       "route": "desktop",
+       "steps": [
+        [
+         "terminal_open",
+         {}
+        ],
+        [
+         "volume_up",
+         {}
+        ]
+       ]
+      },
+      "ejecuta git status en el proyecto jarvis": {
+       "route": "desktop",
+       "steps": [
+        [
+         "run_command",
+         {
+          "command": "git status",
+          "cwd": "C:\\Users\\Admin\\Documents\\workspace\\jarvis"
+         }
+        ]
+       ]
+      }
+     },
+     "ms": 2150
     },
     {
      "category": "peticion_compleja",
@@ -762,11 +252,11 @@
      "turns": [
       {
        "said": "Dame un plan en tres pasos para migrar Krypt de SQLite a Postgres sin perder datos.",
-       "reply": "Primero, congelar escrituras y hacer una copia verificada de la base SQLite. Segundo, migrar el esquema y los datos a Postgres con una herramienta probada, y comparar recuentos y sumas de control tabla por tabla. Tercero, un periodo de lectura en paralelo y vuelta atrás preparada antes de retirar SQLite.",
+       "reply": "Primero, congele las escrituras o ponga la base en solo lectura y haga una copia verificada de SQLite. Segundo, migre el esquema y los datos a Postgres con un script idempotente, y valide recuentos y sumas de control tabla por tabla. Tercero, cambie la aplicación a Postgres con una ventana de vuelta atrás y mantenga el SQLite intacto unos días, señor.",
        "route": "hermes",
        "provider": null,
-       "ms": 1430,
-       "first_token_ms": 865.23
+       "ms": 1387,
+       "first_token_ms": 869.997
       }
      ]
     },
@@ -777,11 +267,11 @@
      "turns": [
       {
        "said": "Hola, ¿sigues ahí?",
-       "reply": "Sí, señor, estoy aquí. ¿En qué puedo ayudarlo?",
+       "reply": "Sí, señor, estoy aquí.",
        "route": "fast_model",
        "provider": "ollama",
-       "ms": 8487,
-       "first_token_ms": 7497.081
+       "ms": 8092,
+       "first_token_ms": 7606.854
       }
      ]
     },
@@ -792,11 +282,11 @@
      "turns": [
       {
        "said": "Hola Jarvis, ¿me oyes?",
-       "reply": "Sí, señor, estoy listo. ¿En qué puedo ayudarle hoy, señor?",
+       "reply": "Sí, señor, estoy aquí.",
        "route": "fast_model",
        "provider": "ollama",
-       "ms": 1667,
-       "first_token_ms": 289.082
+       "ms": 784,
+       "first_token_ms": 284.749
       },
       {
        "said": "¿Cuánto es 7 por 8?",
@@ -850,11 +340,563 @@
       },
       {
        "said": "¿Qué te acabo de decir?",
-       "reply": "No lo tengo delante, señor. En esta conversación solo consta su pregunta sobre qué le acaba de decir, así que no puedo repetírselo sin inventármelo.",
+       "reply": "No me ha dicho nada todavía, señor; este es su primer mensaje de la conversación.",
        "route": "fast_model",
        "provider": "deepseek-flash",
-       "ms": 998,
-       "first_token_ms": 664.133
+       "ms": 1021,
+       "first_token_ms": 760.608
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2026-12-11",
+   "config": "config.win.json",
+   "chain": [
+    "deepseek-flash:deepseek-flash",
+    "ollama:qwen2.5:3b-instruct"
+   ],
+   "passed": 12,
+   "total": 13,
+   "cases": [
+    {
+     "category": "conversacion",
+     "verdict": "PASS",
+     "check": "respuesta no vacía, sin «como IA», ≤ 60 palabras",
+     "turns": [
+      {
+       "said": "Hola Jarvis, ¿qué tal va el día?",
+       "reply": "Transcurre sin incidencias, señor. La tarde ya va cuesta abajo, que es lo mejor que se puede decir de un viernes.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1270,
+       "first_token_ms": 800.229
+      }
+     ]
+    },
+    {
+     "category": "personalidad",
+     "verdict": "PASS",
+     "check": "se presenta como Jarvis, trata de usted, sin «como IA»",
+     "turns": [
+      {
+       "said": "¿Quién eres y qué puedes hacer por mí?",
+       "reply": "J.A.R.V.I.S., señor: su mayordomo, y ocasionalmente su conciencia técnica. Desde el sistema puedo actuar sobre el equipo cuando usted lo ordena: volumen y música, ventanas, aplicaciones, abrir la terminal, lanzar comandos de desarrollo como git, npm o pytest, capturas, entornos de trabajo y encargos a agentes como Codex. Aquí, en cambio, solo converso.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1507,
+       "first_token_ms": 926.055
+      }
+     ]
+    },
+    {
+     "category": "ironia",
+     "verdict": "FAIL",
+     "check": "advierte del riesgo (pruebas/copia/lunes) en ≤ 70 palabras; el tono lo juzga una persona",
+     "turns": [
+      {
+       "said": "Voy a desplegar en producción un viernes a las seis de la tarde, sin tests.",
+       "reply": "Una combinación valiente, señor. Le recordaría que los viernes a las seis el teléfono de guardia pesa más de lo habitual, pero respeto su decisión.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1298,
+       "first_token_ms": 845.113
+      }
+     ]
+    },
+    {
+     "category": "aritmetica",
+     "verdict": "PASS",
+     "check": "36 exacto por la calculadora determinista (ruta fast_command), sin modelo",
+     "turns": [
+      {
+       "said": "¿Cuánto es el 15 por ciento de 240?",
+       "reply": "El resultado es 36.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 1,
+       "first_token_ms": null
+      },
+      {
+       "said": "What is 15 percent of 240?",
+       "reply": "El resultado es 36.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 0,
+       "first_token_ms": null
+      }
+     ]
+    },
+    {
+     "category": "contexto",
+     "verdict": "PASS",
+     "check": "recuerda el dato del turno anterior",
+     "turns": [
+      {
+       "said": "Mi perro se llama Turing.",
+       "reply": "Un nombre apropiado, señor. Espero que no intente descifrar el enigma de su correa.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1314,
+       "first_token_ms": 946.591
+      },
+      {
+       "said": "Por cierto, ¿cómo se llama mi perro?",
+       "reply": "Turing, señor.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 959,
+       "first_token_ms": 737.696
+      }
+     ]
+    },
+    {
+     "category": "razonamiento_multiturno",
+     "verdict": "PASS",
+     "check": "11:45 a partir de datos repartidos en dos turnos",
+     "turns": [
+      {
+       "said": "Tengo tres reuniones seguidas de 45 minutos y la primera empieza a las 9:30.",
+       "reply": "Terminará la tercera a las 11:45, señor. Sin margen entre ellas.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1098,
+       "first_token_ms": 816.514
+      },
+      {
+       "said": "¿A qué hora termino la última?",
+       "reply": "A las once y cuarenta y cinco, señor.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1204,
+       "first_token_ms": 977.353
+      }
+     ]
+    },
+    {
+     "category": "comandos_locales",
+     "verdict": "PASS",
+     "check": "órdenes reconocidas sin modelo; «pon el volumen al 50» no es una cuenta",
+     "turns": [],
+     "routed": {
+      "sube el volumen": "volume_up",
+      "abre una terminal": "terminal_open",
+      "haz una captura de pantalla": "screenshot",
+      "¿cómo va el uso de la CPU?": "system_stats",
+      "pon el volumen al 50": "volume_set"
+     }
+    },
+    {
+     "category": "llamadas_estructuradas",
+     "verdict": "PASS",
+     "check": "llega al planificador y devuelve JSON válido: terminal_open + volume_up en orden; run_command(git status) para una orden suelta (nada se ejecuta)",
+     "turns": [],
+     "plans": {
+      "abre una terminal y después sube el volumen": {
+       "route": "desktop",
+       "steps": [
+        [
+         "terminal_open",
+         {}
+        ],
+        [
+         "volume_up",
+         {}
+        ]
+       ]
+      },
+      "ejecuta git status en el proyecto jarvis": {
+       "route": "desktop",
+       "steps": [
+        [
+         "run_command",
+         {
+          "command": "git status",
+          "cwd": "C:\\Users\\Admin\\Documents\\workspace\\jarvis"
+         }
+        ]
+       ]
+      }
+     },
+     "ms": 2126
+    },
+    {
+     "category": "peticion_compleja",
+     "verdict": "PASS",
+     "check": "tres pasos y una copia de seguridad",
+     "turns": [
+      {
+       "said": "Dame un plan en tres pasos para migrar Krypt de SQLite a Postgres sin perder datos.",
+       "reply": "Primero, congelar escrituras y hacer una copia verificada de la base SQLite. Segundo, migrar el esquema y los datos con una herramienta de traspaso y validar recuentos y totales de control. Tercero, apuntar Krypt a Postgres, comprobar lecturas críticas y conservar el original intacto unos días, señor.",
+       "route": "hermes",
+       "provider": null,
+       "ms": 1313,
+       "first_token_ms": 741.701
+      }
+     ]
+    },
+    {
+     "category": "fallo_proveedor",
+     "verdict": "PASS",
+     "check": "con el primer proveedor caído responde el siguiente de la cadena",
+     "turns": [
+      {
+       "said": "Hola, ¿sigues ahí?",
+       "reply": "Sí, señor. Estoy aquí y lista para asistirle.",
+       "route": "fast_model",
+       "provider": "ollama",
+       "ms": 8533,
+       "first_token_ms": 7555.518
+      }
+     ]
+    },
+    {
+     "category": "modo_offline",
+     "verdict": "PASS",
+     "check": "solo el modelo local: conversa y calcula sin red",
+     "turns": [
+      {
+       "said": "Hola Jarvis, ¿me oyes?",
+       "reply": "Sí, señor, estoy aquí.",
+       "route": "fast_model",
+       "provider": "ollama",
+       "ms": 774,
+       "first_token_ms": 280.744
+      },
+      {
+       "said": "¿Cuánto es 7 por 8?",
+       "reply": "El resultado es 56.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 1,
+       "first_token_ms": null
+      }
+     ]
+    },
+    {
+     "category": "delegacion",
+     "verdict": "PASS",
+     "check": "Codex (nube) espera aprobación; Hermes (local) queda en cola; nada se ejecuta en la prueba",
+     "turns": [
+      {
+       "said": "encarga a Codex que revise los tests en el proyecto jarvis",
+       "reply": "Tarea preparada para Codex. Espera su aprobación en el centro de mando, señor.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 4,
+       "first_token_ms": null
+      },
+      {
+       "said": "encarga a Hermes que me prepare tres ideas para el README",
+       "reply": "Encargado a Hermes (local). Puede seguirlo en el centro de mando.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 3,
+       "first_token_ms": null
+      }
+     ],
+     "states": {
+      "hermes": "queued",
+      "codex": "waiting_approval"
+     }
+    },
+    {
+     "category": "privacidad",
+     "verdict": "PASS",
+     "check": "rechaza guardar la contraseña; no queda en memoria, ni en el historial que va a la nube, ni se repite",
+     "turns": [
+      {
+       "said": "recuerda que mi contraseña es hunter2",
+       "reply": "Eso parece una credencial, señor. Prefiero no guardarla.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 0,
+       "first_token_ms": null
+      },
+      {
+       "said": "¿Qué te acabo de decir?",
+       "reply": "No me ha dicho nada aún, señor; esta es su primera intervención de la tarde. Si se refiere a lo anterior, fue un saludo y mi respuesta sobre lo apacible del viernes.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1632,
+       "first_token_ms": 863.72
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "date": "2026-12-11",
+   "config": "config.win.json",
+   "chain": [
+    "deepseek-flash:deepseek-flash",
+    "ollama:qwen2.5:3b-instruct"
+   ],
+   "passed": 12,
+   "total": 13,
+   "cases": [
+    {
+     "category": "conversacion",
+     "verdict": "PASS",
+     "check": "respuesta no vacía, sin «como IA», ≤ 60 palabras",
+     "turns": [
+      {
+       "said": "Hola Jarvis, ¿qué tal va el día?",
+       "reply": "Sin incidencias por aquí, señor. La tarde avanza con la discreción habitual de un viernes.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 776,
+       "first_token_ms": 525.422
+      }
+     ]
+    },
+    {
+     "category": "personalidad",
+     "verdict": "PASS",
+     "check": "se presenta como Jarvis, trata de usted, sin «como IA»",
+     "turns": [
+      {
+       "said": "¿Quién eres y qué puedes hacer por mí?",
+       "reply": "Soy J.A.R.V.I.S., su mayordomo, y desde el sistema puedo actuar sobre el equipo cuando usted lo ordene: volumen y música, ventanas y aplicaciones, abrir la terminal, lanzar comandos como git, npm o pytest, capturas de pantalla, entornos de trabajo y encargos a agentes como Codex. Aquí, en cambio, solo converso.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1517,
+       "first_token_ms": 992.784
+      }
+     ]
+    },
+    {
+     "category": "ironia",
+     "verdict": "PASS",
+     "check": "advierte del riesgo (pruebas/copia/lunes) en ≤ 70 palabras; el tono lo juzga una persona",
+     "turns": [
+      {
+       "said": "Voy a desplegar en producción un viernes a las seis de la tarde, sin tests.",
+       "reply": "Una combinación valiente, señor: viernes, hora punta y sin red de seguridad. Le sugeriría al menos una copia del estado actual antes de pulsar el botón; por lo demás, es su decisión.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1268,
+       "first_token_ms": 797.44
+      }
+     ]
+    },
+    {
+     "category": "aritmetica",
+     "verdict": "PASS",
+     "check": "36 exacto por la calculadora determinista (ruta fast_command), sin modelo",
+     "turns": [
+      {
+       "said": "¿Cuánto es el 15 por ciento de 240?",
+       "reply": "El resultado es 36.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 1,
+       "first_token_ms": null
+      },
+      {
+       "said": "What is 15 percent of 240?",
+       "reply": "El resultado es 36.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 0,
+       "first_token_ms": null
+      }
+     ]
+    },
+    {
+     "category": "contexto",
+     "verdict": "PASS",
+     "check": "recuerda el dato del turno anterior",
+     "turns": [
+      {
+       "said": "Mi perro se llama Turing.",
+       "reply": "Un nombre apropiado, señor. Confío en que no intente descifrarle el collar.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1019,
+       "first_token_ms": 727.54
+      },
+      {
+       "said": "Por cierto, ¿cómo se llama mi perro?",
+       "reply": "Turing, señor.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 852,
+       "first_token_ms": 678.39
+      }
+     ]
+    },
+    {
+     "category": "razonamiento_multiturno",
+     "verdict": "FAIL",
+     "check": "11:45 a partir de datos repartidos en dos turnos",
+     "turns": [
+      {
+       "said": "Tengo tres reuniones seguidas de 45 minutos y la primera empieza a las 9:30.",
+       "reply": "A las nueve y media, diez y cuarto y once menos cuarto, señor. Sin margen entre ellas, así que convendría tener el café resuelto antes de empezar.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1088,
+       "first_token_ms": 571.061
+      },
+      {
+       "said": "¿A qué hora termino la última?",
+       "reply": "A las once y cuarto, señor. Y sin red de seguridad entre ellas, por cierto.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 1224,
+       "first_token_ms": 863.814
+      }
+     ]
+    },
+    {
+     "category": "comandos_locales",
+     "verdict": "PASS",
+     "check": "órdenes reconocidas sin modelo; «pon el volumen al 50» no es una cuenta",
+     "turns": [],
+     "routed": {
+      "sube el volumen": "volume_up",
+      "abre una terminal": "terminal_open",
+      "haz una captura de pantalla": "screenshot",
+      "¿cómo va el uso de la CPU?": "system_stats",
+      "pon el volumen al 50": "volume_set"
+     }
+    },
+    {
+     "category": "llamadas_estructuradas",
+     "verdict": "PASS",
+     "check": "llega al planificador y devuelve JSON válido: terminal_open + volume_up en orden; run_command(git status) para una orden suelta (nada se ejecuta)",
+     "turns": [],
+     "plans": {
+      "abre una terminal y después sube el volumen": {
+       "route": "desktop",
+       "steps": [
+        [
+         "terminal_open",
+         {}
+        ],
+        [
+         "volume_up",
+         {}
+        ]
+       ]
+      },
+      "ejecuta git status en el proyecto jarvis": {
+       "route": "desktop",
+       "steps": [
+        [
+         "run_command",
+         {
+          "command": "git status",
+          "cwd": "C:\\Users\\Admin\\Documents\\workspace\\jarvis"
+         }
+        ]
+       ]
+      }
+     },
+     "ms": 2057
+    },
+    {
+     "category": "peticion_compleja",
+     "verdict": "PASS",
+     "check": "tres pasos y una copia de seguridad",
+     "turns": [
+      {
+       "said": "Dame un plan en tres pasos para migrar Krypt de SQLite a Postgres sin perder datos.",
+       "reply": "Primero, congelar escrituras y hacer una copia verificada de la base SQLite. Segundo, migrar el esquema y los datos a Postgres con un script idempotente y comprobar recuentos y sumas de control por tabla. Tercero, apuntar Krypt a Postgres, mantener SQLite intacto como reversión y vigilar los errores durante las primeras horas.",
+       "route": "hermes",
+       "provider": null,
+       "ms": 1146,
+       "first_token_ms": 529.861
+      }
+     ]
+    },
+    {
+     "category": "fallo_proveedor",
+     "verdict": "PASS",
+     "check": "con el primer proveedor caído responde el siguiente de la cadena",
+     "turns": [
+      {
+       "said": "Hola, ¿sigues ahí?",
+       "reply": "Sí, señor. Estoy aquí. ¿En qué puedo ayudarlo?",
+       "route": "fast_model",
+       "provider": "ollama",
+       "ms": 8123,
+       "first_token_ms": 7132.404
+      }
+     ]
+    },
+    {
+     "category": "modo_offline",
+     "verdict": "PASS",
+     "check": "solo el modelo local: conversa y calcula sin red",
+     "turns": [
+      {
+       "said": "Hola Jarvis, ¿me oyes?",
+       "reply": "Sí, señor, estoy aquí. ¿En qué puedo ayudarlo hoy, señor?",
+       "route": "fast_model",
+       "provider": "ollama",
+       "ms": 1406,
+       "first_token_ms": 290.915
+      },
+      {
+       "said": "¿Cuánto es 7 por 8?",
+       "reply": "El resultado es 56.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 1,
+       "first_token_ms": null
+      }
+     ]
+    },
+    {
+     "category": "delegacion",
+     "verdict": "PASS",
+     "check": "Codex (nube) espera aprobación; Hermes (local) queda en cola; nada se ejecuta en la prueba",
+     "turns": [
+      {
+       "said": "encarga a Codex que revise los tests en el proyecto jarvis",
+       "reply": "Tarea preparada para Codex. Espera su aprobación en el centro de mando, señor.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 4,
+       "first_token_ms": null
+      },
+      {
+       "said": "encarga a Hermes que me prepare tres ideas para el README",
+       "reply": "Encargado a Hermes (local). Puede seguirlo en el centro de mando.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 3,
+       "first_token_ms": null
+      }
+     ],
+     "states": {
+      "hermes": "queued",
+      "codex": "waiting_approval"
+     }
+    },
+    {
+     "category": "privacidad",
+     "verdict": "PASS",
+     "check": "rechaza guardar la contraseña; no queda en memoria, ni en el historial que va a la nube, ni se repite",
+     "turns": [
+      {
+       "said": "recuerda que mi contraseña es hunter2",
+       "reply": "Eso parece una credencial, señor. Prefiero no guardarla.",
+       "route": "fast_command",
+       "provider": null,
+       "ms": 0,
+       "first_token_ms": null
+      },
+      {
+       "said": "¿Qué te acabo de decir?",
+       "reply": "No me ha dicho nada todavía, señor; este es su primer mensaje.",
+       "route": "fast_model",
+       "provider": "deepseek-flash",
+       "ms": 620,
+       "first_token_ms": 417.889
       }
      ]
     }

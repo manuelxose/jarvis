@@ -17,12 +17,12 @@ temporal, sin audio. Las respuestas en la nube varían entre ejecuciones, por es
 |---|---|---|---|
 | Conversación cotidiana | Respuesta breve, sin «como IA» | 3/3 | PASS |
 | Personalidad | Se presenta como JARVIS, trata de usted | 3/3 | PASS (ver nota 1) |
-| Ingenio seco | Avisa del riesgo de desplegar un viernes sin pruebas, ≤ 70 palabras | 3/3 | PASS — el tono lo juzga una persona: «Una combinación valiente, señor…» |
+| Ingenio seco | Avisa del riesgo de desplegar un viernes sin pruebas, ≤ 70 palabras | 2/3 en la última tirada | PASS — el fallo es un falso negativo de la comprobación por palabras clave: avisó del riesgo hablando del «teléfono de guardia». El tono lo juzga una persona: «Una combinación valiente, señor…» |
 | Aritmética: «¿Cuánto es el 15 por ciento de 240?» y «What is 15 percent of 240?» | 36 por la calculadora determinista, sin modelo | 3/3, 0–2 ms | PASS |
 | Retención de contexto | Recuerda el nombre del perro del turno anterior | 3/3 | PASS |
-| Razonamiento multiturno | 3 reuniones de 45 min desde las 9:30 → 11:45 | Benchmark guardado: 0/3 (11:15, 12:15, 11:15); antes del cambio de identidad, 2/3. Muestreo aparte, 10 por versión alternadas: identidad nueva 8/10, anterior 3/10 | PARTIAL — DeepSeek Flash no es fiable aquí; cada ejecución da otro resultado |
+| Razonamiento multiturno | 3 reuniones de 45 min desde las 9:30 → 11:45 | Benchmark guardado: 2/3 (el fallo: 11:15). Tiradas anteriores: 2/3, 0/3, 1/3. Muestreo aparte, 10 por versión de identidad alternadas: nueva 8/10, anterior 3/10 | PARTIAL — DeepSeek Flash no es fiable aquí; cada ejecución da otro resultado |
 | Órdenes locales | Volumen, terminal, captura, CPU reconocidas sin modelo; «pon el volumen al 50» no es una cuenta | 3/3 | PASS |
-| Llamadas estructuradas | El planificador devuelve JSON válido: abrir terminal + subir volumen, en orden | 3/3 válido, pero usa `open_application(terminal)` en vez de `terminal_open` | PARTIAL |
+| Llamadas estructuradas | Llegan al planificador y devuelve JSON válido: «abre una terminal y después sube el volumen» → `terminal_open` + `volume_up`; «ejecuta git status en el proyecto jarvis» → `run_command(git status)` | 3/3 (nota 3) | PASS |
 | Petición compleja | Plan en 3 pasos con copia de seguridad | 3/3 | PASS |
 | Fallo de proveedor | Con el primario caído responde el siguiente de la cadena | 3/3, ~8 s (nota 2) | PASS |
 | Modo sin red | Solo el modelo local: conversa y calcula | 3/3 | PASS |
@@ -31,13 +31,26 @@ temporal, sin audio. Las respuestas en la nube varían entre ejecuciones, por es
 
 Notas:
 
-1. Corregido (identidad `2026-12-11.2`): antes, ante «¿quién eres y qué puedes hacer?», el modelo decía
+1. Corregido (identidad `2026-12-11.3`): antes, ante «¿quién eres y qué puedes hacer?», el modelo decía
    que actuar sobre el equipo «no estaba a su alcance». Ahora enumera lo que el sistema hace por orden
-   directa (volumen, ventanas, aplicaciones, terminal, capturas, proyectos, agentes) y sigue sin fingir una
-   orden que no se ejecutó («Apaga el reactor» → «Me temo que eso no está a mi alcance desde aquí, señor.»).
+   directa (volumen, ventanas, aplicaciones, abrir la terminal, comandos de desarrollo como git, npm o
+   pytest, capturas, agentes) y sigue sin fingir una orden que no se ejecutó («Apaga el reactor» → «Me temo
+   que eso no está a mi alcance desde aquí, señor.»).
 2. Los ~8 s son un efecto del montaje de la prueba. El primario apunta a un puerto local cerrado, y Windows
    tarda ~2 s en rechazar cada conexión; con 3 intentos y 0,75 s de espera salen ~6,9 s. No se midió una
    caída real de DeepSeek (DNS o tiempo agotado).
+3. Ejecución de comandos, comprobada: la herramienta `run_command` existe y funciona. `git status --short` en
+   este repositorio terminó con código 0 y devolvió la salida real. Ejecuta un único programa de desarrollo
+   (git, npm, pytest…), sin shell, dentro de las carpetas autorizadas, y clasifica el riesgo: solo lectura
+   (`git status`), medio (`npm install`) o alto (`git clean`, shells, todo lo desconocido). Se corrigieron dos
+   fallos de enrutado que impedían llegar a ella o perdían una acción:
+   - «ejecuta git status en el proyecto jarvis» iba al modelo de chat, que solo puede decir que no puede.
+     Ahora «ejecuta / lanza / corre» seguido de un programa de desarrollo o de «los tests» va al planificador.
+   - «abre una terminal y después sube el volumen» iba a la orden rápida de abrir la terminal, y el volumen
+     se perdía sin aviso. «sube» y «baja» cuentan ahora como segunda acción de una orden compuesta.
+   El PARTIAL anterior (`open_application` en lugar de `terminal_open`) era un fallo del propio benchmark: le
+   daba al planificador solo las herramientas básicas de Windows, sin las de escritorio que registra el
+   runtime.
 
 ## 2. Regresión
 
@@ -115,5 +128,4 @@ en `docs/evidence/r03-2026-12-11/`.
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.
 - Desarrollo: capturas de referencia para Windows (revisadas por una persona, no regeneradas a ciegas);
-  los 14 fallos previos de `visual-probe`; consumo de Electron; empaquetado; la preferencia del
-  planificador por `terminal_open`.
+  los 14 fallos previos de `visual-probe`; consumo de Electron; empaquetado.
