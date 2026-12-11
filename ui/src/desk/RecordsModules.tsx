@@ -2,7 +2,9 @@
 import { EmptyState } from '../components/data/EmptyState'
 import { Badge } from '../components/foundations/Badge'
 import { Panel } from '../components/layout/Panel'
-import type { GitStatus, ProcessRow, RecordsSnapshot } from '../protocol/events'
+import { Button } from '../components/foundations/Button'
+import type { GitStatus, ProcessRow, RecordsSnapshot, TasksSnapshot } from '../protocol/events'
+import { notices, type NoticeLevel } from './notices'
 import styles from './desk.module.css'
 
 type Props = { records: RecordsSnapshot | null }
@@ -216,6 +218,72 @@ export function WindowsModule({ records }: Props) {
           ))}
         </ul>
       </div>
+    </Panel>
+  )
+}
+
+const VIA: Record<string, string> = { 'claude-desktop': 'app de escritorio', cli: 'terminal', 'sdk-ts': 'SDK', codex_exec: 'codex exec (sin interacción)', 'Codex Desktop': 'app de escritorio', codex_cli_rs: 'terminal' }
+
+export function CodingAgentsModule({ records }: Props) {
+  if (!records) return <Panel title="Coding agents"><EmptyState title="Sin datos de sesiones" description={WAITING} /></Panel>
+  const { agent_sessions: sessions, tools } = records.development
+  const running = (name: string) => tools.find(tool => tool.name.startsWith(name))?.processes ?? 0
+  return (
+    <Panel title="Coding agents">
+      <div className={styles.stack}>
+        {Object.entries(sessions.tools ?? {}).map(([tool, data]) => (
+          <section key={tool} className={styles.stack} aria-label={tool}>
+            <p className={styles.name} style={{ margin: 0 }}>
+              {tool}{' '}
+              <Badge tone={running(tool === 'Codex' ? 'Codex' : 'Claude') ? 'success' : 'neutral'}>
+                {running(tool === 'Codex' ? 'Codex' : 'Claude') ? 'en marcha' : 'sin abrir'}
+              </Badge>
+            </p>
+            {!data.available ? <p className={styles.note}>No está instalado en este equipo (no hay carpeta de sesiones).</p>
+              : data.sessions.length ? (
+                <ul className={styles.list} aria-label={`Sesiones de ${tool}`}>
+                  {data.sessions.map(session => (
+                    <li key={`${session.cwd}-${session.last_activity}`} title={session.cwd}>
+                      <span className={`${styles.name} ${styles.grow}`}>{session.project}</span>
+                      <span className={styles.mono}>{session.branch ?? 'sin rama'}</span>
+                      <span className={styles.mono}>{ago(session.last_activity)}</span>
+                      <span className={styles.mono} style={{ flexBasis: '100%', opacity: 0.75 }}>
+                        {VIA[session.via ?? ''] ?? session.via ?? '—'} · v{session.version ?? '?'} · {megabytes(session.bytes)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className={styles.note}>Ninguna sesión en los últimos {sessions.days ?? 7} días.</p>}
+            {data.recent > data.sessions.length && <p className={styles.note}>{data.recent} sesiones en {sessions.days ?? 7} días; se muestran las {data.sessions.length} más recientes.</p>}
+          </section>
+        ))}
+        <p className={styles.note}>Solo se leen el proyecto, la rama y la versión de cada sesión, nunca lo que se dijo en ella.</p>
+      </div>
+    </Panel>
+  )
+}
+
+const LEVEL: Record<NoticeLevel, { label: string; tone: 'warning' | 'danger' | 'info' }> = {
+  action: { label: 'acción', tone: 'warning' }, problem: { label: 'problema', tone: 'danger' }, info: { label: 'aviso', tone: 'info' },
+}
+
+export function NoticesModule({ connected, tasks, records, onOpen }: { connected: boolean; tasks: TasksSnapshot | null; records: RecordsSnapshot | null; onOpen: (module: string) => void }) {
+  const list = notices(connected, tasks, records)
+  return (
+    <Panel title="Notices">
+      {list.length ? (
+        <ul className={styles.list} aria-label="Avisos">
+          {list.map(notice => (
+            <li key={notice.id} className={styles.run} data-status={notice.level === 'problem' ? 'failed' : notice.level === 'action' ? 'running' : 'done'}>
+              <Badge tone={LEVEL[notice.level].tone}>{LEVEL[notice.level].label}</Badge>
+              <span className={`${styles.name} ${styles.grow}`}>{notice.title}</span>
+              {notice.at != null && <span className={styles.mono}>{when(notice.at)}</span>}
+              <span className={styles.note} style={{ flexBasis: '100%' }}>{notice.detail}</span>
+              <Button onClick={() => onOpen(notice.module)}>Abrir</Button>
+            </li>
+          ))}
+        </ul>
+      ) : <EmptyState title="Nada pendiente" description="Aquí aparecen las aprobaciones, los fallos, el límite de gasto y los conflictos de Git en cuanto el Core los comunica." />}
     </Panel>
   )
 }

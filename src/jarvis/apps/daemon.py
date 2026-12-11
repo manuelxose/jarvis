@@ -182,6 +182,9 @@ class Sentinel:
         self._git: dict[str, Any] = {}
         self._git_at: Optional[float] = None
         self._git_wall = 0.0
+        self._sessions: dict[str, Any] = {}
+        self._sessions_at: Optional[float] = None
+        self._session_meta: dict[str, Any] = {}  # session file -> its metadata; first lines never change
         self._output_prime: Optional[asyncio.Task[None]] = None
         self._output_status = "pending"
         self._prepared: Optional[asyncio.Task[JarvisRuntime]] = None
@@ -477,11 +480,13 @@ class Sentinel:
         vscode = recent_vscode_folders()
         if self._repos_at is None or now - self._repos_at >= 60:
             self._repos, self._repos_at = records.repositories([str(workspace_root()), *vscode]), now
+        if self._sessions_at is None or now - self._sessions_at >= 60:
+            self._sessions, self._sessions_at = records.agent_sessions(Path.home(), self._session_meta), now
         if self._git_at is None or now - self._git_at >= 300:
             self._git = {repo["path"]: records.git_status(repo["path"]) for repo in self._repos[:5]}
             self._git_at, self._git_wall = now, time.time()
         return {"root": str(workspace_root()), "vscode_folders": vscode[:5], "tools": records.dev_tools(self._processes.names),
-                "status_at": round(self._git_wall, 3),
+                "status_at": round(self._git_wall, 3), "agent_sessions": self._sessions,
                 "repositories": [{**repo, "status": self._git.get(repo["path"])} for repo in self._repos]}
 
     def _get_mixer(self) -> Any:

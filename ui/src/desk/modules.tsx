@@ -22,7 +22,7 @@ import { AgentsModule, ControlModule, SystemModule } from './ActivityModules'
 import { AppearanceModule } from './AppearanceModule'
 import { present, useDesk, type PanelHints } from './desk-store'
 import { DesktopModule } from './DesktopModule'
-import { AuditModule, DevelopmentModule, MemoryModule, ProcessesModule, UsageModule, WindowsModule } from './RecordsModules'
+import { AuditModule, CodingAgentsModule, DevelopmentModule, MemoryModule, NoticesModule, ProcessesModule, UsageModule, WindowsModule } from './RecordsModules'
 import { RoutingModule } from './RoutingModule'
 import { TasksModule } from './TasksModule'
 
@@ -164,6 +164,20 @@ export const MODULES: readonly ModuleDefinition[] = [
     serviceDependencies: ['records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
     statusNote: 'Live from the Core: repositories in the workspace and VS Code folders (branch and last activity every minute, git status of the five most active every five minutes) and which development tools are running. Read-only. Missing: builds, tests, terminal output, and folders inside WSL.', roadmap: '§8.4 Development projects, Git repositories, VS Code, terminals, Codex, Claude Code', nav: true,
     render: ({ records }) => <DevelopmentModule records={records} />,
+  },
+  {
+    id: 'coding', name: 'Coding agents', description: 'Claude Code and Codex sessions on this computer.', icon: 'development', category: 'Operations',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [480, 600], permissions: [],
+    serviceDependencies: ['records.snapshot', 'tasks.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live from the session files Claude Code and Codex keep on this computer (last 7 days): project, branch, version and when they were last active, never what was said. Jarvis delegates work to them in Tasks. Missing: following a session as it runs and its cost.', roadmap: '§8.4 Codex, Claude Code', nav: true,
+    render: ({ records }) => <CodingAgentsModule records={records} />,
+  },
+  {
+    id: 'notices', name: 'Notices', description: 'What needs your attention: approvals, failures, limits, conflicts.', icon: 'control', category: 'Core',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [440, 520], permissions: [],
+    serviceDependencies: ['tasks.snapshot', 'records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Worked out live from what the Core sends: tasks waiting for approval, failed or finished in the last day, the spend limit, Git conflicts and a lost Core. Not kept: a notice goes once its cause does. No desktop pop-ups.', roadmap: '§8.4 Notifications', nav: true,
+    render: ({ status, tasks, records }) => <NoticesModule connected={status === 'connected'} tasks={tasks} records={records} onOpen={id => show(id)} />,
   },
   {
     id: 'windows', name: 'Windows', description: 'Applications and windows open on this desktop.', icon: 'desktop', category: 'Environment',

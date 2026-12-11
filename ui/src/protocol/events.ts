@@ -217,13 +217,20 @@ export interface RecordsSnapshot extends JarvisEventEnvelope {
     readonly root: string
     readonly vscode_folders: readonly string[]
     readonly tools: readonly { readonly name: string; readonly processes: number }[]
-    /** When git status last ran (it runs every five minutes on the five most active repositories); 0 before. */
+    /** When `git status` last ran (it runs every five minutes on the five most active repositories); 0 before. */
     readonly status_at: number
+    /** Claude Code and Codex sessions of the last days on this computer: where they ran, never what was said. */
+    readonly agent_sessions: { readonly days?: number; readonly tools?: Record<string, { readonly available: boolean; readonly recent: number; readonly sessions: readonly AgentSession[] }> }
     readonly repositories: readonly {
       readonly name: string; readonly path: string; readonly branch: string; readonly detached: boolean; readonly last_activity: number
       readonly status: GitStatus | null
     }[]
   }
+}
+
+export interface AgentSession {
+  readonly project: string; readonly cwd: string; readonly branch: string | null; readonly version: string | null
+  readonly via: string | null; readonly started: string | null; readonly last_activity: number; readonly bytes: number
 }
 
 export type GitStatus =

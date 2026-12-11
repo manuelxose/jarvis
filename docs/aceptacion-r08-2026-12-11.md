@@ -230,6 +230,23 @@ Segundo tramo: dos módulos más, leídos en el mismo evento.
   ha identificado; con la muestra en 9,4 ms cada 10 s, la diferencia no se explica por este cambio, pero no está
   demostrado.
 
+Tercer tramo:
+
+| Módulo (§8.4) | Fuente | Estado | Verificado en vivo |
+|---|---|---|---|
+| Coding agents (13, 14) | archivos de sesión de Claude Code (`~/.claude/projects`) y Codex (`~/.codex/sessions`), últimos 7 días: carpeta, rama, versión, desde dónde se abrió, última actividad y tamaño | PARTIALLY_FUNCTIONAL: falta seguir una sesión en curso y su coste | 80 sesiones de Claude Code y 3 de Codex |
+| Notices (21) | se calculan con lo que ya llega: tareas esperando aprobación, fallidas o terminadas en el último día, el límite de gasto, conflictos de Git y el Core desconectado | PARTIALLY_FUNCTIONAL: no se guardan ni hay avisos emergentes del sistema | «Nada pendiente»; el programador de tareas no tiene ninguna tarea reciente |
+
+- **Privacidad.** Esos archivos guardan la conversación entera y hasta un campo `credential`. Solo se leen los
+  primeros 16 KB y de ellos solo los campos de metadatos; una prueba comprueba que el texto de la conversación no
+  aparece en el evento. Cada archivo se lee una vez y queda en caché.
+- **Limitación.** `codex_exec` significa una sesión `codex exec` sin interacción. No dice quién la lanzó, y el
+  módulo no se lo atribuye a Jarvis.
+- **Coste.** Listar las sesiones tarda unos 31 ms una vez por minuto.
+- **Pruebas de transporte.** Las 3 pruebas SSE de `npm run test:transport` necesitan en el PATH el Python con las
+  dependencias del Core. Sin él quedan canceladas, no fallidas, y no constan en los recuentos de «pass/fail»
+  anteriores. Con él, 278/278.
+
 ## 7. Pendiente
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.

@@ -230,6 +230,80 @@ def git_status(path: str, timeout: float = 5.0) -> dict[str, Any]:
     return status
 
 
+SESSIONS = 12
+SESSION_DAYS = 7
+SESSION_HEAD_BYTES = 16 * 1024
+
+
+def _claude_meta(path: Path) -> Optional[dict[str, Any]]:
+    """Where and how a Claude Code session ran, from its first lines. Never message content: the file holds the
+    whole conversation and more."""
+    with path.open("rb") as handle:
+        raw = handle.read(SESSION_HEAD_BYTES)
+    head = raw.decode("utf-8", "replace").splitlines()
+    if len(raw) == SESSION_HEAD_BYTES:
+        head = head[:-1]  # the buffer filled up: its last line is cut
+    for line in head:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and isinstance(row.get("cwd"), str):
+            return {"cwd": row["cwd"], "branch": row.get("gitBranch"), "version": row.get("version"),
+                    "via": row.get("entrypoint"), "started": row.get("timestamp")}
+    return None
+
+
+def _codex_meta(path: Path) -> Optional[dict[str, Any]]:
+    """The session_meta record Codex writes first: folder, branch, version and how it was started."""
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        try:
+            row = json.loads(handle.readline(SESSION_HEAD_BYTES * 4))  # base instructions ride in it
+        except ValueError:
+            return None
+    meta = row.get("payload") if isinstance(row, dict) and row.get("type") == "session_meta" else None
+    if not isinstance(meta, dict) or not isinstance(meta.get("cwd"), str):
+        return None
+    git = meta.get("git") if isinstance(meta.get("git"), dict) else {}
+    return {"cwd": meta["cwd"], "branch": git.get("branch"), "version": meta.get("cli_version"),
+            "via": meta.get("originator"), "started": meta.get("timestamp")}
+
+
+def agent_sessions(home: Path, cache: dict[str, Optional[dict[str, Any]]], now: Optional[float] = None) -> dict[str, Any]:
+    """Recent Claude Code and Codex sessions on this computer, newest first, metadata only.
+
+    *cache* maps a file to its metadata: the first lines never change, so each file is read once.
+    """
+    now = time.time() if now is None else now
+    sources = (("Claude Code", home / ".claude" / "projects", "*/*.jsonl", _claude_meta),
+               ("Codex", home / ".codex" / "sessions", "*/*/*/*.jsonl", _codex_meta))
+    result: dict[str, Any] = {}
+    for tool, base, pattern, read in sources:
+        recent = []
+        for path in base.glob(pattern) if base.is_dir() else ():
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            if now - stat.st_mtime <= SESSION_DAYS * 86400:
+                recent.append((stat.st_mtime, stat.st_size, path))
+        recent.sort(reverse=True)
+        rows = []
+        for mtime, size, path in recent[:SESSIONS]:
+            key = str(path)
+            if key not in cache:
+                try:
+                    cache[key] = read(path)
+                except OSError:
+                    cache[key] = None
+            meta = cache[key]
+            if meta is not None:
+                rows.append({**meta, "project": Path(meta["cwd"]).name or meta["cwd"], "last_activity": round(mtime, 3),
+                             "bytes": size})
+        result[tool] = {"available": base.is_dir(), "recent": len(recent), "sessions": rows}
+    return {"days": SESSION_DAYS, "tools": result}
+
+
 class ProcessSampler:
     """Busiest processes by CPU since the previous sample, and largest by working set."""
 

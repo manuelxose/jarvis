@@ -129,6 +129,34 @@ class RecordsTest(unittest.TestCase):
         self.assertEqual((got["untracked"], got["changed"], got["upstream"]), (1, 0, None))
         self.assertIn("error", records.git_status(str(self.dir / "nowhere")))
 
+    def test_agent_sessions_list_recent_metadata_and_never_content(self) -> None:
+        project = self.dir / ".claude" / "projects" / "C--work-jarvis"
+        project.mkdir(parents=True)
+        secret = "mi contraseña es hunter2"
+        (project / "new.jsonl").write_text(
+            json.dumps({"type": "queue-operation"}) + "\n"
+            + json.dumps({"type": "user", "cwd": "C:\\work\\jarvis", "gitBranch": "main", "version": "2.1",
+                          "entrypoint": "cli", "timestamp": "2026-12-11T10:00:00Z", "message": {"content": secret}}) + "\n")
+        old = project / "old.jsonl"
+        old.write_text(json.dumps({"cwd": "C:\\work\\old"}) + "\n")
+        os.utime(old, (time.time() - 30 * 86400, time.time() - 30 * 86400))
+        codex = self.dir / ".codex" / "sessions" / "2026" / "12" / "11"
+        codex.mkdir(parents=True)
+        (codex / "rollout.jsonl").write_text(json.dumps({"type": "session_meta", "payload": {
+            "cwd": "C:\\work\\web", "cli_version": "0.164.0", "originator": "codex_exec", "timestamp": "t",
+            "git": {"branch": "dev"}, "base_instructions": "x" * 5000}}) + "\n")
+        cache: dict = {}
+        got = records.agent_sessions(self.dir, cache)
+        claude, codex_tool = got["tools"]["Claude Code"], got["tools"]["Codex"]
+        self.assertEqual((claude["recent"], len(claude["sessions"])), (1, 1))
+        self.assertEqual({k: claude["sessions"][0][k] for k in ("project", "branch", "version", "via")},
+                         {"project": "jarvis", "branch": "main", "version": "2.1", "via": "cli"})
+        self.assertEqual((codex_tool["sessions"][0]["project"], codex_tool["sessions"][0]["branch"]), ("web", "dev"))
+        self.assertNotIn("hunter2", json.dumps(got))
+        self.assertNotIn("xxxxx", json.dumps(got))
+        self.assertEqual(len(cache), 2)  # each file read once, then served from the cache
+        self.assertFalse(records.agent_sessions(self.dir / "nobody", {})["tools"]["Codex"]["available"])
+
     def test_snapshot_payload_passes_the_event_schema(self) -> None:
         store = MemoryStore(self.dir / "memory.db")
         try:

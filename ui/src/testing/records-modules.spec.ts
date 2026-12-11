@@ -32,7 +32,11 @@ const SNAPSHOT = {
   },
   development: {
     root: 'C:\\work', vscode_folders: ['c:\\work'], status_at: 1765449000,
-    tools: [{ name: 'VS Code', processes: 4 }, { name: 'Codex', processes: 0 }],
+    agent_sessions: { days: 7, tools: {
+      'Claude Code': { available: true, recent: 30, sessions: [{ project: 'jarvis', cwd: 'C:\\work\\jarvis', branch: 'main', version: '2.1.345', via: 'claude-desktop', started: '2026-12-11T11:48:14Z', last_activity: 1765449000, bytes: 5242880 }] },
+      Codex: { available: true, recent: 0, sessions: [] },
+    } },
+    tools: [{ name: 'VS Code', processes: 4 }, { name: 'Claude (app o Claude Code)', processes: 3 }, { name: 'Codex', processes: 0 }],
     repositories: [
       { name: 'jarvis', path: 'C:\\work\\jarvis', branch: 'main', detached: false, last_activity: 1765449000,
         status: { changed: 3, untracked: 1, conflicts: 0, ahead: 2, behind: 0, upstream: 'origin/main' } },
@@ -40,9 +44,10 @@ const SNAPSHOT = {
     ],
   },
 }
+const TASKS = { v: 1, name: 'tasks.snapshot', ts: 1765450000, mono_ms: 2, agents: [], tasks: [{ task_id: 'aaaaaaaaaaaa', request: 'actualiza las dependencias', agent: 'codex', provider: 'openai', project: 'jarvis', scope: 'workspace_write', state: 'waiting_approval', location: '', depends_on: [], created_at: 1765449900, started_at: null, finished_at: null, progress: '', cancel_requested: false, result: '', error: '' }] }
 
 test('Memory, Usage, Audit, Processes, Development and Windows show what the Core keeps', async ({ page }) => {
-  await page.addInitScript(snapshot => {
+  await page.addInitScript(([snapshot, tasks]) => {
     Object.defineProperty(window, 'jarvisDesktop', { value: {
       getMode: () => Promise.resolve('COMMAND_CENTER_WINDOWED'),
       requestMode: () => Promise.resolve('COMMAND_CENTER_WINDOWED'),
@@ -51,11 +56,11 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
         getState: () => Promise.resolve('connected'),
         getReplay: () => Promise.resolve([]),
         onState: () => () => {},
-        onEvent: (cb: (event: unknown) => void) => { setTimeout(() => cb(snapshot), 50); return () => {} },
+        onEvent: (cb: (event: unknown) => void) => { setTimeout(() => { cb(snapshot); cb(tasks) }, 50); return () => {} },
         control: () => Promise.resolve({ ok: true }),
       },
     } })
-  }, SNAPSHOT)
+  }, [SNAPSHOT, TASKS])
   await page.goto('/')
   const nav = (name: string) => page.getByRole('button', { name, exact: true }).click()
 
@@ -80,7 +85,7 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
   await expect(page.getByRole('list', { name: 'Más memoria' })).toContainText('824 MB')
 
   await nav('Development')
-  await expect(page.getByLabel('Herramientas en marcha')).toContainText('En marcha: VS Code · Sin abrir: Codex')
+  await expect(page.getByLabel('Herramientas en marcha')).toContainText('En marcha: VS Code, Claude (app o Claude Code) · Sin abrir: Codex')
   const repos = page.getByRole('list', { name: 'Repositorios' })
   await expect(repos.getByRole('listitem').first()).toContainText('3 cambiados · 1 sin seguimiento · 2 por subir')
   await expect(repos.getByRole('listitem').nth(1)).toContainText('sin rama (abc1234)')
@@ -89,4 +94,16 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
   await nav('Windows')
   await expect(page.getByLabel('Ventana en primer plano')).toContainText('notas.txt - Bloc de notas')
   await expect(page.getByRole('list', { name: 'Aplicaciones abiertas' }).getByRole('listitem').first()).toContainText('2 ventanas')
+
+  await nav('Coding agents')
+  await expect(page.getByRole('region', { name: 'Claude Code' })).toContainText('en marcha')
+  await expect(page.getByRole('list', { name: 'Sesiones de Claude Code' })).toContainText('app de escritorio · v2.1.345 · 5 MB')
+  await expect(page.getByRole('region', { name: 'Codex' })).toContainText('Ninguna sesión en los últimos 7 días')
+
+  await nav('Notices')
+  const notices = page.getByRole('list', { name: 'Avisos' })
+  await expect(notices.getByRole('listitem')).toHaveCount(1)
+  await expect(notices).toContainText('codex espera tu aprobación')
+  await notices.getByRole('button', { name: 'Abrir' }).click()
+  await expect(page.getByRole('button', { name: 'Tasks', exact: true })).toHaveAttribute('aria-current', 'page')
 })
