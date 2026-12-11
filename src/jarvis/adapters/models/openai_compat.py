@@ -58,7 +58,7 @@ class OpenAICompatProvider:
         url = f"{self.base_url}/chat/completions"
         payload = {
             "model": self.model,
-            "messages": voice_messages(prompt),
+            "messages": voice_messages(prompt, context.history),
             "stream": True,
             "temperature": self.temperature,
             "max_tokens": MAX_RESPONSE_TOKENS,

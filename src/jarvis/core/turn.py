@@ -46,6 +46,8 @@ class TurnContext:
     conversation_id: str
     deadline_monotonic: float
     cancellation: CancellationToken
+    # What was said earlier in this session, oldest first, as (user, Jarvis) pairs: "and that one?" needs it.
+    history: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def from_config(cls, config: RuntimeConfig, conversation_id: str) -> TurnContext:

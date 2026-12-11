@@ -194,3 +194,12 @@ Remove-Item -Recurse "$env:LOCALAPPDATA\jarvis"   # voz, cachés, logs, venv del
 ```
 
 y borra la carpeta del repositorio. Ollama y Python se desinstalan desde la configuración de Windows.
+
+## Arranque rápido
+
+`run_jarvis.bat` (o `run_jarvis.ps1`) arranca Jarvis en unos 8 s si ya hay un entorno que pueda ejecutarlo: busca
+`-PythonPath`, la variable `JARVIS_PYTHON`, `.venv` del repositorio y `%LOCALAPPDATA%\jarvis-m002-venv`; lanza el
+centinela sin consola (`pythonw scripts\jarvis_daemon.pyw`) y abre la interfaz de escritorio. Solo ejecuta el
+instalador (`bootstrap.ps1`, minutos y varios GB) cuando no encuentra ninguno o se pide `-ForceDependencies`.
+`-Foreground` conserva el comportamiento anterior (bucle de voz en la consola, sin centinela ni interfaz) y
+`-NoDesktop` no abre la interfaz.
