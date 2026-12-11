@@ -8,6 +8,9 @@
 
 /* Reserves the space of the outer rings; its colour is the state accent. */
 .projector {
+  /* The readability halo is for reading text. The HUD's own lettering turns every frame, and three blurred shadows
+     repainted with it cost half a processor core, measured. */
+  text-shadow: none;
   position: relative;
   display: grid;
   place-items: center;
@@ -17,7 +20,7 @@
 }
 
 /* The overlay windows have a fixed height: one pixel more and they grow a scrollbar. */
-[data-variant='compact-overlay'] { --reactor-size: 84px; }
+[data-variant='compact-overlay'] { --reactor-size: var(--mini-core, 84px); } /* the companion window sets its own size */
 [data-variant='expanded-overlay'] { --reactor-size: 187px; }
 
 /* Blue glass whenever the state colour is one of the cyans. */
@@ -190,14 +193,14 @@
   white-space: nowrap;
 }
 
-/* The engine draws the energy as light: its canvas is added to the page, never laid over it. The SVG parts it
-   replaces stay in the markup as the fallback for machines without a real GPU. */
+/* The engine draws the energy as light with its own alpha: glow adds to whatever is behind it (the page, or the real
+   desktop in a transparent window) and only the reactor body covers it. The SVG parts it replaces stay in the markup
+   as the fallback for machines without a real GPU. */
 .reactorGl {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  mix-blend-mode: screen;
   /* The bloom reaches the corners of the canvas; the projection itself is round. */
   mask-image: radial-gradient(circle closest-side, #000 86%, transparent 100%);
 }
@@ -213,6 +216,7 @@
   inset: 17%;
   border-radius: 50%;
   background: radial-gradient(circle, #02060b 0 62%, rgb(2 6 11 / 0.82) 70%);
+  opacity: var(--holo-reactor-backing, 1); /* Appearance: how much of the desktop the reactor body hides */
 }
 
 .projector[data-reactor='gl'] [data-solid],
@@ -250,4 +254,22 @@
   fill: currentColor;
   stroke: none;
   font-family: var(--font-mono);
+}
+
+
+/* The overlays have no projection band: the reactor body fills the canvas, so its backing and mask reach further out,
+   and the state mark becomes a badge on the lower rim. */
+[data-variant$='overlay'] .projector[data-reactor='gl']::before {
+  inset: 7%;
+}
+
+[data-variant$='overlay'] .reactorGl {
+  mask-image: radial-gradient(circle closest-side, #000 93%, transparent 100%);
+}
+
+[data-variant$='overlay'] .projector[data-reactor='gl'] .stage {
+  top: 87%;
+  width: 17% !important;
+  background: #02060b;
+  border: 1px solid currentColor;
 }

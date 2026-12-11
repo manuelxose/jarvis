@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { initOverlayInterop } from '../../shell/overlay-interop'
 import { FloatingContainer } from '../../components/layout/FloatingContainer'
 import { VisualCore } from '../../components/jarvis/visual-core/VisualCore'
@@ -11,6 +11,7 @@ import { ConversationMessage } from '../../components/jarvis/ConversationMessage
 import { Button } from '../../components/foundations/Button'
 import { EmptyState } from '../../components/data/EmptyState'
 import { mockConversation } from '../../mocks/fixtures'
+import { useAssemble } from '../../desk/motion'
 import styles from './Overlay.module.css'
 
 export type OverlayMode = 'compact-idle' | 'listening' | 'speaking' | 'expanded' | 'notification' | 'processing' | 'error' | 'disconnected'
@@ -88,6 +89,10 @@ export function Overlay() {
   const bridge = window.jarvisDesktop
   const { core } = useJarvisEvents()
   const [mode, setMode] = useState<OverlayMode>(bridge ? 'compact-idle' : 'listening')
+  // Each time the shell shows or changes the companion, the core and its readout assemble from both sides.
+  const [shown, setShown] = useState(0)
+  const card = useRef<HTMLElement>(null)
+  useAssemble(card, '[data-variant] > *, [data-part]', shown)
   useEffect(() => {
     if (!bridge) return
     let active = true
@@ -95,7 +100,7 @@ export function Overlay() {
     const apply = (nativeMode: string | null) => {
       if (active) setMode(nativeMode === 'OVERLAY_EXPANDED' ? 'expanded' : 'compact-idle')
     }
-    const unsubscribe = bridge.onModeChanged((value) => { notified = true; apply(value) })
+    const unsubscribe = bridge.onModeChanged((value) => { notified = true; apply(value); setShown(n => n + 1) })
     void bridge.getMode().then((value) => { if (!notified) apply(value) }).catch(() => {
       if (active) bridge.setOverlayInteractive(false)
     })
@@ -108,10 +113,10 @@ export function Overlay() {
   return (
     <div className={styles.desktop} data-overlay-root>
       {bridge ? (
-        <section className={styles.nativeCard} data-mode={mode} data-overlay-interactive aria-label="Jarvis overlay">
-          <div className={styles.dragHandle} data-overlay-drag title="Drag Jarvis">J.A.R.V.I.S.{mode === 'expanded' && ' · Sample conversation'}</div>
+        <section ref={card} className={styles.nativeCard} data-mode={mode} data-overlay-interactive aria-label="Jarvis overlay">
+          <div className={styles.dragHandle} data-overlay-drag title="Drag Jarvis"><span data-part>J.A.R.V.I.S.{mode === 'expanded' && ' · Sample conversation'}</span></div>
           <OverlayCard mode={mode} source={source} />
-          <div className={styles.nativeControls}>
+          <div className={styles.nativeControls} data-part>
             <Button onClick={() => bridge.requestMode(mode === 'expanded' ? 'OVERLAY_COMPACT' : 'OVERLAY_EXPANDED')}>
               {mode === 'expanded' ? 'Collapse' : 'Expand'}
             </Button>

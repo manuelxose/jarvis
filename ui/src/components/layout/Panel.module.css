@@ -1,9 +1,15 @@
 .panel {
   position: relative;
-  background: color-mix(in srgb, var(--surface-panel) 82%, transparent);
+  background: var(--surface-panel-glass);
   border: var(--border-width-hairline) solid var(--border-subtle);
+  box-shadow: var(--holo-panel-glow);
   padding: var(--space-4);
   min-width: var(--panel-min-width);
+}
+
+/* Blurs the J.A.R.V.I.S. layers behind the panel. The applications behind the window are Windows' to blur (acrylic profile). */
+:global(html[data-holo-blur]) .panel {
+  backdrop-filter: blur(var(--holo-blur));
 }
 
 /* Targeting brackets on two opposite corners. */
@@ -14,6 +20,7 @@
   width: 14px;
   height: 14px;
   pointer-events: none;
+  box-shadow: var(--holo-edge-glow);
 }
 
 .panel::before {

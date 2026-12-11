@@ -2,14 +2,15 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const ENTRIES = Object.freeze({ 'command-center': 'index.html', overlay: 'overlay.html' })
+// `panel` serves every detached module window and the ambient HUD: app://panel/?module=<id>.
+const ENTRIES = Object.freeze({ 'command-center': 'index.html', overlay: 'overlay.html', panel: 'panel.html' })
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-src 'none'"
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf' }
 
 function parseRoute(raw) {
   // Inspect the raw path before URL's dot-segment normalization can erase it.
   if (typeof raw !== 'string' || raw.length > 4096 || /[\\\s]/.test(raw)) throw new Error('invalid-url')
-  const match = /^app:\/\/(command-center|overlay)(\/[^?#]*)?(?:\?[^#]*)?(?:#.*)?$/.exec(raw)
+  const match = /^app:\/\/(command-center|overlay|panel)(\/[^?#]*)?(?:\?[^#]*)?(?:#.*)?$/.exec(raw)
   if (!match) throw new Error('invalid-origin')
   const rawPath = match[2] || '/'
   if (/%(?:2e|2f|5c|25)/i.test(rawPath)) throw new Error('encoded-path')

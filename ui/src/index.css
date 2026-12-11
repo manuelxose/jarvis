@@ -15,4 +15,51 @@ body {
   background: var(--surface-app);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  text-shadow: var(--holo-halo);
+}
+
+/* Inside the desktop shell the window is the surface: whatever a component does not paint is the real desktop
+   (true-alpha profile), the native material (acrylic, mica) or the window's own dark colour (opaque). */
+html[data-desktop-shell='electron'],
+html[data-desktop-shell='electron'] body,
+html[data-desktop-shell='electron'] #root {
+  background: transparent;
+}
+
+/* Projection optics over every window: grain and scanlines, each at its own setting. Never in the way of the mouse. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+body::before {
+  background: var(--surface-noise);
+  opacity: var(--holo-noise);
+}
+
+body::after {
+  background: repeating-linear-gradient(rgb(82 217 255 / calc(0.1 * var(--holo-scanlines))) 0 1px, transparent 1px 3px);
+}
+
+/* Frameless windows are moved by their own title bars; everything a person operates stays clickable. */
+html[data-frameless] [data-drag] {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+html[data-frameless] [data-drag] :is(button, input, select, a, label, [role='status']) {
+  -webkit-app-region: no-drag;
+}
+
+/* The Appearance switch does what the system setting does, for every animation of the interface. */
+html[data-reduced-motion] *,
+html[data-reduced-motion] *::before,
+html[data-reduced-motion] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }

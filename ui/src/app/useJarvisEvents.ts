@@ -8,6 +8,7 @@ import { createDesktopTransport } from '../services/desktop-transport'
 import { createVisualCoreService, type VisualCoreService, type VisualCoreSource } from '../services/visual-core-service'
 import { createVisualCoreFeed } from '../services/visual-core-feed'
 import { HOST_HISTORY, hostSample, type HostSample } from '../services/host-metrics'
+import { isActivity, type ActivityEvent } from '../desk/activity'
 
 export type ConnectionStatus = 'connected' | 'connecting' | 'reconnecting' | 'disconnected' | 'auth-failure' | 'incompatible-version'
 
@@ -18,11 +19,14 @@ export interface JarvisEventsState {
   speaking: boolean
   /** Recent host samples, oldest first. */
   host: readonly HostSample[]
+  /** Turn events heard by this window, oldest first. Real history: it survives a reconnect. */
+  activity: readonly ActivityEvent[]
 }
 export type JarvisEventsResult = JarvisEventsState & { core: VisualCoreSource }
 
 
 function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsState {
+  if (isActivity(event)) return { ...prev, activity: [...prev.activity, event].slice(-200) }
   const signal = foldOrbSignal({ state: prev.voiceState, speaking: prev.speaking }, event)
   // core.signal level telemetry arrives at 20-50 Hz: keep the same object so React skips the re-render.
   if (event.name !== 'system.metrics' && signal.state === prev.voiceState && signal.speaking === prev.speaking) return prev
@@ -52,6 +56,7 @@ export function useJarvisEvents(): JarvisEventsResult {
     voiceState: INITIAL_SIGNAL.state,
     speaking: INITIAL_SIGNAL.speaking,
     host: [],
+    activity: [],
   }))
 
   const [visualCore, setVisualCore] = useState<VisualCoreService>(() => createVisualCoreService())

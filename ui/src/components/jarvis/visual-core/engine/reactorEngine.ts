@@ -81,7 +81,7 @@ const u = <T>(value: T): IUniform<T> => ({ value })
 export function createReactorEngine(canvas: HTMLCanvasElement, extent: number): ReactorEngine | null {
   let renderer: WebGLRenderer
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true })
+    renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true, depth: false, stencil: false, powerPreference: 'high-performance', failIfMajorPerformanceCaveat: true })
   } catch {
     return null
   }
@@ -92,7 +92,7 @@ export function createReactorEngine(canvas: HTMLCanvasElement, extent: number): 
   }
   renderer.toneMapping = NoToneMapping   // tone mapping happens exactly once, in the effect pass
   renderer.outputColorSpace = SRGBColorSpace
-  renderer.setClearColor(0x000000, 1)
+  renderer.setClearColor(0x000000, 0)   // premultiplied canvas: nothing drawn means nothing covered, in a transparent window too
   const info = gl.getExtension('WEBGL_debug_renderer_info')
   const rendererName = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown'
 

@@ -4,6 +4,11 @@ import { Panel } from '../../../components/layout/Panel'
 import { Badge } from '../../../components/foundations/Badge'
 import { Button } from '../../../components/foundations/Button'
 
+const SHORTCUT_LABEL: Record<DesktopSettings['shortcuts'][number]['action'], string> = {
+  toggleOverlay: 'Toggle overlay', toggleCommandCenter: 'Toggle Command Center', toggleHud: 'Toggle ambient HUD',
+  commandPalette: 'Open command palette', recover: 'Recover interface',
+}
+
 export function SettingsWorkspace() {
   const bridge = window.jarvisDesktop?.settings
   const [settings, setSettings] = useState<DesktopSettings | null>(null)
@@ -58,24 +63,12 @@ export function SettingsWorkspace() {
       </Button>
       <p>Default off. When enabled, Jarvis desktop starts hidden in the tray.</p>
       {settings && <ul>{settings.shortcuts.map(shortcut => <li key={shortcut.action}>
-        {shortcut.action === 'toggleOverlay' ? 'Toggle overlay' : 'Toggle Command Center'}: <code>{shortcut.accelerator}</code>{' '}
+        {SHORTCUT_LABEL[shortcut.action]}: <code>{shortcut.accelerator}</code>{' '}
         <Badge tone={shortcut.registered ? 'info' : undefined}>{shortcut.registered ? 'Registered' : 'Unavailable'}</Badge>
       </li>)}</ul>}
       <p>Shortcuts are read-only here. Configure them in <code>window-state.json</code> in the desktop userData directory, then restart the desktop.</p>
       {message && <p role="status">{message}</p>}
     </Panel>}
-    <Panel title="Appearance">
-      <p style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', maxWidth: 480 }}>
-        Jarvis honours the OS <code>prefers-reduced-motion</code> setting automatically — all motion tokens
-        collapse to 0ms. There is one design direction and one density this phase (see{' '}
-        <code>docs/design/visual-directions.md</code>); theme switching and density presets are deferred
-        to a later phase, not built speculatively here.
-      </p>
-      <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
-        <Badge tone="info">Direction: Stark HUD</Badge>
-        <Badge>Density: standard</Badge>
-      </div>
-    </Panel>
     </>
   )
 }

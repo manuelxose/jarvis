@@ -15,15 +15,39 @@ interface CommandPaletteProps {
   onOpenChange: (open: boolean) => void
 }
 
+/** Fuzzy rank: 0 starts with the query, 1 contains it, 2 has its characters in order, -1 no match. */
+function rank(label: string, query: string): number {
+  const text = label.toLowerCase()
+  const at = text.indexOf(query)
+  if (at >= 0) return at === 0 ? 0 : 1
+  let matched = 0
+  for (const char of text) if (char === query[matched]) matched++
+  return matched === query.length ? 2 : -1
+}
+
+/** Commands run in this window since it opened, newest first: with an empty query they lead the list. */
+let recent: string[] = []
+
 /** Global keyboard-accessible command palette. Open state is owned by the caller so a Ctrl/Cmd+K shortcut can drive it. */
 export function CommandPalette({ commands, open, onOpenChange }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
 
-  const filtered = useMemo(
-    () => commands.filter((c) => c.label.toLowerCase().includes(query.toLowerCase())),
-    [commands, query],
-  )
+  const filtered = useMemo(() => {
+    const needle = query.toLowerCase().trim()
+    const order = (c: Command) => (recent.includes(c.id) ? recent.indexOf(c.id) : recent.length)
+    return commands
+      .map((command, index) => ({ command, index, score: needle ? rank(command.label, needle) : order(command) }))
+      .filter((entry) => entry.score >= 0)
+      .sort((a, b) => a.score - b.score || a.index - b.index)
+      .map((entry) => entry.command)
+  }, [commands, query])
+
+  function run(command: Command) {
+    recent = [command.id, ...recent.filter((id) => id !== command.id)].slice(0, 6)
+    command.run()
+    handleOpenChange(false)
+  }
 
   function handleOpenChange(next: boolean) {
     if (!next) {
@@ -61,8 +85,7 @@ export function CommandPalette({ commands, open, onOpenChange }: CommandPaletteP
                 e.preventDefault()
                 setActiveIndex((i) => Math.max(i - 1, 0))
               } else if (e.key === 'Enter' && filtered[activeIndex]) {
-                filtered[activeIndex].run()
-                handleOpenChange(false)
+                run(filtered[activeIndex])
               }
             }}
           />
@@ -75,10 +98,7 @@ export function CommandPalette({ commands, open, onOpenChange }: CommandPaletteP
                 aria-selected={i === activeIndex}
                 className={styles.option}
                 onMouseEnter={() => setActiveIndex(i)}
-                onClick={() => {
-                  command.run()
-                  handleOpenChange(false)
-                }}
+                onClick={() => run(command)}
               >
                 {command.label}
               </li>

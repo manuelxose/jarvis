@@ -15,12 +15,96 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  --reactor-size: min(100cqw, 100cqh - 148px);
+  /* The load arcs need 1.4 reactor widths. */
+  --reactor-size: calc(min(100cqw / 1.42, 100cqh - 148px) * var(--holo-reactor-scale));
+}
+
+.center {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+.coreWrap {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  margin-block: auto; /* a tall, narrow window leaves free height */
 }
 
 .core {
   position: relative;
-  margin-block: auto; /* a tall, narrow window leaves free height */
+}
+
+.gauges {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(var(--reactor-size) * 1.4);
+  height: var(--reactor-size);
+  translate: -50% 0;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  opacity: var(--holo-instrument);
+}
+
+.track {
+  stroke: var(--border-strong);
+  stroke-width: 3.4;
+  stroke-dasharray: 0.005 0.013; /* reads as a graduated scale */
+}
+
+.fill {
+  stroke: var(--accent-primary);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 5px var(--accent-primary));
+}
+
+.gauges [data-alert] .fill {
+  stroke: var(--state-warning);
+  filter: drop-shadow(0 0 5px var(--state-warning));
+}
+
+.gauges text {
+  fill: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 5.6px;
+  letter-spacing: 0.08em;
+}
+
+.gaugeValue {
+  fill: var(--text-primary);
+}
+
+/* Only a tall window has room for the chart under the projection. */
+.deck {
+  display: none;
+  position: relative;
+  padding: var(--space-2) var(--space-3) 0;
+  border-top: var(--border-width-hairline) solid var(--border-strong);
+  background: linear-gradient(var(--surface-panel-glass), transparent);
+}
+
+.deck h3 {
+  position: absolute;
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--accent-primary);
+  letter-spacing: var(--tracking-wide);
+}
+
+/* Two classes: the shared chart box sets its own height. */
+.deck .deckChart {
+  height: 132px;
+}
+
+@media (min-height: 900px) {
+  .deck { display: block; }
 }
 
 .facts {
@@ -55,7 +139,6 @@
   font-family: var(--font-display);
   font-size: var(--text-xl);
   color: var(--text-primary);
-  animation: lock 420ms var(--motion-ease-standard);
 }
 
 .readout dd::first-letter {
@@ -74,6 +157,7 @@
 .bus {
   position: absolute;
   inset: 0 0 148px;
+  opacity: var(--holo-instrument);
 }
 
 .bus i {
@@ -101,7 +185,8 @@
   inset: 0 auto 0 0;
   width: 35%;
   background: linear-gradient(90deg, transparent, var(--accent-speaking));
-  animation: feed 2.4s steps(72) infinite backwards;
+  opacity: var(--holo-motion);
+  animation: feed calc(2.4s / var(--holo-speed)) steps(29) infinite backwards;
 }
 
 .bus i:nth-child(2)::after { animation-delay: 1.1s; }
@@ -115,19 +200,14 @@
   to { transform: translateX(300%); }
 }
 
-@keyframes lock {
-  from { opacity: 0; letter-spacing: 0.3em; }
-}
-
 /* Short window: the header already carries the name. */
 @media (max-height: 760px) {
-  .projection { --reactor-size: min(100cqw, 100cqh - 88px); }
+  .projection { --reactor-size: calc(min(100cqw / 1.42, 100cqh - 88px) * var(--holo-reactor-scale)); }
   .projection > :last-child { display: none; }
   .facts, .bus { inset: 0 0 88px; }
   .stage > :first-child > :last-child { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .readout dd { animation: none; }
   .bus i::after { display: none; }
 }

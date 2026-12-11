@@ -7,7 +7,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --test src/mode-manager.test.js src/shortcuts.test.js src/window-state-store.test.js src/bootstrap.test.js src/window-state-probe.test.js src/core-bridge.test.js src/tray.test.js src/security.test.js src/visual-probe.test.js",
+    "test": "node --test src/desk.test.js src/mode-manager.test.js src/shortcuts.test.js src/window-state-store.test.js src/bootstrap.test.js src/window-state-probe.test.js src/core-bridge.test.js src/tray.test.js src/security.test.js src/visual-probe.test.js",
     "test:all-native": "node --test scripts/*.test.cjs",
     "smoke:native": "node scripts/native-smoke.cjs",
     "test:native-smoke": "node --test scripts/native-smoke.test.cjs",

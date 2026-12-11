@@ -1,51 +1,44 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { DesktopMode } from '../../shell/jarvis-desktop'
+import { useAssemble } from '../../desk/motion'
 import { ConfirmationCard } from '../../components/interaction/ConfirmationCard'
 import controlStyles from '../../components/interaction/ConfirmationCard.module.css'
 import type { ControlAction } from '../../protocol/commands'
 import { sendControl } from '../../services/command-client'
 import { AppFrame } from '../../components/layout/AppFrame'
-import { Sidebar, type SidebarItem } from '../../components/layout/Sidebar'
+import { Sidebar } from '../../components/layout/Sidebar'
 import { TopBar } from '../../components/layout/TopBar'
-import { Panel } from '../../components/layout/Panel'
 import { IconButton } from '../../components/foundations/IconButton'
 import { CommandPalette, type Command } from '../../components/interaction/CommandPalette'
-import { CoreLog } from '../../components/jarvis/CoreLog'
-import { ClockPanel, GraphicsPanel } from '../../components/jarvis/hud/HostPanels'
-import { VoicePanel } from '../../components/jarvis/hud/VoicePanel'
 import { StatusIndicator, type AssistantState } from '../../components/foundations/StatusIndicator'
-import { useJarvisEvents, type ConnectionStatus } from '../../app/useJarvisEvents'
+import type { ConnectionStatus } from '../../app/useJarvisEvents'
 import type { VisualState } from '../../components/jarvis/visual-core/visualCoreMachine'
-import { OverviewWorkspace, type WorkspaceProps } from './workspaces/OverviewWorkspace'
-import { ConversationWorkspace } from './workspaces/ConversationWorkspace'
-import { MemoryWorkspace } from './workspaces/MemoryWorkspace'
-import { SystemWorkspace } from './workspaces/SystemWorkspace'
-import { AgentsWorkspace } from './workspaces/AgentsWorkspace'
-import { DevelopmentWorkspace } from './workspaces/DevelopmentWorkspace'
-import { MediaWorkspace } from './workspaces/MediaWorkspace'
-import { SettingsWorkspace } from './workspaces/SettingsWorkspace'
+import { PRESETS } from '../../desk/appearance'
+import { desk, useDesk, type DeskLayout } from '../../desk/desk-store'
+import { canShow, DEFAULT_RAIL, MODULES, moduleById, show, useModuleContext, type ModuleContext } from '../../desk/modules'
+import { ResizeGrip } from '../../desk/PanelApp'
+import { builtInWorkspaces } from '../../desk/workspaces'
+import deskStyles from '../../desk/desk.module.css'
 import styles from './CommandCenter.module.css'
 
-const WORKSPACES: SidebarItem[] = [
-  { id: 'overview', label: 'Overview', icon: 'overview' },
-  { id: 'conversation', label: 'Conversation', icon: 'conversation' },
-  { id: 'memory', label: 'Memory', icon: 'memory' },
-  { id: 'system', label: 'System', icon: 'system' },
-  { id: 'agents', label: 'Agents', icon: 'agents' },
-  { id: 'development', label: 'Development', icon: 'development' },
-  { id: 'media', label: 'Media', icon: 'media' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
-]
-
-const WORKSPACE_COMPONENTS: Record<string, (props: WorkspaceProps) => React.JSX.Element> = {
-  overview: OverviewWorkspace,
-  conversation: ConversationWorkspace,
-  memory: MemoryWorkspace,
-  system: SystemWorkspace,
-  agents: AgentsWorkspace,
-  development: DevelopmentWorkspace,
-  media: MediaWorkspace,
-  settings: SettingsWorkspace,
+/** One module of the right rail with its tools: collapse, move up, open in its own window, remove. */
+function Dock({ id, layout, context }: { id: string; layout: DeskLayout; context: ModuleContext }) {
+  const module = moduleById(id)
+  if (!module) return null
+  const rail = layout.rail ?? DEFAULT_RAIL
+  const index = rail.indexOf(id)
+  const collapsed = layout.collapsed.includes(id)
+  const tools = (
+    <div className={deskStyles.dockTools}>
+      <button type="button" className={deskStyles.chrome} aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${module.name}`} aria-expanded={!collapsed} onClick={() => desk.act({ type: 'layout', collapsed: collapsed ? layout.collapsed.filter(other => other !== id) : [...layout.collapsed, id] })}>{collapsed ? '▸' : '▾'}</button>
+      <button type="button" className={deskStyles.chrome} aria-label={`Move ${module.name} up`} disabled={index === 0} onClick={() => desk.act({ type: 'layout', rail: rail.map((other, at) => (at === index - 1 ? id : at === index ? rail[index - 1]! : other)) })}>↑</button>
+      {desk.native && canShow(module, 'native') && <button type="button" className={deskStyles.chrome} aria-label={`Open ${module.name} in its own window`} onClick={() => show(id, 'native')}>⧉</button>}
+      <button type="button" className={deskStyles.chrome} data-danger aria-label={`Remove ${module.name} from the rail`} onClick={() => desk.act({ type: 'layout', rail: rail.filter(other => other !== id) })}>✕</button>
+    </div>
+  )
+  return collapsed
+    ? <div className={deskStyles.dockCollapsed}><span>{module.name}</span>{tools}</div>
+    : <div className={deskStyles.dock}>{tools}{module.render(context)}</div>
 }
 
 // The same source as the core itself. voice.state reports whether the voice model is loaded, not what Jarvis is doing.
@@ -80,9 +73,20 @@ function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
   )
 }
 
+const NAV = MODULES.filter(module => module.nav).map(module => ({ id: module.id, label: module.name, icon: module.icon }))
+
 export function CommandCenter() {
-  const [activeWorkspace, setActiveWorkspace] = useState('overview')
-  const { status, host, core } = useJarvisEvents()
+  const context = useModuleContext()
+  const { status, core } = context
+  const { state: deskState, self } = useDesk()
+  const { layout } = deskState
+  const activeModule = moduleById(layout.module) ?? MODULES[0]!
+  const workspace = useRef<HTMLDivElement>(null)
+  // The Overview assembles itself, part by part.
+  useAssemble(workspace, layout.module === 'overview' ? '[data-assemble-none]' : ':scope > * > *', layout.module)
+  const activeWorkspace = activeModule.id
+  // The section in view is shared state: a detached window, the tray or a workspace can change it too.
+  const setActiveWorkspace = (id: string) => desk.act({ type: 'layout', module: id })
   const snapshot = useSyncExternalStore(core.subscribe, core.getSnapshot)
   const assistantState = INDICATOR[snapshot.state]
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -203,20 +207,29 @@ export function CommandCenter() {
       }
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    // The global shortcut and the tray open the palette through the shell.
+    const offPalette = window.jarvisDesktop?.desk?.onPalette(() => setPaletteOpen(true))
+    return () => { window.removeEventListener('keydown', onKeyDown); offPalette?.() }
   }, [])
 
+  // Generated from the registry, the workspaces and the presets: a new module or workspace is in the palette without a line here.
   const commands: Command[] = [
-    ...WORKSPACES.map((w) => ({
-      id: w.id,
-      label: `Go to ${w.label}`,
-      run: () => setActiveWorkspace(w.id),
-    })),
+    ...MODULES.filter(module => canShow(module, 'embedded')).map(module => ({ id: module.id, label: `Go to ${module.name}`, run: () => setActiveWorkspace(module.id) })),
     { id: 'overlay', label: 'Return to compact overlay', run: () => requestDesktopMode('OVERLAY_COMPACT') },
     { id: 'fullscreen', label: fullscreenLabel, run: () => requestDesktopMode(fullscreen ? 'COMMAND_CENTER_WINDOWED' : 'COMMAND_CENTER_FULLSCREEN') },
+    ...(desk.native ? [
+      ...MODULES.filter(module => canShow(module, 'native')).map(module => ({ id: `window:${module.id}`, label: `Open ${module.name} in its own window`, run: () => show(module.id, 'native') })),
+      ...builtInWorkspaces().map(({ description: _description, ...workspace }) => ({ id: `mode:${workspace.id}`, label: `Mode: ${workspace.name}`, run: () => desk.act({ type: 'workspace.apply', workspace }) })),
+      ...deskState.workspaces.map(workspace => ({ id: `workspace:${workspace.id}`, label: `Workspace: ${workspace.name}`, run: () => desk.act({ type: 'workspace.apply', id: workspace.id }) })),
+      { id: 'hud', label: deskState.hud.enabled ? 'Hide ambient HUD' : 'Show ambient HUD', run: () => desk.act({ type: 'hud', enabled: !deskState.hud.enabled }) },
+      { id: 'recover', label: 'Recover interface', run: () => desk.act({ type: 'recover' }) },
+    ] : []),
+    ...[...Object.keys(PRESETS), ...Object.keys(deskState.presets)].map(preset => ({ id: `preset:${preset}`, label: `Appearance: ${preset}`, run: () => desk.act({ type: 'appearance', preset }) })),
   ]
 
-  const Workspace = WORKSPACE_COMPONENTS[activeWorkspace] ?? OverviewWorkspace
+  const rail = (layout.rail ?? DEFAULT_RAIL).filter(id => moduleById(id))
+  const addable = MODULES.filter(module => canShow(module, 'widget') && !rail.includes(module.id))
+  const windowed = self.kind === 'center' && self.frameless
 
   return (
     <>
@@ -238,34 +251,47 @@ export function CommandCenter() {
                 <IconButton aria-label="Open command palette (Ctrl+K)" style={{ width: 56 }} onClick={() => setPaletteOpen(true)}>
                   <span style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>Ctrl K</span>
                 </IconButton>
+                {windowed && (
+                  <span className={deskStyles.windowControls}>
+                    <button type="button" className={deskStyles.chrome} aria-label="Minimize" title="Minimize" onClick={() => desk.act({ type: 'self.minimize' })}>−</button>
+                    <button type="button" className={deskStyles.chrome} aria-label="Maximize or restore" title="Maximize or restore" disabled={fullscreen} onClick={() => desk.act({ type: 'self.maximize' })}>□</button>
+                    <button type="button" className={deskStyles.chrome} data-danger aria-label="Close to the companion" title="Close to the companion" onClick={() => desk.act({ type: 'self.close' })}>✕</button>
+                  </span>
+                )}
               </>
             }
           />
         }
         liveMessage={`${CONNECTION_LABEL[status]}. ${controlMessage || controlError || (pending ? 'Sending control request.' : '')}`}
-        sidebar={<Sidebar items={WORKSPACES} activeId={activeWorkspace} onSelect={setActiveWorkspace} />}
+        sidebar={<Sidebar items={NAV} activeId={activeWorkspace} onSelect={setActiveWorkspace} />}
         right={
           <>
-            <ClockPanel sample={host.at(-1)} />
-            <GraphicsPanel history={host} />
-            <VoicePanel core={core} />
-            <Panel title="Activity">
-              <CoreLog core={core} />
-            </Panel>
+            {rail.map(id => <Dock key={id} id={id} layout={layout} context={context} />)}
+            {addable.length > 0 && (
+              <select className={deskStyles.select} aria-label="Add a module to the rail" value="" onChange={event => desk.act({ type: 'layout', rail: [...rail, event.target.value] })}>
+                <option value="">Add to the rail…</option>
+                {addable.map(module => <option key={module.id} value={module.id}>{module.name}</option>)}
+              </select>
+            )}
           </>
         }
       >
         {desktopMessage && <p className={controlStyles.result} role="status">{desktopMessage}</p>}
         {controlMessage && <p className={controlStyles.result} role="status">{controlMessage}</p>}
         {activeWorkspace !== 'overview' && (
-          <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--state-warning)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', marginBottom: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--state-warning)' }}>
             <StatusIndicator state={assistantState} label={snapshot.label} />
-            {activeWorkspace !== 'settings' && 'Sample data. This section is not connected to Jarvis yet.'}
+            {/* Anything that is not fully real says so where the user is looking. */}
+            <span style={{ flex: 1 }}>{activeModule.implementationStatus !== 'FUNCTIONAL' && activeModule.statusNote}</span>
+            {desk.native && canShow(activeModule, 'native') && (
+              <button type="button" className={controlStyles.toolbarControl} onClick={() => { show(activeWorkspace, 'native'); setActiveWorkspace('overview') }}>Open in its own window</button>
+            )}
           </div>
         )}
-        <div key={activeWorkspace} className={styles.workspace}>
-          <Workspace core={core} host={host} />
+        <div key={activeWorkspace} ref={workspace} className={styles.workspace}>
+          {activeModule.render(context)}
         </div>
+        {windowed && !fullscreen && <ResizeGrip />}
       </AppFrame>
       <CommandPalette commands={commands} open={paletteOpen} onOpenChange={setPaletteOpen} />
       <ConfirmationCard action={action} pending={pending} available={status === 'connected'} error={controlError} onCancel={closeControl} onConfirm={confirmControl} />

@@ -16,7 +16,7 @@ export interface JarvisCoreBridge {
 
 export interface DesktopSettings {
   launchAtLogin: boolean
-  shortcuts: { action: 'toggleOverlay' | 'toggleCommandCenter'; accelerator: string; registered: boolean }[]
+  shortcuts: { action: 'toggleOverlay' | 'toggleCommandCenter' | 'toggleHud' | 'commandPalette' | 'recover'; accelerator: string; registered: boolean }[]
 }
 
 export interface DesktopSettingsBridge {
@@ -24,6 +24,15 @@ export interface DesktopSettingsBridge {
   setLaunchAtLogin(value: boolean): Promise<DesktopSettings | null>
   onChanged(callback: (settings: DesktopSettings) => void): () => void
   onOpenRequested(callback: () => void): () => void
+}
+
+/** The desktop environment: one shared state and one typed action channel (desktop/src/desk.js validates every action). */
+export interface DeskBridge {
+  get(): Promise<{ state: unknown; self: unknown; recent?: unknown } | null>
+  /** Resolves false when the main process rejects the action. */
+  act(action: { type: string; [key: string]: unknown }): Promise<boolean>
+  onState(callback: (state: unknown) => void): () => void
+  onPalette(callback: () => void): () => void
 }
 
 export interface JarvisDesktopBridge {
@@ -37,6 +46,8 @@ export interface JarvisDesktopBridge {
   moveOverlayTo(x: number, y: number): void
   /** Optional so older harness fakes without a Core bridge still type-check. */
   core?: JarvisCoreBridge
+  /** Optional so older harness fakes still type-check. */
+  desk?: DeskBridge
   /** Desktop preferences only; shortcut accelerators are read-only. */
   settings?: DesktopSettingsBridge
 }

@@ -2,6 +2,8 @@
 
 const path = require('node:path')
 const fs = require('node:fs')
+const os = require('node:os')
+const deskModel = require('./desk')
 const { createModeManager, MODES } = require('./mode-manager')
 const stateStore = require('./window-state-store')
 const { createUiProtocol, allowedNavigation, ENTRIES } = require('./ui-protocol')
@@ -73,9 +75,19 @@ function startDesktop(electron, options = {}) {
   const displayListeners = []
   // Stopping the bridge only closes this app's own sockets; Core is never signalled.
   function stopBridge() { try { coreBridge?.stop() } catch { /* shutdown must not throw */ } }
-  function broadcast(channel, payload) {
+  // Desktop environment (docs/architecture/holographic-desktop.md): detached module windows and the ambient HUD,
+  // keyed by module id, plus the one desk state every window renders from.
+  const panelWins = new Map()
+  const closing = new WeakSet()
+  const recent = [] // agent and command events, for windows opened after they happened
+  // The one place a window is constructed: every renderer gets the same isolation, whatever it shows.
+  function newWindow(options) {
+    return new BrowserWindow({ ...options, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: process.env.JARVIS_DESKTOP_DEVTOOLS === '1' } })
+  }
+  let desk = deskModel.sanitizeDesk(null), deskTimer, palettePending = false
+  function broadcast(channel, payload, except) {
     if (stopping) return
-    for (const win of windows.values()) if (!win.isDestroyed() && !win.webContents.isDestroyed?.()) win.webContents.send(channel, payload)
+    for (const win of [...windows.values(), ...panelWins.values()]) if (!win.isDestroyed() && !win.webContents.isDestroyed?.() && win.webContents !== except) win.webContents.send(channel, payload)
   }
   const mark = (stage, fields = {}) => log({ stage, pid: process.pid, ...fields })
   function later(fn, ms) {
@@ -100,13 +112,14 @@ function startDesktop(electron, options = {}) {
   }
   function quit(code = 0) {
     if (stopping) return
+    if (deskTimer !== undefined) saveDesk() // a setting changed in the last 300 ms is not lost
     stopping = true
     clearTimers()
     unlistenDisplays()
     stopBridge()
     releaseNative()
     mark('closing', { code })
-    for (const win of windows.values()) if (!win.isDestroyed()) win.destroy()
+    for (const win of [...windows.values(), ...panelWins.values()]) if (!win.isDestroyed()) win.destroy()
     mark('closed', { code })
     // An explicit quit is distinct from normal close-to-mode/hide behavior.
     quitTimer = later(() => { mark('failure', { reason: 'quit-timeout' }); app.exit(code || 1) }, 2000)
@@ -224,7 +237,7 @@ function startDesktop(electron, options = {}) {
       setInteractive(win, false)
       trackCursor(win)
       const at = win.getBounds()
-      const { x, y, width, height } = store.resolveBounds({ ...at, width: 420, height: modeManager.getMode() === 'OVERLAY_EXPANDED' ? 520 : 160, displayId: displayIdFor(at) },
+      const { x, y, width, height } = store.resolveBounds({ ...at, width: 420, height: modeManager.getMode() === 'OVERLAY_EXPANDED' ? 520 : 200, displayId: displayIdFor(at) },
         screen.getAllDisplays(), screen.getPrimaryDisplay(), store.DEFAULT_STATE.overlay)
       win.setBounds({ x, y, width, height })
       win.webContents.send('mode:changed', modeManager.getMode())
@@ -250,11 +263,15 @@ function startDesktop(electron, options = {}) {
       bounds.x = area.x + 120
       bounds.y = area.y + 120
     }
-    const win = new BrowserWindow({ ...bounds, title: `Jarvis ${host}`, show: false,
-      ...(overlay ? { frame: false, transparent: true, hasShadow: false, alwaysOnTop: true, skipTaskbar: true, resizable: false } : {}),
-      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: process.env.JARVIS_DESKTOP_DEVTOOLS === '1' },
+    const win = newWindow({ ...bounds, title: `Jarvis ${host}`, show: false,
+      ...(overlay ? { frame: false, transparent: true, hasShadow: false, alwaysOnTop: true, skipTaskbar: true, resizable: false }
+        // The interface paints no background of its own inside the shell: the opaque profile gives the window its dark one.
+        : centerFrameless() ? { frame: false, minWidth: 900, minHeight: 560, ...deskModel.nativeLook(desk.compositor) } : deskModel.nativeLook('opaque')),
     })
     windows.set(host, win)
+    if (overlay) win.setAlwaysOnTop(true, 'pop-up-menu') // above the taskbar, so the core also floats over a full-screen application
+    win.setOpacity(desk.windowOpacity)
+    if (!overlay && centerFrameless() && desk.compositor === 'true-alpha') emulateFullscreen(win)
     mark('created', { entry: host })
     if (overlay) {
       setInteractive(win, false)
@@ -300,6 +317,7 @@ function startDesktop(electron, options = {}) {
           mounted.add(host)
           mark('renderer-mounted', { entry: host })
           if (host === 'command-center' && openSettingsPending) { openSettingsPending = false; sendOpenSettings() }
+          if (host === 'command-center' && palettePending) { palettePending = false; wc.send('desk:palette') }
           show(host, win)
           // Hold long enough for native process/HWND inventory; not visual proof.
           if (smoke) later(() => { mark('closing-window', { entry: host }); win.close(); quit() }, 1500)
@@ -329,7 +347,12 @@ function startDesktop(electron, options = {}) {
       if (overlay) { setInteractive(win, false); win.hide() }
       else requestMode('OVERLAY_COMPACT')
     })
-    win.on('closed', () => { cancel(fullscreenPending.get(win)?.timer); fullscreenPending.delete(win); mounted.delete(host); windows.delete(host); mark('window-closed', { entry: host }) })
+    win.on('closed', () => {
+      cancel(fullscreenPending.get(win)?.timer); fullscreenPending.delete(win)
+      // A compositor change replaces the window: the old one must not unregister its successor.
+      if (windows.get(host) === win) { mounted.delete(host); windows.delete(host) }
+      mark('window-closed', { entry: host })
+    })
     Promise.resolve().then(() => { if (!stopping) return win.loadURL(`app://${host}/`) }).catch(() => fail('load-url-rejected', { entry: host }))
     return win
   }
@@ -383,8 +406,241 @@ function startDesktop(electron, options = {}) {
         persist(host, win)
         repositioned.push(host)
       }
+      for (const [id, win] of panelWins) {
+        if (win.isDestroyed()) continue
+        const now = win.getBounds()
+        const { reason: _reason, displayId, ...next } = store.resolveBounds({ ...now, displayId: panelRecord(id)?.displayId }, displays, primary, now)
+        if (next.x === now.x && next.y === now.y && next.width === now.width && next.height === now.height) continue
+        win.setBounds(next)
+        remember(id, next, displayId)
+        repositioned.push(id)
+      }
+      broadcastDesk() // the display list is part of the desk view
       mark('display-change', { event, repositioned })
     } catch { fail('display-change') }
+  }
+  // The acceptance probes keep the framed, opaque window their baselines were captured on.
+  function centerFrameless() { return isNormalRun() && desk.compositor !== 'opaque' }
+  // Measured on Windows 11 26300 with Electron 44.4.5: a transparent window takes the display bounds on
+  // setFullScreen(true) but never reports isFullScreen() nor emits the events the mode machine waits for.
+  // Fullscreen is therefore the display bounds, reported through the same two calls.
+  function emulateFullscreen(win) {
+    let on = false, before = null
+    win.isFullScreen = () => on
+    win.setFullScreen = target => {
+      if (on === target) return
+      if (target) { before = win.getBounds(); win.setBounds(screen.getDisplayMatching(before).bounds) }
+      else if (before) win.setBounds(before)
+      on = target
+      later(() => { if (!win.isDestroyed()) reconcileFullscreen(win, target) }, 0)
+    }
+  }
+  function panelRecord(id) { return id === 'hud' ? desk.hud : desk.panels[id] }
+  function deskView() {
+    let displays = []
+    try {
+      const primary = screen.getPrimaryDisplay().id
+      displays = screen.getAllDisplays().map(d => ({ id: d.id, label: typeof d.label === 'string' ? d.label.slice(0, 64) : '', primary: d.id === primary, scaleFactor: d.scaleFactor, bounds: d.bounds, workArea: d.workArea }))
+    } catch { /* a display change in progress: the next change event sends the list */ }
+    return { ...desk, mode: modeManager.getMode(), displays, capabilities: deskModel.compositorCapabilities(process.platform, os.release()) }
+  }
+  function broadcastDesk(except) { if (modeManager) broadcast('desk:state', deskView(), except) }
+  function saveDesk() {
+    cancel(deskTimer)
+    deskTimer = undefined
+    if (stopping || !isNormalRun() || !persistedState) return
+    persistedState.desk = desk
+    try { store.saveState(stateFile, persistedState) } catch { mark('desk-state-write-failed') }
+  }
+  function saveDeskSoon() {
+    persistedState.desk = desk // any other write of the state file carries the current desk too
+    if (deskTimer === undefined) deskTimer = later(saveDesk, 300)
+  }
+  // Records where the user left a window, without re-applying it to the window.
+  function remember(id, bounds, displayId) {
+    const result = deskModel.reduceDesk(desk, { type: id === 'hud' ? 'hud' : 'panel.bounds', module: id, ...bounds, displayId })
+    if (result) { desk = result.state; saveDeskSoon() }
+  }
+  function placePanel(id) {
+    const hud = id === 'hud', record = panelRecord(id)
+    const displays = screen.getAllDisplays(), primary = screen.getPrimaryDisplay()
+    const size = hud ? { width: 340, height: 260 } : { width: record.width, height: record.height }
+    let seed = { ...record, ...size }
+    if (seed.x == null || seed.y == null) {
+      const home = displays.find(d => d.id === record.displayId) || primary, area = home.workArea
+      const fx = hud ? 1 : record.fx ?? 0.5, fy = hud ? 0 : record.fy ?? 0.5 // the HUD starts in the top right corner
+      const margin = hud ? 24 : 0
+      seed = { ...seed, displayId: home.id, x: Math.round(area.x + margin + (area.width - size.width - 2 * margin) * fx), y: Math.round(area.y + margin + (area.height - size.height - 2 * margin) * fy) }
+    }
+    const { reason: _reason, displayId: _display, ...bounds } = store.resolveBounds(seed, displays, primary, size)
+    return bounds
+  }
+  function applyPanel(id) {
+    const win = panelWins.get(id), record = panelRecord(id)
+    if (!win || win.isDestroyed() || !record) return
+    const hud = id === 'hud'
+    // Electron parks 'floating' windows behind the Windows taskbar, which sinks to the bottom under a full-screen application.
+    win.setAlwaysOnTop(hud || record.alwaysOnTop, 'pop-up-menu')
+    // A passive window takes no mouse input at all: clicks land on whatever is underneath.
+    win.setIgnoreMouseEvents(hud ? !record.interactive : record.clickThrough)
+    if (hud) win.setFocusable(record.interactive)
+    win.setOpacity(record.opacity ?? desk.windowOpacity)
+  }
+  function createPanel(id, focus) {
+    const hud = id === 'hud', record = panelRecord(id)
+    const win = newWindow({ ...placePanel(id), title: `Jarvis ${id}`, show: false, frame: false, skipTaskbar: hud, focusable: !hud || record.interactive,
+      resizable: !hud, maximizable: false, fullscreenable: false, ...(hud ? {} : { minWidth: record.minWidth, minHeight: record.minHeight }),
+      ...deskModel.nativeLook(hud ? 'true-alpha' : desk.compositor) })
+    panelWins.set(id, win)
+    const wc = win.webContents
+    wc.setWindowOpenHandler(() => ({ action: 'deny' }))
+    for (const eventName of ['will-navigate', 'will-redirect']) wc.on(eventName, (event, url) => { if (!allowedNavigation(url, 'panel')) event.preventDefault() })
+    wc.on('will-attach-webview', event => event.preventDefault())
+    // One panel failing closes that panel; the desktop and every service keep running.
+    wc.on('did-fail-load', (_event, code, _description, _url, isMainFrame) => { if (isMainFrame) { mark('panel-load-failed', { id, errorCode: code }); if (!win.isDestroyed()) win.close() } })
+    wc.on('render-process-gone', (_event, details) => { mark('panel-renderer-gone', { id, reasonCode: details.reason }); if (!win.isDestroyed()) win.close() })
+    win.once('ready-to-show', () => {
+      if (stopping || win.isDestroyed()) return
+      applyPanel(id)
+      if (focus && !hud) win.show(); else win.showInactive()
+      mark('panel-shown', { id })
+    })
+    // Windows reports the end of a move or resize once; the position is snapped and remembered then.
+    for (const eventName of ['moved', 'resized']) win.on(eventName, () => {
+      if (stopping || win.isDestroyed()) return
+      const at = win.getBounds(), display = screen.getDisplayMatching(at)
+      const snapped = hud ? at : deskModel.snapBounds(at, display.workArea)
+      if (snapped.x !== at.x || snapped.y !== at.y) win.setBounds(snapped)
+      remember(id, snapped, display.id)
+      broadcastDesk()
+    })
+    win.on('close', () => {
+      closing.add(win)
+      // Closing the window closes the view only: agents, automations and the Core are not signalled.
+      if (!stopping && panelWins.get(id) === win) act(hud ? { type: 'hud', enabled: false } : { type: 'panel.close', module: id })
+    })
+    win.on('closed', () => { if (panelWins.get(id) === win) panelWins.delete(id); mark('panel-closed', { id }) })
+    Promise.resolve().then(() => { if (!stopping && !win.isDestroyed()) return win.loadURL(`app://panel/?module=${id}`) }).catch(() => mark('panel-load-failed', { id }))
+    mark('panel-created', { id })
+  }
+  function syncPanel(id, focus = false) {
+    const record = panelRecord(id), win = panelWins.get(id)
+    const live = win && !win.isDestroyed()
+    if (!(id === 'hud' ? record.enabled : record?.open)) {
+      if (live && !closing.has(win)) { panelWins.delete(id); win.destroy() }
+      return
+    }
+    if (!live) { createPanel(id, focus); return }
+    applyPanel(id)
+    if (focus) { if (win.isMinimized()) win.restore(); win.show(); win.focus() }
+  }
+  function syncAll(replace = false) {
+    if (replace) for (const [id, win] of [...panelWins]) { panelWins.delete(id); if (!win.isDestroyed()) win.destroy() }
+    for (const id of new Set([...panelWins.keys(), ...Object.keys(desk.panels), 'hud'])) syncPanel(id)
+    for (const win of windows.values()) if (!win.isDestroyed()) win.setOpacity(desk.windowOpacity)
+  }
+  // A compositor profile is a creation-time property of a native window, so changing it rebuilds them.
+  function recreateWindows() {
+    const center = windows.get('command-center')
+    if (center && !center.isDestroyed()) {
+      windows.delete('command-center')
+      mounted.delete('command-center')
+      center.destroy()
+      if (requested.has('command-center')) createWindow('command-center')
+    }
+    syncAll(true)
+    mark('compositor-profile', { profile: desk.compositor })
+  }
+  function gotoMode(target, recenter) {
+    if (target === 'COMMAND_CENTER_FULLSCREEN' && !modeManager.getMode().startsWith('COMMAND_CENTER')) requestMode('COMMAND_CENTER_WINDOWED')
+    requestMode(target)
+    const center = windows.get('command-center')
+    if (!recenter || !center || center.isDestroyed()) return
+    if (center.isMaximized()) center.unmaximize()
+    const area = screen.getPrimaryDisplay().workArea, width = Math.min(1280, area.width), height = Math.min(800, area.height)
+    center.setBounds({ x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 2), width, height })
+  }
+  /** The only way desk state changes. Returns false for an action the reducer rejects. */
+  function act(action, sender) {
+    if (stopping || !modeManager || !isNormalRun()) return false
+    const result = deskModel.reduceDesk(desk, action, { mode: modeManager.getMode() })
+    if (!result) return false
+    desk = result.state
+    try {
+      for (const effect of result.effects) {
+        if (effect.type === 'panel') syncPanel(effect.id, effect.focus === true)
+        else if (effect.type === 'sync') syncAll(effect.replace === true)
+        else if (effect.type === 'recreate') recreateWindows()
+        else if (effect.type === 'mode') gotoMode(effect.target, effect.recenter === true)
+        else if (effect.type === 'suggest') mark('present-suggested', { module: effect.intent.moduleId })
+      }
+    } catch { mark('desk-effect-failed', { action: String(action.type).slice(0, 32) }) }
+    saveDeskSoon()
+    // The window dragging a slider already shows the value; echoing it back would fight the drag.
+    broadcastDesk(action.type === 'appearance' ? sender : undefined)
+    rebuildTray()
+    return true
+  }
+  function whoIs(sender) {
+    for (const [host, win] of windows) if (!win.isDestroyed() && win.webContents === sender) return { kind: host === 'overlay' ? 'overlay' : 'center', module: null, win, frameless: host === 'overlay' || centerFrameless() }
+    for (const [id, win] of panelWins) if (!win.isDestroyed() && win.webContents === sender) return { kind: id === 'hud' ? 'hud' : 'panel', module: id, win, frameless: true }
+    return null
+  }
+  function moveToDisplay(win, id, displayId) {
+    const display = screen.getAllDisplays().find(d => d.id === displayId)
+    if (!display || !win || win.isDestroyed() || win.isFullScreen()) return false
+    if (win.isMaximized()) win.unmaximize()
+    const now = win.getBounds(), area = display.workArea
+    const width = Math.min(now.width, area.width), height = Math.min(now.height, area.height)
+    const bounds = { x: Math.round(area.x + (area.width - width) / 2), y: Math.round(area.y + (area.height - height) / 2), width, height }
+    win.setBounds(bounds)
+    if (id) { remember(id, bounds, display.id); broadcastDesk() } // the Command Center persists through its own move listener
+    return true
+  }
+  /** Window operations on the sender itself run here; everything else is a desk action. */
+  function dispatch(action, sender) {
+    const who = whoIs(sender)
+    if (!who) return false
+    const { win, kind } = who
+    switch (action.type) {
+      case 'self.minimize':
+        if (kind !== 'center' && kind !== 'panel') return false
+        win.minimize()
+        return true
+      case 'self.maximize':
+        if (kind !== 'center' || win.isFullScreen()) return false
+        if (win.isMaximized()) win.unmaximize(); else win.maximize()
+        return true
+      case 'self.close':
+        win.close() // the Command Center returns to the companion, a panel closes its view
+        return true
+      case 'self.resize': {
+        // Transparent windows have no native resize border; the grip in the window chrome sends the size instead.
+        if ((kind !== 'center' && kind !== 'panel') || !Number.isFinite(action.width) || !Number.isFinite(action.height) || win.isMaximized() || win.isFullScreen()) return false
+        const now = win.getBounds(), area = screen.getDisplayMatching(now).workArea
+        const [minWidth, minHeight] = kind === 'center' ? [900, 560] : [desk.panels[who.module].minWidth, desk.panels[who.module].minHeight]
+        const bounds = { x: now.x, y: now.y, width: Math.round(Math.min(Math.max(action.width, minWidth), area.width)), height: Math.round(Math.min(Math.max(action.height, minHeight), area.height)) }
+        win.setBounds(bounds)
+        if (kind === 'panel') remember(who.module, bounds)
+        return true
+      }
+      case 'self.display':
+        return kind === 'overlay' ? false : moveToDisplay(win, who.module, action.displayId)
+      case 'panel.display':
+        return typeof action.module === 'string' && panelWins.has(action.module) ? moveToDisplay(panelWins.get(action.module), action.module, action.displayId) : false
+      case 'compositor':
+        if (kind !== 'center') return false // only the Command Center may rebuild every window
+        break
+    }
+    return act(action, sender)
+  }
+  const toggleHud = () => act({ type: 'hud', enabled: !desk.hud.enabled })
+  const recover = () => { if (act({ type: 'recover' })) mark('interface-recovered') }
+  function openPalette() {
+    requestMode('COMMAND_CENTER_WINDOWED')
+    const win = windows.get('command-center')
+    if (win && !win.isDestroyed() && mounted.has('command-center')) { win.webContents.send('desk:palette'); win.focus() }
+    else palettePending = true // flushed once the renderer mounts
   }
   const isNormalRun = () => !smoke && !probe && !centerProbe && !windowProbe && !trayProbe && !visualProbe
   const toggleOverlay = () => requestMode(modeManager.getMode().startsWith('OVERLAY_') ? 'HIDDEN' : 'OVERLAY_COMPACT')
@@ -459,12 +715,14 @@ function startDesktop(electron, options = {}) {
     setLaunchAtLogin,
     exitDesktop: () => quit(0),
     stopCore: () => { void stopCoreWithConfirm() },
+    toggleHud,
+    recover,
   }
   function rebuildTray() {
     if (!tray || stopping) return
     try {
       tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenu({ mode: modeManager.getMode(), launchAtLogin: persistedState.launchAtLogin === true,
-        shortcuts: persistedState.shortcuts, shortcutStatus, coreState: trayProbe ? 'disconnected' : coreBridge?.getState() }, trayActions)))
+        shortcuts: persistedState.shortcuts, shortcutStatus, coreState: trayProbe ? 'disconnected' : coreBridge?.getState(), hud: desk.hud.enabled }, trayActions)))
     } catch { mark('tray-failed', { reason: 'menu' }) }
   }
   function createTray() {
@@ -487,7 +745,7 @@ function startDesktop(electron, options = {}) {
     for (const rejection of rejections) mark('shortcut-rejected', { action: rejection.action, accelerator: rejection.value, reason: rejection.reason })
     if (!globalShortcut) return
     nativeUp = true
-    const handlers = { toggleOverlay, toggleCommandCenter }
+    const handlers = { toggleOverlay, toggleCommandCenter, toggleHud, commandPalette: openPalette, recover }
     for (const action of SHORTCUT_ACTIONS) {
       const accelerator = persistedState.shortcuts?.[action]
       let reason = null
@@ -503,6 +761,9 @@ function startDesktop(electron, options = {}) {
     for (const [host, win] of windows) {
       if ((!onlyOverlay || host === 'overlay') && !win.isDestroyed() && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame && allowedNavigation(event.senderFrame?.url, host)) return true
     }
+    if (!onlyOverlay) for (const win of panelWins.values()) {
+      if (!win.isDestroyed() && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame && allowedNavigation(event.senderFrame?.url, 'panel')) return true
+    }
     return false
   }
   function desktopSettings() {
@@ -516,6 +777,14 @@ function startDesktop(electron, options = {}) {
       if (!owned(event) || !center || event.sender !== center.webContents || !isNormalRun() || typeof value !== 'boolean') return null
       setLaunchAtLogin(value)
       return desktopSettings()
+    })
+    ipcMain.handle('desk:get', event => {
+      const who = owned(event) ? whoIs(event.sender) : null
+      return who ? { state: deskView(), self: { kind: who.kind, module: who.module, frameless: who.frameless }, recent } : null
+    })
+    ipcMain.handle('desk:act', (event, action) => {
+      if (!owned(event) || !action || typeof action !== 'object' || Array.isArray(action) || typeof action.type !== 'string' || action.type.length > 32) return false
+      try { return dispatch(action, event.sender) === true } catch { mark('desk-action-failed', { action: action.type }); return false }
     })
     ipcMain.handle('mode:get', event => owned(event) ? modeManager.getMode() : null)
     ipcMain.on('mode:request', (event, target) => {
@@ -557,7 +826,10 @@ function startDesktop(electron, options = {}) {
       log: record => console.log(`[jarvis-core] ${JSON.stringify(record)}`),
     })
     coreBridge.onState(state => { broadcast('core:state', state); rebuildTray() })
-    coreBridge.onEvent(event => broadcast('core:event', event))
+    coreBridge.onEvent(event => {
+      if (/^(?:agent\.|command\.executed$|turn\.cost$)/.test(event?.name)) { recent.push(event); if (recent.length > 100) recent.shift() }
+      broadcast('core:event', event)
+    })
     coreBridge.start()
   }
   // Baseline for every webContents, including any not created by createWindow.
@@ -565,7 +837,7 @@ function startDesktop(electron, options = {}) {
     contents.setWindowOpenHandler(() => { mark('window-open-denied'); return { action: 'deny' } })
     contents.on('will-attach-webview', event => { mark('webview-denied'); event.preventDefault() })
     for (const eventName of ['will-navigate', 'will-redirect']) contents.on(eventName, (event, url) => {
-      if (!allowedNavigation(url, 'overlay') && !allowedNavigation(url, 'command-center')) { mark('navigation-denied'); event.preventDefault() }
+      if (!allowedNavigation(url, 'overlay') && !allowedNavigation(url, 'command-center') && !allowedNavigation(url, 'panel')) { mark('navigation-denied'); event.preventDefault() }
     })
   })
   function denyPermissions() {
@@ -575,7 +847,7 @@ function startDesktop(electron, options = {}) {
     ses.setPermissionCheckHandler(() => false)
   }
   app.on('before-quit', () => {
-    if (!stopping) { stopping = true; clearTimers(); unlistenDisplays(); stopBridge(); releaseNative(); mark('closing', { code: 0 }); quitTimer = later(() => app.exit(1), 2000) }
+    if (!stopping) { if (deskTimer !== undefined) saveDesk(); stopping = true; clearTimers(); unlistenDisplays(); stopBridge(); releaseNative(); mark('closing', { code: 0 }); quitTimer = later(() => app.exit(1), 2000) }
   })
   app.on('quit', (_event, code) => { cancel(quitTimer); clearTimers(); mark('quit', { code: code || (failed ? 1 : 0) }) })
   app.on('window-all-closed', () => { /* ordinary close remains mode/hide, explicit quit owns exit */ })
@@ -614,7 +886,9 @@ function startDesktop(electron, options = {}) {
       const loaded = store.loadStateWithDiagnostics(stateFile)
       persistedState = loaded.state
       if (loaded.recovered) mark('state-recovered', { reason: loaded.recovered })
+      desk = isNormalRun() ? deskModel.sanitizeDesk(persistedState.desk) : { ...deskModel.sanitizeDesk(null), compositor: 'opaque' }
       modeManager = createModeManager('HIDDEN')
+      modeManager.onChange(() => broadcastDesk())
       protocol.handle('app', request => {
         try {
           const response = ui.respond(request)
@@ -625,6 +899,8 @@ function startDesktop(electron, options = {}) {
           return new Response('unreadable asset', { status: 500 })
         }
       })
+      // The interface is dark by design: the native materials (acrylic, mica) and menus must not come up in the light variant.
+      if (electron.nativeTheme) electron.nativeTheme.themeSource = 'dark'
       denyPermissions()
       registerIpc()
       if (typeof screen.on === 'function') for (const event of ['display-removed', 'display-added', 'display-metrics-changed']) {
@@ -637,6 +913,7 @@ function startDesktop(electron, options = {}) {
       if (target === 'OVERLAY_EXPANDED') requestMode('OVERLAY_COMPACT')
       if (target === 'COMMAND_CENTER_FULLSCREEN') requestMode('COMMAND_CENTER_WINDOWED')
       if (!requestMode(target)) { fail('invalid-initial-transition'); return }
+      if (isNormalRun()) try { syncAll() } catch { mark('desk-restore-failed') } // the panels and HUD of the last session
       if (!visualProbe) startCoreBridge() // Captures never attach to or control live Core.
       if (isNormalRun() || trayProbe) {
         // Probe never reconciles the real login item on startup, even when opted in.
