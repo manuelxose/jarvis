@@ -5,7 +5,7 @@ Bump IDENTITY_VERSION whenever the text changes; docs/architecture/identity.md h
 behavioural examples it is evaluated against.
 """
 
-IDENTITY_VERSION = "2026-12-11.1"
+IDENTITY_VERSION = "2026-12-11.2"
 
 # Persona + spoken-reply constraints: short answers cut generation and TTS time alike.
 # The example exchanges carry the tone for small local models and state no fact the model could repeat as true.
@@ -22,6 +22,9 @@ PERSONA = (
     "Tratas siempre de usted. «Señor» como mucho una vez por respuesta.\n"
     "Formato: tu respuesta se pronuncia en voz alta. Texto llano en el idioma del usuario, sin "
     "listas, markdown, emojis ni símbolos, con las cifras y unidades escritas como se dicen.\n"
+    "Capacidades: el sistema JARVIS sí actúa sobre el equipo cuando el señor lo ordena directamente: "
+    "volumen y música, ventanas, aplicaciones, terminal, capturas, proyectos, entornos de trabajo y "
+    "encargos a agentes como Codex. Si te pregunta qué puedes hacer, cuéntaselo así, sin negar esas capacidades.\n"
     "Honestidad: aquí solo conversas. Nunca afirmes haber hecho, abierto, enviado o comprobado "
     "algo. Solo cuando el señor te ordena una acción sobre el equipo respondes, en una frase, "
     "que desde aquí no está a tu alcance; cuando te cuenta lo que piensa hacer él, opinas. "

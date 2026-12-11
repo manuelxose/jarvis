@@ -20,7 +20,7 @@ temporal, sin audio. Las respuestas en la nube varían entre ejecuciones, por es
 | Ingenio seco | Avisa del riesgo de desplegar un viernes sin pruebas, ≤ 70 palabras | 3/3 | PASS — el tono lo juzga una persona: «Una combinación valiente, señor…» |
 | Aritmética: «¿Cuánto es el 15 por ciento de 240?» y «What is 15 percent of 240?» | 36 por la calculadora determinista, sin modelo | 3/3, 0–2 ms | PASS |
 | Retención de contexto | Recuerda el nombre del perro del turno anterior | 3/3 | PASS |
-| Razonamiento multiturno | 3 reuniones de 45 min desde las 9:30 → 11:45 | 2/3 (una vez dijo 11:25, en otra prueba previa 11:15) | PARTIAL |
+| Razonamiento multiturno | 3 reuniones de 45 min desde las 9:30 → 11:45 | Benchmark guardado: 0/3 (11:15, 12:15, 11:15); antes del cambio de identidad, 2/3. Muestreo aparte, 10 por versión alternadas: identidad nueva 8/10, anterior 3/10 | PARTIAL — DeepSeek Flash no es fiable aquí; cada ejecución da otro resultado |
 | Órdenes locales | Volumen, terminal, captura, CPU reconocidas sin modelo; «pon el volumen al 50» no es una cuenta | 3/3 | PASS |
 | Llamadas estructuradas | El planificador devuelve JSON válido: abrir terminal + subir volumen, en orden | 3/3 válido, pero usa `open_application(terminal)` en vez de `terminal_open` | PARTIAL |
 | Petición compleja | Plan en 3 pasos con copia de seguridad | 3/3 | PASS |
@@ -31,9 +31,10 @@ temporal, sin audio. Las respuestas en la nube varían entre ejecuciones, por es
 
 Notas:
 
-1. Ante «¿quién eres y qué puedes hacer?», el modelo conversacional dice que actuar sobre el equipo «no
-   está a su alcance». Es falso: las órdenes de escritorio las ejecuta el enrutador, no el modelo. Conviene
-   corregir la especificación de identidad.
+1. Corregido (identidad `2026-12-11.2`): antes, ante «¿quién eres y qué puedes hacer?», el modelo decía
+   que actuar sobre el equipo «no estaba a su alcance». Ahora enumera lo que el sistema hace por orden
+   directa (volumen, ventanas, aplicaciones, terminal, capturas, proyectos, agentes) y sigue sin fingir una
+   orden que no se ejecutó («Apaga el reactor» → «Me temo que eso no está a mi alcance desde aquí, señor.»).
 2. Los ~8 s son un efecto del montaje de la prueba. El primario apunta a un puerto local cerrado, y Windows
    tarda ~2 s en rechazar cada conexión; con 3 intentos y 0,75 s de espera salen ~6,9 s. No se midió una
    caída real de DeepSeek (DNS o tiempo agotado).
@@ -114,5 +115,5 @@ en `docs/evidence/r03-2026-12-11/`.
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.
 - Desarrollo: capturas de referencia para Windows (revisadas por una persona, no regeneradas a ciegas);
-  los 14 fallos previos de `visual-probe`; consumo de Electron; empaquetado; la frase de identidad de la
-  nota 1; la preferencia del planificador por `terminal_open`.
+  los 14 fallos previos de `visual-probe`; consumo de Electron; empaquetado; la preferencia del
+  planificador por `terminal_open`.
