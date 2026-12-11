@@ -81,3 +81,6 @@
 @media (prefers-reduced-motion: reduce) {
   .item[aria-current='page'] .reticle::after { animation: none; }
 }
+
+/* Standby: the reticle holds still (each step redraws the whole window). */
+:global(:root[data-standby]) .item[aria-current='page'] .reticle::after { animation-play-state: paused; }

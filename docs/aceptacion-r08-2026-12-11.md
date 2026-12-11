@@ -118,7 +118,7 @@ en `docs/evidence/r03-2026-12-11/`.
 | Persistencia de posición, restauración del espacio | NOT TESTED en nativo (pruebas unitarias PASS) |
 | Paneles separados, transiciones a pantalla completa | NOT TESTED |
 | Arranque/apagado, recuperación de la bandeja | NOT TESTED |
-| Consumo de Electron | FAIL — 959 MB con el espacio restaurado (medido en R03); no se volvió a medir |
+| Consumo de Electron | PARTIAL — Mini sola en reposo: 189–193 MB y 4,7–5,4 % de un núcleo (antes 10–11 %); Centro de mando en reposo 56–60 % (antes 100–150 %), 850–880 MB. Ver §6 ter |
 | Centinela en reposo | PASS — 0,48 % de CPU total, 69 MB (R03) |
 
 ## 4. Voz y rendimiento
@@ -162,6 +162,38 @@ en `docs/evidence/r03-2026-12-11/`.
 | Turno de voz real enrutado a Pro | Requiere una sesión audible autorizada; cubierto con el banco (DeepSeek real, sin audio) | NOT TESTED |
 
 Banco de inteligencia con el enrutado, 5 tiradas: las 13 categorías PASS 5/5 salvo el falso negativo citado.
+
+## 6 ter. Consumo de Electron (§11)
+
+Medido en este portátil (RTX 3070, Windows a 1,5×) sobre el árbol completo de procesos de Electron, 30 s por
+medida y repetida, con el puerto de depuración local para aislar cada capa. Solo valen las medidas con la ventana
+visible de principio a fin: cubierta, Chromium deja de pintarla y el árbol baja a 1,3–2,2 %. Para medir sin
+quitarle la pantalla al usuario se lanzó una instancia con la detección de oclusión apagada.
+
+| Escenario | Antes | Después | Objetivo | Veredicto |
+|---|---|---|---|---|
+| Mini sola, en reposo, CPU | 9,9–11 % de un núcleo | 4,7–5,4 % | < 5 % | PARTIAL — en el límite |
+| Mini sola, memoria privada del árbol (4 procesos) | 195–213 MB | 189–193 MB | 250–350 MB | PASS |
+| Centro de mando en reposo, perfil `true-alpha`, 1748×1090 | 100–150 % | 56–60 % | «calidad adaptativa» | PARTIAL — mitad, sigue alto |
+| Centro de mando abierto, memoria | 822–880 MB | 850–880 MB | — | sin cambio: 657 MB son del proceso GPU |
+| Ventanas ocultas o cubiertas | — | 1,3–2,2 % | suspender | PASS (ya lo hacía Chromium) |
+
+Cuellos de botella verificados, cada uno apagándolo por separado:
+
+- **Reactor en reposo.** Con su bucle parado la Mini baja a 1 %; a 15 fps cuesta 10 %, a 8 fps 4,4 %. En reposo
+  solo respira y sus anillos giran a menos de 9°/s: ahora la Mini reposa a 8 fps y el reactor grande a 15 (era 30).
+  Los estados activos no cambian.
+- **Animaciones decorativas CSS del Centro.** Ninguna pesa sola, pero juntas costaban ~70 puntos con `true-alpha`
+  (~30 en opaco): cada paso recompone la ventana entera. En reposo (`data-standby`) se detienen; vuelven al
+  escuchar (`standby-profile.spec.ts`).
+- **Ticker de GSAP.** Las lecturas animadas de la Vista general, una cada 2 s, no le dejaban dormir; en reposo se
+  escriben sin animación y el ticker queda a 0 fotogramas por segundo.
+- **Perfil de composición.** Con todo lo demás igual: `true-alpha` 98–150 %, `acrylic` 104–107 %, opaco 62–67 %. El
+  perfil es una elección visual del usuario y no se cambió.
+- **Descartados:** los 8 `backdrop-filter` (quitarlos no baja nada), el SVG del reactor (cuesta más que WebGL:
+  16,6 % frente a 11 %), los eventos del Core (0,6 por segundo en reposo) y el JavaScript (5,8 % del hilo principal).
+- **Pendiente:** el proceso GPU retiene 657 MB con el Centro abierto (búferes de una ventana transparente de
+  ~2600×1600 y del reactor); los renderizadores ocupan 146 y 40 MB. Paneles flotantes sueltos no se midieron.
 
 ## 7. Pendiente
 

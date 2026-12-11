@@ -62,3 +62,6 @@
   .letters span { animation: none; }
   .wordmark::after { display: none; }
 }
+
+/* Standby: the sheen waits for Jarvis to do something (each step redraws the whole window). */
+:global(:root[data-standby]) .wordmark::after { animation-play-state: paused; }

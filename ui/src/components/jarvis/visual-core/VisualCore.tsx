@@ -122,7 +122,11 @@ function Label({ snap, announced }: { snap: VisualCoreSemantic; announced: strin
 // so nothing gains from more than 30 fps. The small always-on overlay idles at 15. Without GPU vsync (the shell disables
 // acceleration) rAF itself fires 200+ times a second, so frames are paced with a timer and rAF only draws one.
 const ACTIVE_FRAME_MS = 33
-const IDLE_FRAME_MS = 66
+// At rest the reactor only breathes and its rings turn under 9°/s. Measured on the Mini (RTX 3070, 1.5x): the whole
+// Electron tree takes 10 % of a core at 15 fps and 4.4 % at 8, where a ring moves under a pixel a frame. The large
+// reactor's outer ring would jump 6-7 px at 8 fps, so it rests at 15.
+const STANDBY_SMALL_FRAME_MS = 125
+const STANDBY_LARGE_FRAME_MS = 66
 // With the engine the GPU is known to be real, so rAF is vsynced: only cap displays faster than 60 Hz.
 const GL_FRAME_MS = 14
 
@@ -327,7 +331,8 @@ function CoreSvg({ startup, state, variant, mode, source }: CoreSvgProps) {
   useEffect(() => {
     if (!animated || !source) return
     const resting = state === 'IDLE' || state === 'DISCONNECTED' // slow motion: display rate would only cost CPU
-    const minFrameMs = engine && !resting ? GL_FRAME_MS : state === 'IDLE' && HUD_VARIANTS[variant].tier < 3 ? IDLE_FRAME_MS : ACTIVE_FRAME_MS
+    const minFrameMs = resting ? (HUD_VARIANTS[variant].tier < 3 ? STANDBY_SMALL_FRAME_MS : STANDBY_LARGE_FRAME_MS)
+      : engine ? GL_FRAME_MS : ACTIVE_FRAME_MS
     let last = 0
     let raf = 0
     let timer = 0

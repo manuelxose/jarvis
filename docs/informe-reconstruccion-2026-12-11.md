@@ -73,6 +73,8 @@ Captura del módulo Tareas (prueba de Playwright con un Core simulado): `docs/ev
 | Centinela en reposo | 0,48 % de la CPU total (9,5 % de un núcleo), 69 MB | < 1 % total | PASS |
 | Worker de voz en reposo | 0,003 % CPU, 260 MB RAM | — | — |
 | Árbol de Electron, espacio restaurado (Mini + 3 paneles + Centro oculto), 8 procesos | 959 MB, ~53 % de un núcleo | Mini sola 250–350 MB, < 5 % de un núcleo | FAIL — no se midió la Mini sola; el coste lo dominan los paneles flotantes y el Centro oculto |
+| Mini sola en reposo, tras perfilar (R10) | 189–193 MB, 4,7–5,4 % de un núcleo (antes 10–11 %) | 250–350 MB, < 5 % | PARTIAL — memoria dentro; CPU en el límite |
+| Centro de mando en reposo, `true-alpha` (R10) | 56–60 % de un núcleo (antes 100–150 %), 850–880 MB | — | PARTIAL — ver `docs/aceptacion-r08-2026-12-11.md` §6 ter |
 | VRAM | 5,2 / 8 GB | — | — |
 
 ## 8. Latencia
@@ -121,7 +123,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 - R07: Claude Code bloqueado hasta que el operador inicie sesión en su CLI; OpenClaw sin respuesta correcta mientras su cuenta rechace el modelo configurado; Hermes Agent de Nous no instalado (el «Hermes» es el agente local propio). Sin automatizaciones programadas (cron/disparadores): el planificador ejecuta tareas pedidas, no horarios. Sin aviso por voz al terminar una tarea. Transporte del VPS (WireGuard/Tailscale) y despliegue: pendientes de autorización.
 - Centro de mando: no rehecho; 23 módulos pedidos, varios siguen «planned». Paneles flotantes sin cambios.
 - Entrada de texto en la HUD: no hecha (el Core no tiene aún un comando de turno por texto).
-- Consumo de Electron muy por encima del objetivo (ver §7); sin perfilar en esta iteración.
+- Electron: la Mini en reposo queda en el límite del 5 %; el Centro de mando en reposo sigue en ~58 % con `true-alpha` y el proceso GPU retiene 657 MB con él abierto (§6 ter de la aceptación).
 - Empaquetado e instalador: no existen; el icono se aplica a las ventanas y a la barra de tareas, pero
   `electron.exe` del runtime conserva su icono en el Explorador.
 - Voz de extremo a extremo y su latencia: sin medir.

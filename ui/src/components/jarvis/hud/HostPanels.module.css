@@ -255,3 +255,7 @@
 .volume .segments {
   height: 10px;
 }
+
+/* Standby: decoration holds still and new samples land without sliding; each moving step redraws the whole window. */
+:global(:root[data-standby]) .trace::after { animation-play-state: paused; }
+:global(:root[data-standby]) .slide { animation: none; }

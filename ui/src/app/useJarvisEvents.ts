@@ -74,6 +74,11 @@ export function useJarvisEvents(): JarvisEventsResult {
     tasks: null,
     routing: null,
   }))
+  // Standby profile: decorative CSS motion pauses while Jarvis rests. Measured on a 1748x1090 Command Center at 1.5x:
+  // those animations alone took ~30 % of a core (opaque) to ~70 % (true-alpha), since each step recomposes the window.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-standby', state.voiceState === 'idle')
+  }, [state.voiceState])
 
   const [visualCore, setVisualCore] = useState<VisualCoreService>(() => createVisualCoreService())
 
