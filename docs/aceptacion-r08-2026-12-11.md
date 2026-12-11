@@ -51,6 +51,31 @@ Notas:
    El PARTIAL anterior (`open_application` en lugar de `terminal_open`) era un fallo del propio benchmark: le
    daba al planificador solo las herramientas básicas de Windows, sin las de escritorio que registra el
    runtime.
+4. Confirmación de comandos de riesgo, comprobada sin audio con el enrutador, el planificador (DeepSeek), el
+   gateway y el confirmador por voz reales, en un repositorio git desechable. La voz se sustituyó por una
+   grabadora de texto.
+
+   | Caso | Qué pasa |
+   |---|---|
+   | `git status` (solo lectura) | Se ejecuta sin preguntar |
+   | `npm --version` (medio) dentro del proyecto autorizado | Se ejecuta sin preguntar |
+   | `npm --version` (medio) en `C:\Windows`, fuera de las carpetas autorizadas | Pregunta; con «confirmo» se ejecuta |
+   | `git clean -fd` (alto) + «no» | Pregunta y responde «Entendido, no lo hago.»; el fichero sigue |
+   | `git clean -fd` + «sí, pero espera» (ambiguo) | Igual que «no» |
+   | `git clean -fd` sin respuesta | «No he oído confirmación; no lo hago.»; el fichero sigue |
+   | `git clean -fd` + «confirmo» | Se ejecuta; el fichero se borra |
+
+   Pregunta: «Atención: voy a ejecutar «git clean -fd» en <carpeta>. ¿Lo confirma? Diga «confirmo» o «no».»
+   Fallos corregidos:
+   - La negativa se decía dos veces, la segunda en inglés interno («No he podido completar run_command: tool
+     run_command was declined»). Ahora el gateway lanza `ToolDeclined` con la frase en español y se dice una
+     sola vez, también en las órdenes rápidas.
+   - La pregunta tuteaba («¿Confirmas? Di…»). Ahora trata de usted.
+   - `npm` no se podía ejecutar en Windows (`WinError 193`: se encontraba el script sin extensión). Ahora se
+     prefiere `.exe` o `.cmd`. Como un `.cmd` pasa por `cmd.exe`, se rechazan los argumentos con
+     `& | < > ^ % ! "`; una prueba comprueba que sin ellos se ejecuta y con ellos no.
+   - `git push`, `python -c`, `node -e`, `npx` y `pip install` eran de riesgo medio, es decir, sin pregunta
+     dentro de un proyecto autorizado. Ahora son de riesgo alto y siempre preguntan.
 
 ## 2. Regresión
 
@@ -115,6 +140,7 @@ en `docs/evidence/r03-2026-12-11/`.
 | Listas blancas de IPC y `/control` (pruebas de seguridad del escritorio y `test_event_stream`) | PASS |
 | Credencial dicha en voz alta: no se guarda, no se delega, no se repite | PASS (benchmark y pruebas) |
 | UAC / administrador | PASS — nada pide elevación; todo corre como el usuario |
+| Confirmación de comandos de riesgo (nota 4) | PASS tras corregir 4 fallos |
 | Tokens de suscripción | PASS — solo los CLI oficiales con la sesión del operador; no se leen tokens |
 
 ## 6. Empaquetado y documentación

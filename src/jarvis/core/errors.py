@@ -52,6 +52,10 @@ class ToolPermissionDenied(ToolError):
     """A tool action requires confirmation or a higher permission class."""
 
 
+class ToolDeclined(ToolPermissionDenied):
+    """The owner said no, or did not answer, to a confirmation; the message is the sentence to say."""
+
+
 class ToolExecutionError(ToolError):
     """A tool raised while executing."""
 

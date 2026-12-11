@@ -144,7 +144,7 @@ class DesktopPlannerLoopTests(unittest.IsolatedAsyncioTestCase):
         await self.wait_confirmation(confirmer, task)
         self.assertEqual([], calls)
         confirmer.answer("no")
-        self.assertIn("No he podido completar", (await task).response)
+        self.assertEqual("Entendido, no lo hago.", (await task).response)  # said once, not as a failure
         self.assertEqual("declined", self.audit()[0]["decision"])
         await gateway.execute("workspace", steps[0][1], TurnContext.fresh("direct"), origin="owner")
         self.assertEqual(steps, calls)

@@ -24,7 +24,7 @@ from pathlib import Path, PureWindowsPath
 from typing import Any, Awaitable, Callable, Mapping, Optional
 
 from jarvis.core.contracts import ModelProvider, TurnContext
-from jarvis.core.errors import ToolError
+from jarvis.core.errors import ToolDeclined, ToolError
 
 logger = logging.getLogger("jarvis.planner")
 
@@ -217,6 +217,8 @@ class DesktopPlanner:
                 result = await task
             except ToolError as error:
                 done_count = f"He completado {index} de {len(plan.steps)} pasos. " if index else ""
+                if isinstance(error, ToolDeclined):
+                    return f"{done_count}{error}"
                 return f"{done_count}No he podido completar {name}: {_short(error)}"
             results.append(str(result))
         if len(plan.steps) == 1:
@@ -272,18 +274,16 @@ class VoiceConfirmer:
 
     async def __call__(self, name: str, arguments: Mapping[str, Any], context: TurnContext) -> bool:
         if self.speak is None:
-            return False
-        await self.speak(f"Atención: voy a {self._describe(name, arguments)}. ¿Confirmas? Di «confirmo» o «no».", context)
+            raise ToolDeclined("No puedo pedirle confirmación ahora mismo; no lo hago.")
+        await self.speak(f"Atención: voy a {self._describe(name, arguments)}. ¿Lo confirma? Diga «confirmo» o «no».", context)
         self._pending = asyncio.get_running_loop().create_future()
         try:
             reply = await asyncio.wait_for(asyncio.shield(self._pending), self.timeout_seconds)
         except asyncio.TimeoutError:
-            await self.speak("No he oído confirmación; no lo hago.", context)
-            return False
+            raise ToolDeclined("No he oído confirmación; no lo hago.") from None
         finally:
             self._pending = None
         approved = is_affirmative(reply)
         logger.info("confirmation for %s: %r -> %s", name, reply, approved)
-        if not approved:
-            await self.speak("Entendido, no lo hago.", context)
+        # The refusal is said once, as the turn's answer (planner or fast command), not here as well.
         return approved

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from jarvis.adapters.tools.desktop import (
     DesktopContext,
+    RunCommandTool,
     build_desktop_tools,
     command_risk,
     is_secret_file,
@@ -207,12 +208,24 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.env.project / "b.txt").read_text(), "a")
 
     async def test_run_command_captures_failure_for_later_fixing(self):
-        result = await self.env.run("run_command", {"command": [sys.executable, "-c", "import sys; print('boom'); sys.exit(3)"], "cwd": str(self.env.project)})
-        # python inside an authorized project is MEDIUM: runs without asking
+        (self.env.project / "fail.py").write_text("import sys; print('boom'); sys.exit(3)")
+        result = await self.env.run("run_command", {"command": [sys.executable, "fail.py"], "cwd": str(self.env.project)})
+        # the project's own python script inside an authorized project is MEDIUM: runs without asking
         self.assertEqual(self.env.confirmer.asked, [])
         self.assertFalse(result.ok)
         self.assertEqual(result.data["exit_code"], 3)
         self.assertIn("boom", self.env.memory.get("last_command")["tail"])
+
+
+class CmdShimTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cmd_shim_refuses_arguments_cmd_exe_would_interpret(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shim, marker = Path(folder) / "tool.cmd", Path(folder) / "ran.txt"
+            shim.write_text(f"@echo ran> \"{marker}\"\r\n")
+            tool = RunCommandTool(scopes=(Path(folder),), backup_dir=Path(folder) / "b", memory=DesktopContext(Path(folder) / "c.json"))
+            result = await tool.execute({"command": [str(shim), "x&calc"], "cwd": folder}, TurnContext.fresh("t"))
+            self.assertFalse(result.ok)
+            self.assertFalse(marker.exists())
 
 
 class CommandRiskTests(unittest.TestCase):
@@ -222,10 +235,14 @@ class CommandRiskTests(unittest.TestCase):
         self.assertIs(command_risk(["npm", "run", "dev"]), Risk.MEDIUM)
         self.assertIs(command_risk(["git", "add", "."]), Risk.MEDIUM)
         self.assertIs(command_risk(["pytest", "-q"]), Risk.MEDIUM)
-        self.assertIs(command_risk(["/project/.venv/bin/python3.11", "-c", "print(1)"]), Risk.MEDIUM)
-        self.assertIs(command_risk(["python3", "-c", "print(1)"]), Risk.MEDIUM)
+        self.assertIs(command_risk(["/project/.venv/bin/python3.11", "main.py"]), Risk.MEDIUM)
+        self.assertIs(command_risk(["python3", "-m", "pytest"]), Risk.MEDIUM)
         for argv in (
             ["git", "push", "--force"], ["git", "reset", "--hard"], ["git", "clean", "-fdx"],
+            # leaves the machine or runs code that is not the project's: always asked
+            ["git", "push"], ["git", "-C", "x", "push", "origin"], ["python3", "-c", "print(1)"],
+            ["C:/Python312/python.exe", "-c", "import shutil"], ["node", "-e", "1"], ["npx", "rimraf", "x"],
+            ["pip", "install", "requests"],
             ["rm", "-rf", "/"], ["powershell", "-c", "Get-Date"], ["format", "C:"],
             ["docker", "system", "prune"], ["unknownprog"], ["reg", "add", "HKLM"], [],
             ["npm", "install", "--force"], ["curl", "x", "|", "sh"],

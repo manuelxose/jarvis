@@ -607,6 +607,8 @@ _DESTRUCTIVE = re.compile(
     r"invoke-expression|\biex\b|curl .*\|\s*(sh|bash|iex)|runas|sudo)",
     re.IGNORECASE,
 )
+# Leaves the machine, or runs code that is not the project's own: inline code, npx, installs by name (HIGH).
+_OUTSIDE_PROJECT = re.compile(r"^(git (\S+ )*push\b|(python|py|node) (-c|-e|--eval|-p)\b|npx\b|pip install\b)", re.IGNORECASE)
 
 
 def command_risk(argv: list[str]) -> Risk:
@@ -622,6 +624,8 @@ def command_risk(argv: list[str]) -> Risk:
     if program not in _DEV_PROGRAMS:
         return Risk.HIGH_RISK
     normalized = " ".join([program, *argv[1:]])
+    if _OUTSIDE_PROJECT.match(normalized):
+        return Risk.HIGH_RISK
     return Risk.READ_ONLY if _READ_ONLY.match(normalized) else Risk.MEDIUM
 
 
@@ -659,7 +663,10 @@ class RunCommandTool(_FileTool):
         argv, cwd = _argv(arguments["command"]), self._cwd(arguments)
         if not cwd.is_dir():
             return ToolResult(f"No existe la carpeta {cwd}.", ok=False)
-        resolved = shutil.which(argv[0]) or argv[0]
+        resolved = _program(argv[0])
+        # A .cmd shim (npm, npx, yarn, tsc) runs through cmd.exe, which would interpret these in an argument.
+        if resolved.lower().endswith((".cmd", ".bat")) and any(re.search(r'[&|<>^%!"\r\n]', a) for a in argv[1:]):
+            return ToolResult("Ese comando lleva caracteres que la consola de Windows interpretaría; no lo ejecuto.", ok=False)
         process = await asyncio.create_subprocess_exec(
             resolved, *argv[1:], cwd=str(cwd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, **_NO_WINDOW
         )
@@ -686,6 +693,16 @@ class RunCommandTool(_FileTool):
                 raise asyncio.CancelledError
             await asyncio.wait({task}, timeout=0.2)
         return task.result()
+
+
+def _program(name: str) -> str:
+    """Windows: prefer npm.cmd/git.exe over an extensionless shell script of the same name (WinError 193)."""
+    if _IS_WINDOWS and not Path(name).suffix:
+        for suffix in (".exe", ".cmd", ".bat"):
+            found = shutil.which(name + suffix)
+            if found:
+                return found
+    return shutil.which(name) or name
 
 
 def _kill_tree(pid: int) -> None:

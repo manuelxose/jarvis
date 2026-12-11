@@ -36,6 +36,7 @@ from typing import Any, Awaitable, Callable, Iterable, Mapping, Optional
 from jarvis.core.contracts import TurnContext
 from jarvis.core.turn import CancellationToken
 from jarvis.core.errors import (
+    ToolDeclined,
     ToolExecutionError,
     ToolNotFoundError,
     ToolPermissionDenied,
@@ -280,10 +281,14 @@ class ToolGateway:
             raise ToolPermissionDenied(
                 f"tool {tool.name} requires confirmation but no confirmer is configured"
             )
-        approved = await self._confirmer(tool.name, arguments, context)
+        try:
+            approved = await self._confirmer(tool.name, arguments, context)
+        except ToolDeclined:
+            self._audit.write(**record, decision="declined")
+            raise
         if not approved:
             self._audit.write(**record, decision="declined")
-            raise ToolPermissionDenied(f"tool {tool.name} was declined")
+            raise ToolDeclined("Entendido, no lo hago.")
         return "confirmed"
 
     async def _run(self, tool: Tool, arguments: Mapping[str, Any], context: TurnContext, risk: Risk) -> Any:

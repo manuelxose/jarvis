@@ -110,7 +110,7 @@ class ToolGatewayTests(unittest.IsolatedAsyncioTestCase):
 
         gateway = ToolGateway([_ConfirmTool()], confirmer=decline)
 
-        with self.assertRaisesRegex(ToolPermissionDenied, "declined"):
+        with self.assertRaisesRegex(ToolPermissionDenied, "no lo hago"):
             await gateway.execute("confirm", {}, TurnContext.fresh("conversation"))
 
     async def test_confirmation_without_confirmer_denies_tool(self):

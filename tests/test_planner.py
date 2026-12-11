@@ -13,6 +13,7 @@ from jarvis.adapters.tools.gateway import Risk, Tool, ToolGateway, ToolResult
 from jarvis.application import planner as planner_module
 from jarvis.application.planner import DesktopPlanner, _ground_steps, VoiceConfirmer, is_affirmative, parse_plan
 from jarvis.application.routing import FastCommandClassifier, Router
+from jarvis.core.errors import ToolDeclined
 from jarvis.core.turn import TurnContext
 
 
@@ -226,11 +227,14 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             spoken.append(text)
 
         confirmer.speak = speak
-        self.assertFalse(await confirmer("x", {}, TurnContext.fresh("t")))
-        self.assertIn("No he oído confirmación", spoken[-1])
+        with self.assertRaisesRegex(ToolDeclined, "No he oído confirmación"):
+            await confirmer("x", {}, TurnContext.fresh("t"))
+        self.assertEqual(len(spoken), 1)  # only the question: the refusal is the turn's answer, said once
+        self.assertIn("¿Lo confirma?", spoken[0])
 
     async def test_without_speaker_nothing_is_confirmed(self):
-        self.assertFalse(await VoiceConfirmer(lambda n, a: "x")("x", {}, TurnContext.fresh("t")))
+        with self.assertRaises(ToolDeclined):
+            await VoiceConfirmer(lambda n, a: "x")("x", {}, TurnContext.fresh("t"))
 
 
 class RoutingTests(unittest.IsolatedAsyncioTestCase):

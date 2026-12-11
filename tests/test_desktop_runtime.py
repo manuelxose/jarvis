@@ -16,7 +16,7 @@ from jarvis.adapters.tools.gateway import Risk
 from jarvis.application.planner import VoiceConfirmer
 from jarvis.application.runtime import _build_tools, _register_desktop_tools
 from jarvis.config import load_config
-from jarvis.core.errors import ToolPermissionDenied
+from jarvis.core.errors import ToolDeclined, ToolPermissionDenied
 from jarvis.core.turn import TurnContext
 
 
@@ -121,19 +121,18 @@ class DesktopRuntimeTests(unittest.IsolatedAsyncioTestCase):
         task = self.start("file_delete", {"path": str(target), "permanent": True})
         await self.until_waiting(task)
         self.confirmer.answer("no")
-        with self.assertRaises(ToolPermissionDenied):
+        with self.assertRaisesRegex(ToolDeclined, "Entendido, no lo hago."):
             await task
         self.assertTrue(target.exists())
         entry = self.audit()[-1]
         self.assertEqual(("file_delete", "declined", "high_risk"), (entry["tool"], entry["decision"], entry["risk"]))
-        self.assertIn("Entendido, no lo hago.", self.spoken)
+        self.assertNotIn("Entendido, no lo hago.", self.spoken)  # said once, as the turn's answer
 
     async def test_confirmation_timeout_denies_and_keeps_file(self):
         target = self.make_file(self.project)
-        with self.assertRaises(ToolPermissionDenied):
+        with self.assertRaisesRegex(ToolDeclined, "No he oído confirmación"):
             await self.tools.execute("file_delete", {"path": str(target), "permanent": True}, TurnContext.fresh("t"))
         self.assertTrue(target.exists())
-        self.assertTrue(any("No he oído confirmación" in text for text in self.spoken))
         self.assertEqual("declined", self.audit()[-1]["decision"])
 
     async def test_medium_write_outside_scope_asks(self):
@@ -141,7 +140,7 @@ class DesktopRuntimeTests(unittest.IsolatedAsyncioTestCase):
         task = self.start("file_write", {"path": str(target), "content": "x"}, origin="agent")
         await self.until_waiting(task)
         self.confirmer.answer("no")
-        with self.assertRaises(ToolPermissionDenied):
+        with self.assertRaisesRegex(ToolDeclined, "Entendido, no lo hago."):
             await task
         self.assertFalse(target.exists())
 
