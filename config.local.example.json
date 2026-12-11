@@ -17,8 +17,26 @@
             "type": "disabled"
           }
         }
+      },
+      {
+        "name": "deepseek-pro",
+        "kind": "openai_compat",
+        "base_url": "https://api.deepseek.com",
+        "api_key": "${DEEPSEEK_API_KEY}",
+        "model": "deepseek-v4-pro",
+        "role": "reasoning",
+        "timeout_seconds": 20,
+        "temperature": 0.7,
+        "input_usd_per_million": 1.32,
+        "output_usd_per_million": 3.96,
+        "extra_body": {
+          "thinking": {
+            "type": "disabled"
+          }
+        }
       }
-    ]
+    ],
+    "mode": "automatic"
   },
   "welcome": {
     "owner_name": "señor",

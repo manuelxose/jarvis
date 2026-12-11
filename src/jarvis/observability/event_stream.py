@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from jarvis.config import ROUTING_MODES
 from jarvis.observability.event_hub import VERSION, EventHub, hub, validate
 
 logger = logging.getLogger("jarvis.events.stream")
@@ -212,13 +213,16 @@ async def serve_events(
         session_action = isinstance(data, dict) and set(data) == {"action"} and data["action"] in ("activate", "sleep")
         task_action = (isinstance(data, dict) and set(data) == {"action", "task_id"} and data["action"] in TASK_ACTIONS
                        and isinstance(data["task_id"], str) and _TASK_ID.fullmatch(data["task_id"]) is not None)
-        if not (session_action or task_action):
+        mode_action = (isinstance(data, dict) and set(data) == {"action", "mode"} and data["action"] == "routing.mode"
+                       and isinstance(data["mode"], str) and data["mode"] in ROUTING_MODES)
+        if not (session_action or task_action or mode_action):
             deny("unsupported action")
             await _respond_control(writer, 400, "invalid request")
             return
         action = data["action"]
         try:
-            await asyncio.wait_for(on_action(action, data["task_id"]) if task_action else on_action(action), REQUEST_TIMEOUT_SECONDS)
+            argument = data["task_id"] if task_action else data["mode"] if mode_action else None
+            await asyncio.wait_for(on_action(action) if argument is None else on_action(action, argument), REQUEST_TIMEOUT_SECONDS)
         except asyncio.TimeoutError:
             deny("dispatch timeout")
             await _respond_control(writer, 504, "dispatch timeout")

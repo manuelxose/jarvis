@@ -15,13 +15,14 @@ import { ConversationWorkspace } from '../features/command-center/workspaces/Con
 import { OverviewWorkspace } from '../features/command-center/workspaces/OverviewWorkspace'
 import { SettingsWorkspace } from '../features/command-center/workspaces/SettingsWorkspace'
 import type { HostSample } from '../services/host-metrics'
-import type { ConversationTurn, TasksSnapshot } from '../protocol/events'
+import type { ConversationTurn, RoutingState, TasksSnapshot } from '../protocol/events'
 import type { VisualCoreSource } from '../services/visual-core-service'
 import { isActivity, mergeActivity, type ActivityEvent } from './activity'
 import { AgentsModule, ControlModule, SystemModule } from './ActivityModules'
 import { AppearanceModule } from './AppearanceModule'
 import { present, useDesk, type PanelHints } from './desk-store'
 import { DesktopModule } from './DesktopModule'
+import { RoutingModule } from './RoutingModule'
 import { TasksModule } from './TasksModule'
 
 export type ImplementationStatus = 'FUNCTIONAL' | 'PARTIALLY_FUNCTIONAL' | 'PLANNED' | 'BLOCKED' | 'UNSUPPORTED'
@@ -37,6 +38,8 @@ export interface ModuleContext {
   turns: readonly ConversationTurn[]
   /** Latest task scheduler snapshot (tasks.snapshot), or null before the Core sends one. */
   tasks: TasksSnapshot | null
+  /** Routing mode and last model decision (routing.state, model.route), or null before the Core sends one. */
+  routing: RoutingState | null
 }
 
 export interface ModuleDefinition {
@@ -116,6 +119,13 @@ export const MODULES: readonly ModuleDefinition[] = [
     serviceDependencies: ['agent.* with route hermes'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
     statusNote: 'Live Hermes runs, read-only. Missing: Hermes sessions, memory, skills and toolsets, which the Core does not publish.', roadmap: 'Not in the roadmap; uses §2 agent activity', nav: true,
     render: ({ activity }) => <AgentsModule activity={activity} route="hermes" />,
+  },
+  {
+    id: 'intelligence', name: 'Intelligence', description: 'Routing mode, who answers each tier and the last model decision.', icon: 'agents', category: 'Core',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [440, 420], permissions: ['change the model routing mode'],
+    serviceDependencies: ['routing.state', 'model.route', '/control routing.mode'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live from the Core: switching a mode applies from the next turn without a restart and is kept across restarts; also by voice («modo máxima inteligencia»).', roadmap: 'R09 Tiered model routing', nav: true,
+    render: ({ routing }) => <RoutingModule routing={routing} />,
   },
   {
     id: 'control', name: 'Control', description: 'Tools Jarvis executed on this computer and how they are authorised.', icon: 'control', category: 'Operations',
@@ -218,8 +228,8 @@ export function show(id: string, mode: PresentationMode = 'embedded'): void {
 
 /** Live data for whichever window renders modules: its own Core subscription plus the history the shell kept. */
 export function useModuleContext(): ModuleContext {
-  const { status, host, core, activity: live, turns, tasks } = useJarvisEvents()
+  const { status, host, core, activity: live, turns, tasks, routing } = useJarvisEvents()
   const { recent } = useDesk()
   const activity = useMemo(() => mergeActivity(recent.filter(isActivity), live), [recent, live])
-  return { core, host, status, activity, turns, tasks }
+  return { core, host, status, activity, turns, tasks, routing }
 }

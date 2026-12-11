@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AssistantState } from '../components/foundations/StatusIndicator'
-import type { ConversationTurn, JarvisEvent, TasksSnapshot } from '../protocol/events'
+import type { ConversationTurn, JarvisEvent, RoutingState, TasksSnapshot } from '../protocol/events'
 import { foldOrbSignal, INITIAL_SIGNAL } from '../components/jarvis/orb/orbModel'
 import { getLaunchEndpoint } from '../services/endpoint'
 import { createSseTransport } from '../services/sse-transport'
@@ -25,6 +25,8 @@ export interface JarvisEventsState {
   turns: readonly ConversationTurn[]
   /** Latest task scheduler snapshot from the Core; null until the first one arrives. */
   tasks: TasksSnapshot | null
+  /** Routing mode and the last model decision; null until the Core publishes routing.state. */
+  routing: RoutingState | null
 }
 export type JarvisEventsResult = JarvisEventsState & { core: VisualCoreSource }
 
@@ -33,6 +35,11 @@ function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsSta
   if (isActivity(event)) return { ...prev, activity: [...prev.activity, event].slice(-200) }
   if (event.name === 'conversation.turn') return { ...prev, turns: [...prev.turns, event].slice(-20) }
   if (event.name === 'tasks.snapshot') return { ...prev, tasks: event }
+  if (event.name === 'routing.state') return { ...prev, routing: event }
+  if (event.name === 'model.route') {
+    const { mode, tier, order, reason } = event
+    return prev.routing ? { ...prev, routing: { ...prev.routing, mode, last: { mode, tier, order, reason } } } : prev
+  }
   const signal = foldOrbSignal({ state: prev.voiceState, speaking: prev.speaking }, event)
   // core.signal level telemetry arrives at 20-50 Hz: keep the same object so React skips the re-render.
   if (event.name !== 'system.metrics' && signal.state === prev.voiceState && signal.speaking === prev.speaking) return prev
@@ -64,7 +71,8 @@ export function useJarvisEvents(): JarvisEventsResult {
     host: [],
     activity: [],
     turns: [],
-  tasks: null,
+    tasks: null,
+    routing: null,
   }))
 
   const [visualCore, setVisualCore] = useState<VisualCoreService>(() => createVisualCoreService())

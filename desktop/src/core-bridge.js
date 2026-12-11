@@ -13,6 +13,8 @@ const TOKEN_MAX = 256;
 const ACTIONS = ['activate', 'sleep'];
 const TASK_ACTIONS = ['approve', 'cancel', 'pause', 'resume'];
 const TASK_ID = /^[0-9a-f]{12}$/;
+// The Core's routing modes (jarvis.config.ROUTING_MODES); the Core checks them again.
+const ROUTING_MODES = ['automatic', 'offline', 'local_preferred', 'max_intelligence', 'min_latency', 'min_cost', 'development'];
 const STOP_COMMAND = 'quit'; // control-socket line; reachable only via stopCore()
 const RETAIN_MAX = 512;
 const URL_RE = /^http:\/\/127\.0\.0\.1:(\d{1,5})\/events$/;
@@ -369,6 +371,10 @@ function createCoreBridge(options = {}) {
       }
       return this.post({ action: `task.${action}`, task_id: taskId });
     },
+    routingMode(mode) {
+      if (!ROUTING_MODES.includes(mode)) return Promise.reject(new BridgeError('invalid-action', 'unsupported routing mode'));
+      return this.post({ action: 'routing.mode', mode });
+    },
     post(payload) {
       if (stopped || state !== 'connected' || !info) return Promise.reject(new BridgeError('not-connected', 'Jarvis Core is not connected'));
       const target = info;
@@ -417,4 +423,4 @@ function createCoreBridge(options = {}) {
   };
 }
 
-module.exports = { createCoreBridge, BridgeError, PROTOCOL };
+module.exports = { createCoreBridge, BridgeError, PROTOCOL, ROUTING_MODES };

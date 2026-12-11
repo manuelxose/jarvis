@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
 from jarvis.adapters.audio.claps import ClapDetector, ClapTuning, calibration_path, load_calibration
-from jarvis.application.runtime import JarvisRuntime, _data_dir, build_runtime
+from jarvis.application.runtime import JarvisRuntime, _build_routed_model, _data_dir, build_runtime
 from jarvis.application.voice_manager import VoiceModelManager, VoicePolicy, VoiceState
 from jarvis.observability import event_stream
 from jarvis.observability.core_signals import CoreSignals
@@ -55,7 +55,7 @@ def _skip_high_rate(sink):
 
     def write(event: dict) -> None:
         name = event.get("name")
-        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
+        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot", "routing.state") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
             return
         sink(event)
 
@@ -151,7 +151,10 @@ class Sentinel:
         self._apps_published = False
         # One scheduler for the whole process: tasks outlive every voice session and runtime rebuild.
         self.tasks = _build_tasks(config) if runtime_factory is None and config.daemon.get("agents", True) else None
-        self._runtime_factory = runtime_factory or functools.partial(build_runtime, signals=self.signals, tasks=self.tasks)
+        # One routing model per process: a mode chosen while asleep holds, and provider connections stay warm.
+        self.model = _build_routed_model(config) if runtime_factory is None else None
+        self._runtime_factory = runtime_factory or functools.partial(build_runtime, signals=self.signals, tasks=self.tasks,
+                                                                      model=self.model)
         self._mixer_factory = mixer_factory or self._default_mixer
         self._open_mic = open_mic or self._default_mic
         self.detector = ClapDetector(clap_tuning(config))
@@ -410,10 +413,14 @@ class Sentinel:
         if every <= 0:
             return
         sampler = HostMetrics()
+        ticks = 0
         while True:
             await asyncio.sleep(every)
             if hub.listeners <= own_listeners:
                 continue
+            ticks += 1
+            if self.model is not None and ticks % 5 == 1:  # a newly opened interface learns the routing mode
+                self.model.publish_state()
             try:
                 hub.publish("system.metrics", **await asyncio.to_thread(sampler.sample))
             except Exception:  # noqa: BLE001 - metrics never kill the sentinel
@@ -963,7 +970,7 @@ async def _start_event_stream(sentinel: Sentinel, config: RuntimeConfig) -> Opti
     configured = config.daemon.get("ui_dist_dir")
     dist = Path(configured) if configured else Path(__file__).resolve().parents[3] / "ui" / "dist"
     static_dir = dist if dist.is_dir() else None
-    async def on_ui_action(action: str, task_id: str = "") -> None:
+    async def on_ui_action(action: str, argument: str = "") -> None:
         if sentinel._loop is None or sentinel._activation is None or sentinel._stop.is_set():
             raise RuntimeError("daemon unavailable")
         if action == "activate":
@@ -974,12 +981,14 @@ async def _start_event_stream(sentinel: Sentinel, config: RuntimeConfig) -> Opti
             if sentinel.runtime is None and not can_cancel_start:
                 raise RuntimeError("no active session")
             sentinel.sleep()
-        elif action.startswith("task.") and sentinel.tasks is not None and task_id:
+        elif action == "routing.mode" and sentinel.model is not None and argument:
+            sentinel.model.set_mode(argument)  # allowlisted by the control endpoint
+        elif action.startswith("task.") and sentinel.tasks is not None and argument:
             control = {"task.approve": sentinel.tasks.approve, "task.cancel": sentinel.tasks.cancel,
                        "task.pause": sentinel.tasks.pause, "task.resume": sentinel.tasks.resume}.get(action)
             if control is None:
                 raise ValueError("unsupported UI action")
-            control(task_id)  # a refused control (TaskError) answers 503
+            control(argument)  # the task id; a refused control (TaskError) answers 503
         else:
             raise ValueError("unsupported UI action")
 

@@ -50,6 +50,8 @@ SCHEMAS: dict[str, dict[str, tuple[type, ...]]] = {
     "conversation.turn": {"trace_id": (str,), "route": (str,), "said": (str,), "reply": (str,), "provider": (str,)},
     # agent tasks and what each agent can do; requests are user text, so kept out of the JSONL log too
     "tasks.snapshot": {"agents": (list,), "tasks": (list,)},
+    "model.route": {"trace_id": (str,), "mode": (str,), "tier": (str,), "order": (list,), "reason": (str,)},
+    "routing.state": {"mode": (str,), "modes": (list,), "roles": (dict,), "last": (dict, type(None))},
     # visual core (session-sequenced; kind-specific fields ride along unvalidated)
     "core.signal": {"session": (str,), "generation": (int,), "seq": (int,), "age_ms": _NUM, "kind": (str,)},
     "core.snapshot": {"session": (str,), "generation": (int,), "watermark": (int,), "age_ms": _NUM, "facts": (dict,), "fences": (dict,)},

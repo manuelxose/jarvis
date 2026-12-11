@@ -425,6 +425,19 @@ test('task: only the four task actions with a 12-hex id reach the Core', async (
   await core.stop();
 });
 
+test('routingMode: only a known mode reaches the Core', async () => {
+  const core = await createFakeCore().start();
+  const { bridge } = harness(core);
+  bridge.start();
+  await waitFor(() => bridge.getState() === 'connected', 'connected');
+  for (const mode of ['turbo', '', 7, 'OFFLINE']) await assert.rejects(bridge.routingMode(mode), { code: 'invalid-action' });
+  assert.equal(core.controlRequests.length, 0);
+  assert.deepEqual(await bridge.routingMode('offline'), { status: 'accepted' });
+  assert.deepEqual(JSON.parse(core.controlRequests[0].body), { action: 'routing.mode', mode: 'offline' });
+  bridge.stop();
+  await core.stop();
+});
+
 test('control: 401, non-202 and timeout give typed rejections without leaking the token', async () => {
   const core = await createFakeCore().start();
   const { bridge } = harness(core);

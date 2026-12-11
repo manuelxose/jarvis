@@ -32,7 +32,7 @@ from jarvis.adapters.tools.desktop import DesktopContext, build_desktop_tools  #
 from jarvis.adapters.tools.windows import build_windows_tools  # noqa: E402
 from jarvis.application.planner import DesktopPlanner  # noqa: E402
 from jarvis.application.routing import FastCommandClassifier, Router  # noqa: E402
-from jarvis.application.runtime import _build_model_chain, _hermes_env  # noqa: E402
+from jarvis.application.runtime import _build_model_chain, _build_routed_model, _hermes_env  # noqa: E402
 from jarvis.application.tasks import TaskScheduler, TaskStore  # noqa: E402
 from jarvis.application.turn_manager import TurnManager  # noqa: E402
 from jarvis.config import load_config  # noqa: E402
@@ -86,6 +86,7 @@ async def turn(m: TurnManager, text: str) -> dict[str, Any]:
     result = await m.handle(text)
     return {"said": text, "reply": result.response, "route": result.route,
             "provider": getattr(m._model, "last_selected_provider", None) if result.route == "fast_model" else None,
+            "tier": getattr(getattr(m._model, "last_decision", None), "tier", None) if result.route == "fast_model" else None,
             "ms": round((time.perf_counter() - started) * 1000),
             "first_token_ms": result.trace.get("llm_first_token_ms")}
 
@@ -96,7 +97,7 @@ def verdict(ok: bool) -> str:
 
 async def run(config_path: Path) -> dict[str, Any]:
     config = load_config(config_path)
-    chain = _build_model_chain(config)
+    chain = _build_routed_model(config, persist=False)  # tiers as the runtime routes them, in the config's mode
     tmp = Path(tempfile.mkdtemp(prefix="jarvis-acceptance-"))
     memory = MemoryService(MemoryStore(tmp / "memory.db"))
     cases: list[dict[str, Any]] = []
@@ -130,7 +131,7 @@ async def run(config_path: Path) -> dict[str, Any]:
     m3 = manager(chain, memory)
     a = await turn(m3, "Tengo tres reuniones seguidas de 45 minutos y la primera empieza a las 9:30.")
     b = await turn(m3, "¿A qué hora termino la última?")
-    add("razonamiento_multiturno", bool(re.search(r"11[:.]45|doce menos cuarto|once y cuarenta y cinco", b["reply"])), [a, b],
+    add("razonamiento_multiturno", bool(re.search(r"(?i)11[:.]45|doce menos cuarto|once(?: y)? cuarenta y cinco", b["reply"])), [a, b],
         "11:45 a partir de datos repartidos en dos turnos")
 
     classifier = FastCommandClassifier()

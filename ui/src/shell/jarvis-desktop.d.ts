@@ -14,6 +14,8 @@ export interface JarvisCoreBridge {
   control(action: 'activate' | 'sleep'): Promise<{ ok: true } | { ok: false; error: string }>
   /** Operator control of one Core task; the Core refuses what the agent cannot do. Optional so older fakes type-check. */
   task?(action: TaskAction, taskId: string): Promise<{ ok: true } | { ok: false; error: string }>
+  /** Switch the model routing mode for the next turn. Optional so older fakes type-check. */
+  routingMode?(mode: string): Promise<{ ok: true } | { ok: false; error: string }>
 }
 
 export type TaskAction = 'approve' | 'cancel' | 'pause' | 'resume'

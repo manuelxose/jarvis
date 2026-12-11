@@ -168,6 +168,25 @@ export interface TasksSnapshot extends JarvisEventEnvelope {
   readonly tasks: readonly TaskRecord[]
 }
 
+/** One conversational turn's model routing decision: mode, tier and provider order, never the words. */
+export interface ModelRoute extends JarvisEventEnvelope {
+  readonly name: 'model.route'
+  readonly trace_id: string
+  readonly mode: string
+  readonly tier: string
+  readonly order: readonly string[]
+  readonly reason: string
+}
+
+/** The routing mode, every mode the Core offers, its providers by tier, and the last decision. */
+export interface RoutingState extends JarvisEventEnvelope {
+  readonly name: 'routing.state'
+  readonly mode: string
+  readonly modes: readonly { readonly id: string; readonly label: string }[]
+  readonly roles: Record<string, readonly string[]>
+  readonly last: { readonly mode: string; readonly tier: string; readonly order: readonly string[]; readonly reason: string } | null
+}
+
 export interface SystemMetrics extends JarvisEventEnvelope {
   readonly name: 'system.metrics'
   readonly cpu_percent: number
@@ -239,6 +258,8 @@ export type JarvisEvent =
   | TurnCost
   | ConversationTurn
   | TasksSnapshot
+  | ModelRoute
+  | RoutingState
   | CoreSignal
   | CoreSnapshot
   | SystemMetrics
@@ -264,6 +285,8 @@ export const JARVIS_EVENT_NAMES = [
   'turn.cost',
   'conversation.turn',
   'tasks.snapshot',
+  'model.route',
+  'routing.state',
   'core.signal',
   'core.snapshot',
   'system.metrics',

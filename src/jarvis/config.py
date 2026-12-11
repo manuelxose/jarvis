@@ -23,6 +23,8 @@ _ENV_VALUE = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
 # committed example lives at config.local.example.json; a developer copies it to
 # config.local.json (gitignored) and fills in ``${ENV}``-referenced secrets.
 _LOCAL_OVERRIDE_FILENAME = "config.local.json"
+# Keys of application/model_routing.MODES (a test keeps both in step).
+ROUTING_MODES = frozenset({"automatic", "offline", "local_preferred", "max_intelligence", "min_latency", "min_cost", "development"})
 
 # Providers are a known shape; anything else is a configuration mistake.
 _PROVIDER_KINDS = {"openai_compat", "ollama"}
@@ -143,6 +145,8 @@ class ModelProviderConfig:
     # Extra top-level request fields for openai_compat providers; for ollama,
     # extra_body.options is dict-merged over the built-in options (e.g. num_gpu 0).
     extra_body: Mapping[str, Any] = field(default_factory=dict)
+    # Routing tier: conversation | reasoning | local; empty = local for ollama, conversation otherwise.
+    role: str = ""
 
 
 @dataclass(frozen=True)
@@ -152,6 +156,8 @@ class ModelSettings:
     # Hard daily spend cap across cloud LLM providers; once reached, turns fall
     # back to local models until midnight.
     max_daily_usd: float = 1.0
+    # Starting routing mode (application/model_routing.py MODES); a mode chosen at runtime is kept in the data dir.
+    mode: str = "automatic"
 
 
 @dataclass(frozen=True)
@@ -350,6 +356,7 @@ def load_config(
         models=ModelSettings(
             providers=tuple(_parse_providers(models_data, env)),
             max_daily_usd=_number(models_data, "max_daily_usd", 1.0),
+            mode=_routing_mode(models_data),
         ),
         hermes=HermesSettings(
             command=tuple(_parse_command(hermes_data)),
@@ -571,6 +578,7 @@ def _parse_providers(data: Mapping[str, Any], environ: Mapping[str, str]) -> lis
                 input_usd_per_million=_number(item, "input_usd_per_million", 0.0),
                 output_usd_per_million=_number(item, "output_usd_per_million", 0.0),
                 extra_body=_extra_body(item),
+                role=_provider_role(item),
             )
         )
     return providers
@@ -581,6 +589,20 @@ def _extra_body(item: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ValueError("models.providers.extra_body must be an object")
     return dict(value)
+
+
+def _provider_role(item: Mapping[str, Any]) -> str:
+    role = _string(item, "role", "").strip().lower()
+    if role not in ("", "conversation", "reasoning", "local"):
+        raise ValueError("models.providers role must be conversation, reasoning or local: got {!r}".format(role))
+    return role
+
+
+def _routing_mode(models_data: Mapping[str, Any]) -> str:
+    mode = _string(models_data, "mode", "automatic").strip()
+    if mode not in ROUTING_MODES:
+        raise ValueError("models.mode must be one of {}: got {!r}".format(sorted(ROUTING_MODES), mode))
+    return mode
 
 
 def _provider_kind(item: Mapping[str, Any]) -> str:

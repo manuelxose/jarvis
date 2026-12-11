@@ -27,7 +27,7 @@ from the environment variable `NAME` at load time, and secrets never appear in
 | `stt` | `provider` (`whisper` \| `sapi` \| `alibaba_qwen`), `model`, `language` (`es`), `device` (`cpu` \| `cuda`), `api_key`. |
 | `tts` | `provider` (`qwen_clone` \| `sapi` \| `alibaba_qwen` \| `local` = Coqui XTTS), `voice`, `language`, `api_key`; for `qwen_clone`: `worker_python`, `profile_dir`, `model`, `chunk_size` (4), `warmup_wait_seconds` (0: how long a reply waits for a still-loading clone before using SAPI, counted from the start of the reply; the model prepares the answer meanwhile); `profile` (`auto` \| `fast` \| `cheap` \| `quality`, default `auto`) and `routing_evidence` (operator-supplied per-provider measurements used to reorder fallback candidates — see [Operator-gated TTS routing](alibaba-qwen.md#operator-gated-tts-routing-no-measured-winner-yet) for the schema and an example; one evidence row's `usd_per_character` also feeds the cost telemetry pricing table for that provider). |
 | `alibaba` | `region` (`singapore` \| `beijing`), `workspace_id`, `stt_model`, `tts_model`. See [alibaba-qwen.md](alibaba-qwen.md). |
-| `models` | `providers`: ordered list, the first is primary; `max_daily_usd` (1.0): cloud spend cap per day. |
+| `models` | `providers`: ordered list, the first is primary, each with an optional `role`; `mode` (`automatic`): routing mode; `max_daily_usd` (1.0): cloud spend cap per day. |
 | `hermes` | `command` (default: bundled Ollama agent child), `timeout_seconds` (300), `restart_max` (3). |
 | `tools` | `allowlist` (empty = all tools), `confirmation_timeout_seconds` (30). |
 
@@ -53,6 +53,25 @@ the cost telemetry and the daily cap; without them the cap cannot count spend
 (`priced: false` in `doctor --json`). `extra_body` adds top-level request fields;
 the DeepSeek template disables reasoning, which otherwise spends the token budget
 thinking and delays the first spoken word.
+
+### Routing tiers and modes
+
+`role` puts a provider in a tier: `conversation` (default for cloud providers),
+`reasoning` (default: none) or `local` (default for `ollama`). In `automatic` mode
+a turn goes to `reasoning` only when it needs it — analysis or planning words,
+a calculation over figures said in this turn or the previous one, or a long
+request — and otherwise to `conversation`; every tier falls back to the next.
+The example config adds `deepseek-v4-pro` (thinking disabled: it answered 18 of
+20 multi-step questions against Flash's 13, with 0.2 s more to the first token).
+
+`models.mode` is the starting mode: `automatic`, `offline` (local only),
+`local_preferred`, `max_intelligence` (reasoning first for every turn),
+`min_latency`, `min_cost` or `development` (engineering questions count as
+complex). Saying «modo máxima inteligencia», «modo sin conexión»… or choosing it in
+the Command Center switches it for the next turn, without a restart; the chosen
+mode is kept in `%LOCALAPPDATA%\jarvis\routing_mode.json` and wins over the
+config. «¿En qué modo estás?» answers with the current one. Each decision is
+published as `model.route` (mode, tier, provider order, reason — never the words).
 
 ## Daemon and desktop sections
 

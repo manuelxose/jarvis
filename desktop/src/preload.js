@@ -77,6 +77,11 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
       const result = await ipcRenderer.invoke('core:task', action, taskId)
       return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
     },
+    routingMode: async (mode) => {
+      if (typeof mode !== 'string' || !/^[a-z_]{1,24}$/.test(mode)) return { ok: false, error: 'unsupported mode' }
+      const result = await ipcRenderer.invoke('core:routing-mode', mode)
+      return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
+    },
   },
   // The desktop environment: one state snapshot, one typed action channel. Every action is validated
   // again in the main process (desktop/src/desk.js); nothing here reaches the OS directly.

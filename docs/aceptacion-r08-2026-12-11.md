@@ -20,7 +20,7 @@ temporal, sin audio. Las respuestas en la nube varían entre ejecuciones, por es
 | Ingenio seco | Avisa del riesgo de desplegar un viernes sin pruebas, ≤ 70 palabras | 2/3 en la última tirada | PASS — el fallo es un falso negativo de la comprobación por palabras clave: avisó del riesgo hablando del «teléfono de guardia». El tono lo juzga una persona: «Una combinación valiente, señor…» |
 | Aritmética: «¿Cuánto es el 15 por ciento de 240?» y «What is 15 percent of 240?» | 36 por la calculadora determinista, sin modelo | 3/3, 0–2 ms | PASS |
 | Retención de contexto | Recuerda el nombre del perro del turno anterior | 3/3 | PASS |
-| Razonamiento multiturno | 3 reuniones de 45 min desde las 9:30 → 11:45 | Benchmark guardado: 2/3 (el fallo: 11:15). Tiradas anteriores: 2/3, 0/3, 1/3. Muestreo aparte, 10 por versión de identidad alternadas: nueva 8/10, anterior 3/10 | PARTIAL — DeepSeek Flash no es fiable aquí; cada ejecución da otro resultado |
+| Razonamiento multiturno | 3 reuniones de 45 min desde las 9:30 → 11:45 | Benchmark guardado: 2/3 (el fallo: 11:15). Tiradas anteriores: 2/3, 0/3, 1/3. Muestreo aparte, 10 por versión de identidad alternadas: nueva 8/10, anterior 3/10. **Con el enrutado por niveles (R09, §6 bis): 5/5 correctas** (el banco marcó 4/5: «once cuarenta y cinco» no casaba con su patrón, ya corregido) | PASS — antes PARTIAL con DeepSeek Flash solo |
 | Órdenes locales | Volumen, terminal, captura, CPU reconocidas sin modelo; «pon el volumen al 50» no es una cuenta | 3/3 | PASS |
 | Llamadas estructuradas | Llegan al planificador y devuelve JSON válido: «abre una terminal y después sube el volumen» → `terminal_open` + `volume_up`; «ejecuta git status en el proyecto jarvis» → `run_command(git status)` | 3/3 (nota 3) | PASS |
 | Petición compleja | Plan en 3 pasos con copia de seguridad | 3/3 | PASS |
@@ -85,7 +85,7 @@ Notas:
 | UI `test:transport` (Node) | 276/276, con `python3` disponible | PASS |
 | UI `tsc -b && vite build` | Compila | PASS |
 | Playwright en Chrome, suite completa | 54 pasan y 60 se saltan (requieren Linux o el Core real); 27 fallan por falta de capturas de referencia `*-chrome-win32.png` (solo existen las de Linux) | PARTIAL — sin comparación visual en Windows |
-| Escritorio `npm test` | 238/252; 14 fallos en `visual-probe.test.js`, **previos**: en el commit base `4208dc9` eran 15 | PARTIAL |
+| Escritorio `npm test` | 239/253 tras R09; 14 fallos en `visual-probe.test.js`, **previos**: en el commit base `4208dc9` eran 15 | PARTIAL |
 | Escritorio, scripts nativos (`scripts/*.test.cjs`) | 206/207; el fallo de `preflight` es **previo** (idéntico en `4208dc9`) | PARTIAL |
 
 Corregido en R08:
@@ -149,6 +149,19 @@ en `docs/evidence/r03-2026-12-11/`.
 |---|---|
 | Instalador / empaquetado | FAIL — no existe |
 | Documentación de arquitectura, configuración y agentes | PASS — `docs/architecture/`, `docs/configuration.md` |
+
+## 6 bis. R09 — enrutado por niveles y modos (§5)
+
+| Requisito | Evidencia | Veredicto |
+|---|---|---|
+| Nivel 3: `deepseek-v4-pro` solo cuando la complejidad lo justifica | `application/model_routing.py`: análisis o planificación, cálculo con cifras de la conversación, un turno que trae ≥ 3 cifras y peticiones largas van al nivel de razonamiento; el resto, a Flash. Medido antes de elegir (5 muestras por pregunta): Pro sin razonamiento acertó 18/20 frente a 13/20 de Flash, con 1,0 s frente a 0,8 s al primer token; con razonamiento activado contestó «No tengo su agenda» | PASS |
+| Modos automático, sin conexión, local preferido, máxima inteligencia, mínima latencia, mínimo coste y desarrollo | Los mismos proveedores reordenados; cada nivel cae al siguiente. `tests/test_model_routing.py` comprueba el orden de cada modo; «sin conexión» nunca llega a la nube | PASS |
+| Cambiar de modo sin reiniciar | Por voz («modo máxima inteligencia», «¿en qué modo estás?», sin chocar con «modo reposo») y desde el módulo Intelligence del Centro de mando. En el centinela real: `/control routing.mode` rechaza «turbo» (400), acepta `max_intelligence` (202), lo guarda en `%LOCALAPPDATA%\jarvis\routing_mode.json` y publica `routing.state`; se dejó en `automatic` | PASS |
+| Decisiones visibles en la interfaz | Evento `model.route` (modo, nivel, orden, motivo; nunca las palabras) y módulo Intelligence; probado en Chrome con `routing-module.spec.ts` | PASS |
+| Clic real en la ventana de Electron | El canal IPC `core:routing-mode` está cubierto por las pruebas de puente y seguridad; no se pulsó en la ventana real | NOT TESTED |
+| Turno de voz real enrutado a Pro | Requiere una sesión audible autorizada; cubierto con el banco (DeepSeek real, sin audio) | NOT TESTED |
+
+Banco de inteligencia con el enrutado, 5 tiradas: las 13 categorías PASS 5/5 salvo el falso negativo citado.
 
 ## 7. Pendiente
 

@@ -47,6 +47,22 @@ _FILE_COMMAND = re.compile(
 _REMEMBER = re.compile(r"^(?:jarvis\s+)?recuerda\s+que\s+(.{3,300})$")
 _DELEGATE = re.compile(r"^(?:jarvis\s+)?(?:encargale|encarga|pidele|pide|dile|mandale|manda)\s+a\s+(codex|claude(?:\s+code)?|hermes|open\s?claw)\s+que\s+\S")
 
+# Spoken names (normalized) -> mode.
+SPOKEN_MODES = {
+    "automatico": "automatic", "normal": "automatic",
+    "offline": "offline", "sin conexion": "offline", "sin red": "offline", "sin internet": "offline", "desconectado": "offline",
+    "local": "local_preferred", "local preferido": "local_preferred",
+    "maxima inteligencia": "max_intelligence", "inteligente": "max_intelligence", "maximo": "max_intelligence",
+    "minima latencia": "min_latency", "rapido": "min_latency", "maxima velocidad": "min_latency",
+    "minimo coste": "min_cost", "bajo coste": "min_cost", "ahorro": "min_cost", "economico": "min_cost",
+    "desarrollo": "development", "programacion": "development",
+}
+_ROUTING_MODE = re.compile(
+    r"^(?:jarvis\s+)?(?:(?:pon(?:te)?|cambia|activa|usa|pasa)\s+(?:a\s+|al\s+|en\s+|el\s+)?)?modo\s+("
+    + "|".join(sorted(SPOKEN_MODES, key=len, reverse=True)) + r")\s*$"
+    r"|^(?:jarvis\s+)?(?:en\s+)?que\s+modo\s+(?:estas|tienes|usas|llevas)\b"
+)
+
 
 # Ordered (pattern, tool, argument extractor, confidence[, defaults]). First match
 # wins. The optional 5th element is a constant-arguments dict merged into the
@@ -212,6 +228,15 @@ class FastCommandClassifier:
                            "request": raw[cue.end():].strip() if cue else raw},
                 confidence=0.95,
                 reason="matched deterministic pattern for delegate",
+            )
+        mode = _ROUTING_MODE.match(normalize(raw))
+        if mode is not None:
+            spoken = (mode.group(1) or "").strip()
+            return FastCommandMatch(
+                name="routing_mode",
+                arguments={"mode": SPOKEN_MODES.get(spoken, "")},
+                confidence=0.95,
+                reason="matched deterministic pattern for routing_mode",
             )
         url = _URL_COMMAND.search(raw)
         if url is not None:

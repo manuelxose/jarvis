@@ -28,6 +28,18 @@ export async function sendTaskControl(action: TaskAction, taskId: string, option
   return post({ action: `task.${action}`, task_id: taskId }, options)
 }
 
+/** Switch the Core's model routing mode; it applies from the next turn and the Core checks the mode again. */
+export async function sendRoutingMode(mode: string, options: ControlOptions = {}): Promise<void> {
+  if (!/^[a-z_]{1,24}$/.test(mode)) throw new Error('Control is unavailable.')
+  const core = typeof window === 'undefined' ? undefined : window.jarvisDesktop?.core
+  if (core?.routingMode && options.endpoint === undefined) {
+    const result = await core.routingMode(mode).catch(() => null)
+    if (!result || result.ok !== true) throw new Error(`Control request denied (${result && result.ok === false ? result.error : 'failed'}).`)
+    return
+  }
+  return post({ action: 'routing.mode', mode }, options)
+}
+
 type ControlOptions = { endpoint?: EventEndpoint | null; signal?: AbortSignal; fetchImpl?: typeof fetch; timeoutMs?: number }
 
 async function post(payload: Record<string, string>, options: ControlOptions): Promise<void> {

@@ -12,7 +12,7 @@ const commandProbe = require('./command-center-probe')
 const nativeVisualProbe = require('./visual-probe')
 const windowStateProbe = require('./window-state-probe')
 const nativeTrayProbe = require('./tray-probe')
-const { createCoreBridge } = require('./core-bridge')
+const { createCoreBridge, ROUTING_MODES } = require('./core-bridge')
 const { SHORTCUT_ACTIONS } = require('./shortcuts')
 const { buildTrayMenu, trayIcon } = require('./tray')
 const ROOT = path.resolve(__dirname, '..', '..')
@@ -854,6 +854,16 @@ function startDesktop(electron, options = {}) {
       if (!TASK_ACTIONS.includes(action) || typeof taskId !== 'string' || !/^[0-9a-f]{12}$/.test(taskId)) return { ok: false, error: 'unsupported action' }
       try {
         await coreBridge.task(action, taskId)
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, error: typeof error?.code === 'string' ? error.code.slice(0, 32) : 'failed' }
+      }
+    })
+    ipcMain.handle('core:routing-mode', async (event, mode) => {
+      if (!owned(event) || !coreBridge) return { ok: false, error: 'denied' }
+      if (!ROUTING_MODES.includes(mode)) return { ok: false, error: 'unsupported mode' }
+      try {
+        await coreBridge.routingMode(mode)
         return { ok: true }
       } catch (error) {
         return { ok: false, error: typeof error?.code === 'string' ? error.code.slice(0, 32) : 'failed' }

@@ -71,6 +71,7 @@ from jarvis.core.lifecycle import Supervisor
 from jarvis.core.state import RuntimeState
 from jarvis.observability.metrics import LatencyMetrics
 
+from .model_routing import RoutedModel
 from .planner import DesktopPlanner, VoiceConfirmer
 from .routing import Router
 from .turn_manager import TurnManager, TurnResult
@@ -205,6 +206,7 @@ def build_runtime(
     voice_clone: Any = None,
     signals: Optional[CoreSignals] = None,
     tasks: Any = None,
+    model: Any = None,
 ) -> JarvisRuntime:
     """Compose the runtime. ``use_fakes=True`` yields a fully-healthy offline runtime.
 
@@ -217,14 +219,15 @@ def build_runtime(
     """
     if use_fakes:
         return _build_fake_runtime(config, stt=fake_stt, signals=signals)
-    return _build_real_runtime(config, voice_clone=voice_clone, signals=signals, tasks=tasks)
+    return _build_real_runtime(config, voice_clone=voice_clone, signals=signals, tasks=tasks, model=model)
 
 
 def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals: Optional[CoreSignals] = None,
-                        tasks: Any = None) -> JarvisRuntime:
-    """``voice_clone``: a shared, externally managed QwenCloneTTS (daemon) or None."""
+                        tasks: Any = None, model: Any = None) -> JarvisRuntime:
+    """``voice_clone``: a shared, externally managed QwenCloneTTS (daemon) or None. ``model``: the daemon's
+    RoutedModel, so a routing mode and warm provider connections outlive a sleep; built here when omitted."""
     memory = _build_memory(config)
-    model = _build_model_chain(config)
+    model = model or _build_routed_model(config)
     hermes = HermesChildAdapter(
         list(config.hermes.command) if config.hermes.command else None,
         timeout_seconds=config.hermes.timeout_seconds,
@@ -432,6 +435,17 @@ def _build_model_chain(config: RuntimeConfig) -> ModelProvider:
     return ProviderChain(providers)
 
 
+def _build_routed_model(config: RuntimeConfig, *, persist: bool = True) -> RoutedModel:
+    """The same providers as _build_model_chain, grouped by routing tier and ordered per turn by the mode.
+    ``persist=False`` (benchmarks): the config's mode only, nothing read from or written to the data dir, no events."""
+    from jarvis.observability.event_hub import hub  # noqa: PLC0415
+
+    chain = _build_model_chain(config)
+    roles = [spec.role or ("local" if spec.kind == "ollama" else "conversation") for spec in config.models.providers]
+    return RoutedModel(zip(roles, chain.providers), mode=config.models.mode,
+                       store=_data_dir() / "routing_mode.json" if persist else None, publish=hub.publish if persist else None)
+
+
 def _ollama_options(spec: Any) -> dict[str, Any]:
     options = (spec.extra_body or {}).get("options")
     return dict(options) if isinstance(options, dict) else {}
@@ -503,7 +517,7 @@ def _model_diagnostics(
     Ollama probe so ``jarvis doctor`` reports truthfully without probing any
     cloud endpoint (D014).
     """
-    if not isinstance(model, ProviderChain):
+    if not isinstance(model, (ProviderChain, RoutedModel)):
         return {
             "provider_order": [],
             "providers": [],
@@ -718,7 +732,7 @@ def _real_health_components(
     audio_output: AudioOutputQueue,
 ) -> list[ManagedComponent]:
     def _model_report() -> HealthReport:
-        chain = model if isinstance(model, ProviderChain) else None
+        chain = model if isinstance(model, (ProviderChain, RoutedModel)) else None
         count = len(chain.providers) if chain else 0
         if not count:
             return HealthReport("fast model", HealthStatus.DEGRADED, "no model providers configured", required=False)

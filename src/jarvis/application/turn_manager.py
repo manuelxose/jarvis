@@ -33,6 +33,7 @@ from jarvis.core.turn import TurnCancelled
 from jarvis.observability.cost import ProviderRate, UsageRecord, build_turn_cost
 from jarvis.observability.tracing import InteractionTrace
 
+from .model_routing import MODES
 from .routing import RouteDecision, Router
 from .tasks import READ_ONLY, WAITING_APPROVAL, WORKSPACE_WRITE, TaskError, workspace_root
 
@@ -384,6 +385,10 @@ class TurnManager:
             response = self._delegate(str(arguments.get("agent", "")), str(arguments.get("request", "")))
             await self._speak_text(response, context)
             return response
+        if decision.command.name == "routing_mode":
+            response = self._routing_mode(str(decision.command.arguments.get("mode", "")))
+            await self._speak_text(response, context)
+            return response
         if decision.command.name == "remember":
             response = self._remember_fact(str(decision.command.arguments.get("fact", "")))
             await self._speak_text(response, context)
@@ -485,6 +490,15 @@ class TurnManager:
             return f"Tarea preparada para {label}. Espera su aprobación en el centro de mando, señor."
         return f"Encargado a {label}. Puede seguirlo en el centro de mando."
 
+    def _routing_mode(self, mode: str) -> str:
+        """«modo máxima inteligencia» switches for the next turn; an empty mode reports the current one."""
+        set_mode = getattr(self._model, "set_mode", None)
+        if set_mode is None:
+            return "No tengo modos de enrutado configurados, señor."
+        if not mode:
+            return f"Estoy en modo {MODES[self._model.mode][0]}, señor."
+        return f"Modo {set_mode(mode)} activado, señor."
+
     def _remember_fact(self, fact: str) -> str:
         if self._memory is None or not hasattr(self._memory, "remember"):
             return "No tengo memoria persistente disponible ahora mismo, señor."
@@ -518,7 +532,9 @@ class TurnManager:
 
     async def _handle_model(self, text: str, context: TurnContext, trace: InteractionTrace) -> str:
         prompt = await self._build_prompt(text, context)
-        return await self._speak_stream(self._model.generate(prompt, context), context, trace)
+        for_turn = getattr(self._model, "for_turn", None)  # RoutedModel: tier and mode decide the chain
+        model = for_turn(text, context) if for_turn is not None else self._model
+        return await self._speak_stream(model.generate(prompt, context), context, trace)
 
     async def _speak_stream(
         self, tokens: AsyncIterator[str], context: TurnContext, trace: InteractionTrace

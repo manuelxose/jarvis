@@ -38,7 +38,7 @@ Detalle y evidencias: `docs/architecture/adr-2026-12-11-inteligencia-hibrida.md`
   (acierta, tiene ingenio, no repite ejemplos). Verificado que `thinking: disabled` apaga el razonamiento.
 - **`qwen2.5:3b` en CPU, respaldo:** responde sin red; falla razonamiento simple, por eso no es el principal.
   En CPU porque la GPU (8 GB) ya tiene ~5 GB ocupados por la voz clonada.
-- **`deepseek-v4-pro`:** medido (TTFT p50 3,2 s), bueno, pero ninguna ruta lo usa todavía.
+- **`deepseek-v4-pro`, sin razonamiento, nivel 3 (R09):** 18/20 en preguntas de varios pasos frente a 13/20 de Flash, TTFT p50 1,0 s; solo para turnos que lo necesitan, según el modo de enrutado.
 
 ## 4. Reparto local / nube
 
@@ -100,7 +100,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 | `desktop` core-bridge/security/bootstrap | PASS — 173/173 (canal `core:task` nuevo) |
 | Playwright `tasks-module.spec.ts` (Chrome) | PASS — 1/1 |
 | Tarea real Codex y Hermes por el planificador | PASS — ver §5 |
-| R08: regresión completa y benchmark de inteligencia en español (13 categorías × 3) | Ver `docs/aceptacion-r08-2026-12-11.md`: 12 PASS, 1 PARTIAL (razonamiento multiturno) |
+| R08: regresión completa y benchmark de inteligencia en español (13 categorías × 3) | Ver `docs/aceptacion-r08-2026-12-11.md`: 13 PASS tras R09 (el razonamiento multiturno era PARTIAL con Flash solo) |
 
 ## 10. Seguridad
 
@@ -118,7 +118,6 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 - Modelos Qwen 3.5 2B/4B y `gemma3:4b` (no‑Qwen): **medidos** (`docs/bench/llm-2026-12-11-local.json`).
   Ninguno acierta «3 reuniones de 45 min desde las 9:30» y los rápidos necesitan la GPU de la voz, así que
   el respaldo local sigue siendo `qwen2.5:3b` en CPU. Qwen 3.5 0,8B y 9B no se midieron.
-- Enrutador por niveles con `deepseek-v4-pro`, modos (offline, mínima latencia, máxima inteligencia…): no hecho.
 - R07: Claude Code bloqueado hasta que el operador inicie sesión en su CLI; OpenClaw sin respuesta correcta mientras su cuenta rechace el modelo configurado; Hermes Agent de Nous no instalado (el «Hermes» es el agente local propio). Sin automatizaciones programadas (cron/disparadores): el planificador ejecuta tareas pedidas, no horarios. Sin aviso por voz al terminar una tarea. Transporte del VPS (WireGuard/Tailscale) y despliegue: pendientes de autorización.
 - Centro de mando: no rehecho; 23 módulos pedidos, varios siguen «planned». Paneles flotantes sin cambios.
 - Entrada de texto en la HUD: no hecha (el Core no tiene aún un comando de turno por texto).

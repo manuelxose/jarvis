@@ -285,6 +285,15 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await self.request(json.dumps(body).encode()))[0], 400)
         self.assertEqual([a for a, _ in self.actions], ["task.approve", "task.cancel", "task.pause", "task.resume"])
 
+    async def test_routing_mode_control_takes_only_a_known_mode(self):
+        status, _ = await self.request(json.dumps({"action": "routing.mode", "mode": "offline"}).encode())
+        self.assertEqual(status, 202)
+        for body in ({"action": "routing.mode"}, {"action": "routing.mode", "mode": "turbo"}, {"action": "routing.mode", "mode": 1}, {"action": "routing.mode", "mode": ["offline"]},
+                     {"action": "routing.mode", "mode": "offline", "x": 1}, {"action": "routing.mode", "task_id": "0123456789ab"}):
+            with self.subTest(body=body):
+                self.assertEqual((await self.request(json.dumps(body).encode()))[0], 400)
+        self.assertEqual(self.actions, [("routing.mode", "offline")])
+
     async def test_invalid_requests_never_dispatch(self):
         cases = [
             {"token": None}, {"token": "wrong"}, {"token": TOKEN, "headers": b"X-Jarvis-Token: duplicate\r\n"},
