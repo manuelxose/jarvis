@@ -220,6 +220,30 @@ class PolicyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row["exit_code"] for row in history], [3, 3])  # newest first, for the Command Center
         self.assertGreaterEqual(history[0]["at"], history[1]["at"])
 
+    async def test_run_command_publishes_its_output_while_it_runs(self):
+        from jarvis.observability.event_hub import hub
+
+        (self.env.project / "slow.py").write_text(
+            "import sys, time\nprint('first', flush=True)\nprint('token=sk-hunter2', flush=True)\ntime.sleep(1.2)\n"
+            "print('x' * 1000)\nsys.stdout.write('no newline')\n")
+        events = []
+        unsubscribe = hub.subscribe(lambda event: events.append(event) if event["name"] == "command.output" else None)
+        try:
+            result = await self.env.run("run_command", {"command": [sys.executable, "slow.py"], "cwd": str(self.env.project)})
+        finally:
+            unsubscribe()
+        self.assertTrue(result.ok)
+        self.assertEqual(len({e["run_id"] for e in events}), 1)
+        self.assertEqual((events[0]["lines"], events[0]["done"]), ([], False))  # announced before any output
+        early = [line for e in events if not e["done"] for line in e["lines"]]
+        self.assertEqual(early[:2], ["first", "[oculto: parece una credencial]"])  # before the command ended
+        lines = [line for e in events for line in e["lines"]]
+        self.assertEqual(len(lines[2]), 400)
+        self.assertEqual(lines[3], "no newline")
+        self.assertEqual((events[-1]["done"], events[-1]["exit_code"]), (True, 0))
+        self.assertNotIn("hunter2", json.dumps(events))
+        self.assertIn("no newline", self.env.memory.get("last_command")["tail"])
+
 
 class CmdShimTests(unittest.IsolatedAsyncioTestCase):
     async def test_cmd_shim_refuses_arguments_cmd_exe_would_interpret(self):

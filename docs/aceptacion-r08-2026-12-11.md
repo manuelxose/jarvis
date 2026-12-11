@@ -275,6 +275,20 @@ Quinto tramo, permisos y aprobaciones (20):
   sesión audible autorizada.
 - Pruebas de escritorio: 240 correctas y los mismos 14 fallos previos de `visual-probe` que sin el cambio.
 
+Sexto tramo, Terminals en directo (12):
+
+- `run_command` lee la salida a medida que llega, en vez de esperar al final, y la publica como `command.output`:
+  un primer evento al arrancar, tandas cada medio segundo (o de 50 líneas) y uno final con el código de salida
+  (`null` si se cortó por tiempo o cancelación). Terminals la muestra en «En directo» con «en curso», «correcto»,
+  «código N» o «interrumpido», para los 5 últimos comandos que la ventana vio.
+- Las líneas que parecen una credencial se ocultan antes de publicarse, y las de más de 400 caracteres se cortan.
+  El evento queda fuera del registro JSONL.
+- Además, el Core ya no guarda en memoria toda la salida de un comando largo: solo las 200 últimas líneas. Antes
+  la guardaba entera.
+- Verificado con una prueba de Python que lanza un script real (las líneas llegan antes de que acabe, la credencial
+  no sale, la última línea sin salto se conserva) y con la prueba en Chrome con un puente simulado. **No verificado
+  en vivo:** un comando real solo se lanza desde un turno de voz.
+
 ## 7. Pendiente
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.

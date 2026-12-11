@@ -189,6 +189,18 @@ export interface RoutingState extends JarvisEventEnvelope {
 
 export interface ProcessRow { readonly pid: number; readonly name: string; readonly cpu_percent: number | null; readonly rss: number }
 
+/** A run_command's output while it runs, in batches; the first has no lines, the last has done and exit_code. */
+export interface CommandOutput extends JarvisEventEnvelope {
+  readonly name: 'command.output'
+  readonly run_id: string
+  readonly command: string
+  readonly cwd: string
+  readonly lines: readonly string[]
+  readonly done: boolean
+  /** Null while running, and when the command was killed (timeout or cancelled). */
+  readonly exit_code: number | null
+}
+
 /** A risky tool waits for the owner's yes, by voice or from the Command Center, until expires_at (epoch seconds). */
 export interface ApprovalPending extends JarvisEventEnvelope {
   readonly name: 'approval.pending'
@@ -334,6 +346,7 @@ export type JarvisEvent =
   | RecordsSnapshot
   | ApprovalPending
   | ApprovalResolved
+  | CommandOutput
   | CoreSignal
   | CoreSnapshot
   | SystemMetrics
@@ -364,6 +377,7 @@ export const JARVIS_EVENT_NAMES = [
   'records.snapshot',
   'approval.pending',
   'approval.resolved',
+  'command.output',
   'core.signal',
   'core.snapshot',
   'system.metrics',

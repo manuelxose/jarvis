@@ -12,9 +12,12 @@ validation, risk classification and file operations are tested on any OS.
 from __future__ import annotations
 
 import asyncio
+import codecs
+import collections
 import datetime
 import fnmatch
 import json
+import logging
 import os
 import re
 import shlex
@@ -32,6 +35,7 @@ from jarvis.core.contracts import TurnContext
 
 from .gateway import Risk, Tool, ToolResult
 
+logger = logging.getLogger("jarvis.tools.desktop")
 _IS_WINDOWS = sys.platform == "win32"
 COMMAND_HISTORY = 10  # run_command results kept in the desktop context for the Command Center
 _NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if _IS_WINDOWS else {}
@@ -672,13 +676,15 @@ class RunCommandTool(_FileTool):
             resolved, *argv[1:], cwd=str(cwd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, **_NO_WINDOW
         )
         timeout = float(arguments.get("timeout_seconds") or 300)
+        live = _LiveOutput(" ".join(argv), str(cwd))
         try:
-            output, _ = await asyncio.wait_for(self._communicate(process, context), timeout)
+            lines = await asyncio.wait_for(self._read(process, context, live), timeout)
         except (asyncio.TimeoutError, asyncio.CancelledError):
             await asyncio.to_thread(_kill_tree, process.pid)
+            live.finish(None)
             raise
-        text = output.decode("utf-8", errors="replace")
-        tail = "\n".join(text.strip().splitlines()[-40:])
+        live.finish(process.returncode)
+        tail = "\n".join("\n".join(lines).strip().splitlines()[-40:])
         record = {"argv": argv, "cwd": str(cwd), "exit_code": process.returncode, "tail": tail[-4000:]}
         history = [{**record, "at": round(time.time(), 3)}, *(self.memory.get("commands") or [])][:COMMAND_HISTORY]
         self.memory.remember(last_command=record, commands=history, last_project=str(cwd))
@@ -687,14 +693,81 @@ class RunCommandTool(_FileTool):
         return ToolResult(say, record, ok=ok)
 
     @staticmethod
-    async def _communicate(process: asyncio.subprocess.Process, context: TurnContext) -> tuple[bytes, bytes]:
-        task = asyncio.ensure_future(process.communicate())
-        while not task.done():
+    async def _read(process: asyncio.subprocess.Process, context: TurnContext, live: "_LiveOutput") -> list[str]:
+        """Read the output as it comes, handing lines to *live*; only the last lines are kept (it can be huge)."""
+        assert process.stdout is not None
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        kept: collections.deque[str] = collections.deque(maxlen=200)
+        partial = ""
+        while True:
             if context.cancellation.cancelled:  # explicit "cancel the operation"
-                task.cancel()
                 raise asyncio.CancelledError
-            await asyncio.wait({task}, timeout=0.2)
-        return task.result()
+            try:  # a timed-out read consumes nothing: the bytes wait in the stream buffer
+                chunk = await asyncio.wait_for(process.stdout.read(65536), 0.2)
+            except asyncio.TimeoutError:
+                live.flush_if_due()
+                continue
+            if not chunk:
+                break
+            *complete, partial = (partial + decoder.decode(chunk)).replace("\r\n", "\n").split("\n")
+            kept.extend(complete)
+            live.add(complete)
+        rest = partial + decoder.decode(b"", final=True)
+        if rest:
+            kept.append(rest)
+            live.add([rest])
+        await process.wait()
+        return list(kept)
+
+
+class _LiveOutput:
+    """Publishes a running command's output for the Command Center (command.output), in batches.
+
+    Lines that look like a credential are hidden before they leave the tool; long lines are cut. The event stays out
+    of the JSONL log (apps/daemon.py).
+    """
+
+    BATCH_SECONDS = 0.5
+    BATCH_LINES = 50
+    LINE_CHARS = 400
+
+    def __init__(self, command: str, cwd: str) -> None:
+        from jarvis.adapters.memory.store import looks_secret  # noqa: PLC0415
+        from jarvis.observability.event_hub import hub  # noqa: PLC0415
+
+        self._looks_secret, self._publish = looks_secret, hub.publish
+        self.run_id = os.urandom(6).hex()
+        self._fields = {"run_id": self.run_id, "command": command[:300], "cwd": cwd[:300]}
+        self._batch: list[str] = []
+        self._sent_at = time.monotonic()
+        self._send([], done=False, exit_code=None)
+
+    def add(self, lines: list[str]) -> None:
+        for line in lines:
+            line = "[oculto: parece una credencial]" if self._looks_secret(line) else line
+            self._batch.append(line if len(line) <= self.LINE_CHARS else line[: self.LINE_CHARS - 1] + "…")
+            if len(self._batch) >= self.BATCH_LINES:
+                self._flush()
+        self.flush_if_due()
+
+    def flush_if_due(self) -> None:
+        if self._batch and time.monotonic() - self._sent_at >= self.BATCH_SECONDS:
+            self._flush()
+
+    def finish(self, exit_code: Optional[int]) -> None:
+        batch, self._batch = self._batch, []
+        self._send(batch, done=True, exit_code=exit_code)
+
+    def _flush(self) -> None:
+        batch, self._batch = self._batch, []
+        self._send(batch, done=False, exit_code=None)
+
+    def _send(self, lines: list[str], *, done: bool, exit_code: Optional[int]) -> None:
+        self._sent_at = time.monotonic()
+        try:
+            self._publish("command.output", **self._fields, lines=lines, done=done, exit_code=exit_code)
+        except Exception:  # noqa: BLE001 - the window is optional; the command is not
+            logger.debug("command.output not published", exc_info=True)
 
 
 def _program(name: str) -> str:

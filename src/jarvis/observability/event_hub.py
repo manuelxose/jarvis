@@ -54,6 +54,10 @@ SCHEMAS: dict[str, dict[str, tuple[type, ...]]] = {
     # commands, so kept out of the JSONL log
     "approval.pending": {"approval_id": (str,), "tool": (str,), "description": (str,), "expires_at": _NUM},
     "approval.resolved": {"approval_id": (str,), "approved": (bool,), "via": (str,)},
+    # a run_command's output while it runs, in batches; exit_code is set once done (null if killed). Output: kept
+    # out of the JSONL log
+    "command.output": {"run_id": (str,), "command": (str,), "cwd": (str,), "lines": (list,), "done": (bool,),
+                       "exit_code": (int, type(None))},
     "model.route": {"trace_id": (str,), "mode": (str,), "tier": (str,), "order": (list,), "reason": (str,)},
     "routing.state": {"mode": (str,), "modes": (list,), "roles": (dict,), "last": (dict, type(None))},
     # Command Center records: spend, tool audit, remembered facts, processes, window titles and repositories

@@ -1,4 +1,6 @@
 /** Command Center records the Core keeps on disk: remembered facts, cloud spend, tool audit and busy processes. */
+import { useEffect, useRef } from 'react'
+import type { CommandRun } from '../app/useJarvisEvents'
 import { EmptyState } from '../components/data/EmptyState'
 import { Badge } from '../components/foundations/Badge'
 import { Panel } from '../components/layout/Panel'
@@ -263,13 +265,45 @@ export function CodingAgentsModule({ records }: Props) {
   )
 }
 
-export function TerminalsModule({ records }: Props) {
-  if (!records) return <Panel title="Terminals"><EmptyState title="Sin datos de terminales" description={WAITING} /></Panel>
+function runBadge(run: CommandRun) {
+  if (!run.done) return <Badge tone="warning">en curso</Badge>
+  if (run.exitCode === null) return <Badge tone="danger">interrumpido</Badge>
+  return <Badge tone={run.exitCode === 0 ? 'success' : 'danger'}>{run.exitCode === 0 ? 'correcto' : `código ${run.exitCode}`}</Badge>
+}
+
+function LiveOutput({ lines }: { lines: readonly string[] }) {
+  const ref = useRef<HTMLPreElement>(null)
+  useEffect(() => { if (ref.current) ref.current.scrollTop = ref.current.scrollHeight }, [lines])
+  return <pre ref={ref} className={styles.mono} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0, maxHeight: 240, overflow: 'auto' }}>{lines.join('\n') || '(sin salida todavía)'}</pre>
+}
+
+/** Commands this window saw run, with their output as it arrived: the running one first. */
+function LiveRuns({ runs }: { runs: readonly CommandRun[] }) {
+  if (!runs.length) return null
+  return (
+    <section className={styles.stack} aria-label="En directo">
+      <p className={styles.name} style={{ margin: 0 }}>En directo</p>
+      {runs.map(run => (
+        <div key={run.runId} className={styles.stack}>
+          <p style={{ margin: 0 }}>
+            <span className={styles.mono}>{run.command}</span>{' '}{runBadge(run)}
+            {' '}<span className={styles.note}>{when(run.startedAt)} · {run.cwd}</span>
+          </p>
+          <LiveOutput lines={run.lines} />
+        </div>
+      ))}
+    </section>
+  )
+}
+
+export function TerminalsModule({ records, runs }: Props & { runs: readonly CommandRun[] }) {
+  if (!records) return <Panel title="Terminals"><div className={styles.stack}><LiveRuns runs={runs} /><EmptyState title="Sin datos de terminales" description={WAITING} /></div></Panel>
   const terminals = records.development.terminals
   if (!terminals) return <Panel title="Terminals"><EmptyState title="No disponible" description="Este Core es anterior al módulo de terminales; reinicia Jarvis." /></Panel>
   return (
     <Panel title="Terminals">
       <div className={styles.stack}>
+        <LiveRuns runs={runs} />
         <section className={styles.stack} aria-label="Comandos de Jarvis">
           <p className={styles.name} style={{ margin: 0 }}>Comandos que ha ejecutado Jarvis</p>
           {terminals.commands.length ? terminals.commands.map(row => (

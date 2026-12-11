@@ -45,6 +45,8 @@ export interface ModuleContext {
   records: RecordsSnapshot | null
   /** The confirmation the Core is waiting for (approval.pending) and the last answer. */
   approval: JarvisEventsState['approval']
+  /** Commands Jarvis ran while this window listened, with their output as it came (command.output). */
+  commands: JarvisEventsState['commands']
 }
 
 export interface ModuleDefinition {
@@ -170,9 +172,9 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'terminals', name: 'Terminals', description: 'Commands Jarvis ran with their output, and the terminal windows open now.', icon: 'development', category: 'Operations',
     presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [520, 620], permissions: [],
-    serviceDependencies: ['records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
-    statusNote: 'Live from the Core: the last ten commands Jarvis ran, with exit code and the last 40 lines of output (lines that look like a credential are hidden), and the terminal windows open, every 10 s. Terminals Jarvis did not start show only their title: their output cannot be read from outside. Missing: following a command while it runs.', roadmap: '§8.4 Terminals', nav: true,
-    render: ({ records }) => <TerminalsModule records={records} />,
+    serviceDependencies: ['command.output', 'records.snapshot'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live from the Core: a command Jarvis is running, with its output as it comes (every half second); the last ten it ran, with exit code and the last 40 lines; and the terminal windows open, every 10 s. Lines that look like a credential are hidden. Terminals Jarvis did not start show only their title: their output cannot be read from outside.', roadmap: '§8.4 Terminals', nav: true,
+    render: ({ records, commands }) => <TerminalsModule records={records} runs={commands} />,
   },
   {
     id: 'remote', name: 'Remote', description: 'The remote execution node (the VPS).', icon: 'system', category: 'Operations',
@@ -289,8 +291,8 @@ export function show(id: string, mode: PresentationMode = 'embedded'): void {
 
 /** Live data for whichever window renders modules: its own Core subscription plus the history the shell kept. */
 export function useModuleContext(): ModuleContext {
-  const { status, host, core, activity: live, turns, tasks, routing, records, approval } = useJarvisEvents()
+  const { status, host, core, activity: live, turns, tasks, routing, records, approval, commands } = useJarvisEvents()
   const { recent } = useDesk()
   const activity = useMemo(() => mergeActivity(recent.filter(isActivity), live), [recent, live])
-  return { core, host, status, activity, turns, tasks, routing, records, approval }
+  return { core, host, status, activity, turns, tasks, routing, records, approval, commands }
 }

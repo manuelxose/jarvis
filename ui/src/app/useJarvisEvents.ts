@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AssistantState } from '../components/foundations/StatusIndicator'
-import type { ApprovalPending, ApprovalResolved, ConversationTurn, JarvisEvent, RecordsSnapshot, RoutingState, TasksSnapshot } from '../protocol/events'
+import type { ApprovalPending, ApprovalResolved, CommandOutput, ConversationTurn, JarvisEvent, RecordsSnapshot, RoutingState, TasksSnapshot } from '../protocol/events'
 import { foldOrbSignal, INITIAL_SIGNAL } from '../components/jarvis/orb/orbModel'
 import { getLaunchEndpoint } from '../services/endpoint'
 import { createSseTransport } from '../services/sse-transport'
@@ -31,6 +31,27 @@ export interface JarvisEventsState {
   records: RecordsSnapshot | null
   /** The confirmation the Core is waiting for, or null; the last answer stays until the next question. */
   approval: { pending: ApprovalPending | null; last: ApprovalResolved | null }
+  /** Commands Jarvis ran while this window listened, newest first, with their output so far (command.output). */
+  commands: readonly CommandRun[]
+}
+export interface CommandRun {
+  readonly runId: string
+  readonly command: string
+  readonly cwd: string
+  readonly startedAt: number
+  readonly lines: readonly string[]
+  readonly done: boolean
+  readonly exitCode: number | null
+}
+const COMMAND_RUNS = 5
+const RUN_LINES = 200
+
+function foldCommand(runs: readonly CommandRun[], event: CommandOutput): readonly CommandRun[] {
+  const known = runs.find(run => run.runId === event.run_id)
+  const run: CommandRun = known
+    ? { ...known, lines: [...known.lines, ...event.lines].slice(-RUN_LINES), done: event.done, exitCode: event.exit_code }
+    : { runId: event.run_id, command: event.command, cwd: event.cwd, startedAt: event.ts, lines: event.lines.slice(-RUN_LINES), done: event.done, exitCode: event.exit_code }
+  return [run, ...runs.filter(other => other.runId !== event.run_id)].slice(0, COMMAND_RUNS)
 }
 export type JarvisEventsResult = JarvisEventsState & { core: VisualCoreSource }
 
@@ -41,6 +62,7 @@ function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsSta
   if (event.name === 'tasks.snapshot') return { ...prev, tasks: event }
   if (event.name === 'routing.state') return { ...prev, routing: event }
   if (event.name === 'records.snapshot') return { ...prev, records: event }
+  if (event.name === 'command.output') return { ...prev, commands: foldCommand(prev.commands, event) }
   if (event.name === 'approval.pending') return { ...prev, approval: { pending: event, last: null } }
   if (event.name === 'approval.resolved') {
     return { ...prev, approval: { pending: prev.approval.pending?.approval_id === event.approval_id ? null : prev.approval.pending, last: event } }
@@ -68,6 +90,7 @@ function applyStatus(prev: JarvisEventsState, status: ConnectionStatus): JarvisE
     next.speaking = INITIAL_SIGNAL.speaking
     next.host = [] // old numbers must not pass for live ones
     next.approval = { pending: null, last: prev.approval.last } // a question nobody can answer now is not shown
+    next.commands = prev.commands.filter(run => run.done) // how a running one ends is unknown from here
   }
   return next
 }
@@ -85,6 +108,7 @@ export function useJarvisEvents(): JarvisEventsResult {
     routing: null,
     records: null,
     approval: { pending: null, last: null },
+    commands: [],
   }))
   // Standby profile: decorative CSS motion pauses while Jarvis rests. Measured on a 1748x1090 Command Center at 1.5x:
   // those animations alone took ~30 % of a core (opaque) to ~70 % (true-alpha), since each step recomposes the window.

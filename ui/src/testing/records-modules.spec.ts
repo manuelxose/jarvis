@@ -65,6 +65,9 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
           const pending = { v: 1, name: 'approval.pending', ts: 1, mono_ms: 3, approval_id: '0123456789ab', tool: 'run_command', description: 'ejecutar «git push» en C:\\work\\jarvis', expires_at: Date.now() / 1000 + 600 }
           ;(window as unknown as { answers: unknown[] }).answers = []
           ;(window as unknown as { emitPending: () => void }).emitPending = () => cb(pending)
+          const output = (lines: string[], done: boolean, exit_code: number | null) => ({ v: 1, name: 'command.output', ts: 1765449995, mono_ms: 5, run_id: 'aaaaaaaaaaaa', command: 'npm run build', cwd: 'C:\\work\\web', lines, done, exit_code })
+          ;(window as unknown as { emitOutput: (step: number) => void }).emitOutput = step =>
+            cb(step === 0 ? output([], false, null) : step === 1 ? output(['vite building…', '✓ 12 modules'], false, null) : output(['built in 1.2s'], true, 0))
           ;(window as unknown as { emitResolved: () => void }).emitResolved = () => cb({ v: 1, name: 'approval.resolved', ts: 2, mono_ms: 4, approval_id: '0123456789ab', approved: true, via: 'window' })
           return () => {}
         },
@@ -119,6 +122,17 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
   await commands.getByText('npm test').click()
   await expect(commands).toContainText('FAIL src/a.test.ts')
   await expect(page.getByRole('region', { name: 'Terminales abiertas' })).toContainText('Windows Terminal')
+  await expect(page.getByRole('region', { name: 'En directo' })).toHaveCount(0)
+  const emit = (step: number) => page.evaluate(s => (window as unknown as { emitOutput: (step: number) => void }).emitOutput(s), step)
+  await emit(0)
+  await emit(1)
+  const live = page.getByRole('region', { name: 'En directo' })
+  await expect(live).toContainText('npm run build')
+  await expect(live).toContainText('en curso')
+  await expect(live).toContainText('✓ 12 modules')
+  await emit(2)
+  await expect(live).toContainText('correcto')
+  await expect(live.locator('pre')).toHaveText('vite building…\n✓ 12 modules\nbuilt in 1.2s')
 
   await nav('Remote')
   await expect(page.getByRole('region', { name: 'Remote' })).toContainText('Planned')
