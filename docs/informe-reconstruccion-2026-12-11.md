@@ -97,7 +97,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 - `calculate` no usa `eval`: AST con lista blanca de operadores, exponentes acotados (prueba de inyección incluida).
 - El texto de la conversación viaja al escritorio por el puente autenticado existente y **no** se escribe en `logs/events.jsonl`.
 - El nuevo IPC `overlay:drag` pasa por `owned()` y solo acepta `'start' | 'end'`; la prueba de seguridad lo enumera.
-- La memoria rechaza contenidos con aspecto de credencial; «recuerda que mi password es…» responde que no lo guarda.
+- La memoria rechaza contenidos con aspecto de credencial; «recuerda que mi password es…» responde que no lo guarda, y esa frase tampoco entra en el historial de sesión (que viaja a la nube en turnos posteriores) ni en el evento `conversation.turn` de la interfaz.
 
 ## 11. Limitaciones pendientes (honestas)
 
