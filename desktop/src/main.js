@@ -25,6 +25,9 @@ const INTERACTIVE_AT = `(x, y) => {
     !region.closest('[hidden], [inert], [aria-hidden="true"]') && getComputedStyle(region).visibility === 'visible')
 }`
 const CORE_ACTIONS = ['activate', 'sleep']
+// Built from the reactor render by scripts/build-icons.mjs.
+const APP_ICON = path.join(__dirname, '..', 'assets', 'jarvis.ico')
+const SNAP_PX = 16
 const MOUNT_CHECK ="Boolean(document.getElementById('root')?.childElementCount)"
 
 function parseControlPort(value) {
@@ -82,7 +85,7 @@ function startDesktop(electron, options = {}) {
   const recent = [] // agent and command events, for windows opened after they happened
   // The one place a window is constructed: every renderer gets the same isolation, whatever it shows.
   function newWindow(options) {
-    return new BrowserWindow({ ...options, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: process.env.JARVIS_DESKTOP_DEVTOOLS === '1' } })
+    return new BrowserWindow({ icon: APP_ICON, ...options, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: process.env.JARVIS_DESKTOP_DEVTOOLS === '1' } })
   }
   let desk = deskModel.sanitizeDesk(null), deskTimer, palettePending = false
   function broadcast(channel, payload, except) {
@@ -164,6 +167,25 @@ function startDesktop(electron, options = {}) {
   // cursor moved over the overlay, or every 15 ticks (content can change under a resting
   // cursor). The poll stops while the overlay is hidden; show() restarts it.
   let tracking = false
+  // Moving the companion: -webkit-app-region cannot drag a window that toggles setIgnoreMouseEvents
+  // on Windows, so the renderer reports where the drag starts and ends and this process moves it.
+  let overlayDrag = null
+  function overlayDragTo(phase) {
+    const win = windows.get('overlay')
+    if (!win || win.isDestroyed()) { overlayDrag = null; return }
+    if (phase === 'start') {
+      const point = screen.getCursorScreenPoint(), at = win.getBounds()
+      overlayDrag = { x: point.x - at.x, y: point.y - at.y }
+      return
+    }
+    if (!overlayDrag) return
+    overlayDrag = null
+    const at = win.getBounds()
+    const area = screen.getDisplayMatching(at).workArea
+    const snap = (value, low, high) => Math.abs(value - low) <= SNAP_PX ? low : Math.abs(value - high) <= SNAP_PX ? high : value
+    win.setPosition(snap(at.x, area.x, area.x + area.width - at.width), snap(at.y, area.y, area.y + area.height - at.height))
+    persist('overlay', win)
+  }
   function trackCursor(win) {
     if (tracking || typeof screen.getCursorScreenPoint !== 'function') return
     tracking = true
@@ -173,7 +195,9 @@ function startDesktop(electron, options = {}) {
       try {
         const point = screen.getCursorScreenPoint(), box = win.getContentBounds()
         const x = Math.round(point.x - box.x), y = Math.round(point.y - box.y)
-        if (x < 0 || y < 0 || x >= box.width || y >= box.height) { setInteractive(win, false); last = '' }
+        // The window follows the cursor, so it stays under it and keeps receiving the pointerup that ends the drag.
+        if (overlayDrag) { win.setPosition(point.x - overlayDrag.x, point.y - overlayDrag.y); setInteractive(win, true) }
+        else if (x < 0 || y < 0 || x >= box.width || y >= box.height) { setInteractive(win, false); last = '' }
         else if (`${x},${y}` !== last || ++resting >= 15) {
           last = `${x},${y}`
           resting = 0
@@ -234,6 +258,7 @@ function startDesktop(electron, options = {}) {
     win.show()
     if (stopping || win.isDestroyed()) return
     if (host === 'overlay') {
+      overlayDrag = null
       setInteractive(win, false)
       trackCursor(win)
       const at = win.getBounds()
@@ -339,7 +364,7 @@ function startDesktop(electron, options = {}) {
       }
       void observeMount()
     })
-    win.on('move', () => persist(host, win))
+    win.on('move', () => { if (!(overlay && overlayDrag)) persist(host, win) })
     win.on('resize', () => persist(host, win))
     win.on('close', event => {
       if (stopping || smoke) return
@@ -798,8 +823,12 @@ function startDesktop(electron, options = {}) {
     ipcMain.on('overlay:set-interactive', (event, interactive) => {
       if (!stopping && owned(event, true) && typeof interactive === 'boolean') {
         const win = windows.get('overlay')
+        if (overlayDrag && !interactive) return // a fast drag can outrun the hit-test; the drag owns the window
         if (!interactive || (win.isVisible() && modeManager.getMode().startsWith('OVERLAY_'))) setInteractive(win, interactive)
       }
+    })
+    ipcMain.on('overlay:drag', (event, phase) => {
+      if (!stopping && owned(event, true) && (phase === 'start' || phase === 'end')) overlayDragTo(phase)
     })
     ipcMain.on('overlay:move-to', (event, payload) => {
       if (!owned(event, true) || !payload || typeof payload !== 'object' || Array.isArray(payload)) return
@@ -872,6 +901,8 @@ function startDesktop(electron, options = {}) {
     if (probe || centerProbe || windowProbe || visualProbe) app.commandLine.appendSwitch('force-device-scale-factor', '1')
     if (visualProbe) app.commandLine.appendSwitch('force-prefers-reduced-motion')
     if (!app.requestSingleInstanceLock()) { mark('duplicate-instance'); quit(); return { requestMode, quit } }
+    // One stable identity, so the taskbar groups Jarvis under the reactor icon and not under electron.exe.
+    if (typeof app.setAppUserModelId === 'function') app.setAppUserModelId('com.manuelxose.jarvis')
     app.on('second-instance', () => {
       if (stopping || smoke) return
       const visible = [...windows.values()].find(win => !win.isDestroyed() && win.isVisible())

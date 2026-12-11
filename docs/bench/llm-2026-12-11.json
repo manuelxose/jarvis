@@ -1,0 +1,206 @@
+{
+ "date": "2026-12-11",
+ "runs": 2,
+ "candidates": {
+  "deepseek-flash": {
+   "model": "deepseek-flash",
+   "ttft_p50_ms": 702.0,
+   "results": {
+    "charla": {
+     "ttft_ms": [
+      625,
+      854
+     ],
+     "total_ms": [
+      782,
+      1111
+     ],
+     "answer": "Todo en orden por aquí, señor. El día transcurre sin sobresaltos, que es como prefiero que transcurra."
+    },
+    "razonamiento": {
+     "ttft_ms": [
+      679,
+      608
+     ],
+     "total_ms": [
+      911,
+      750
+     ],
+     "answer": "A las once y cuarenta y cinco, señor."
+    },
+    "ingenio": {
+     "ttft_ms": [
+      725,
+      750
+     ],
+     "total_ms": [
+      1100,
+      1117
+     ],
+     "answer": "Un fin de semana para reescribir un backend entero es optimista, señor. Le sugeriría empezar por un módulo y medir antes de comprometer el resto."
+    },
+    "contexto": {
+     "ttft_ms": [
+      497,
+      913
+     ],
+     "total_ms": [
+      962,
+      1329
+     ],
+     "answer": "El primero sería la latencia y la calidad de los datos de mercado: un precio desfasado o un hueco en la alimentación puede ejecutar una orden que nunca debió existir, y eso ningún control de riesgo posterior lo corrige."
+    }
+   }
+  },
+  "deepseek-v4-pro": {
+   "model": "deepseek-v4-pro",
+   "ttft_p50_ms": 3152.5,
+   "results": {
+    "charla": {
+     "ttft_ms": [
+      2571,
+      1941
+     ],
+     "total_ms": [
+      2636,
+      2164
+     ],
+     "answer": "Todo en orden, señor. Los sistemas siguen estables y sin sobresaltos."
+    },
+    "razonamiento": {
+     "ttft_ms": [
+      2387,
+      1827
+     ],
+     "total_ms": [
+      2476,
+      2051
+     ],
+     "answer": "Termina a las 11:45, señor, si no hay pausas entre una y otra."
+    },
+    "ingenio": {
+     "ttft_ms": [
+      5228,
+      3734
+     ],
+     "total_ms": [
+      5576,
+      4145
+     ],
+     "answer": "Una decisión audaz, señor. Le sugiero asegurar una rama limpia y un suministro de café a la altura, porque reescribir un backend completo en dos días suele ser optimista incluso para Rust."
+    },
+    "contexto": {
+     "ttft_ms": [
+      6059,
+      3739
+     ],
+     "total_ms": [
+      6570,
+      3984
+     ],
+     "answer": "Vigilaría primero la integridad de la ejecución de órdenes, señor. Ahí un desfase de milisegundos o una orden duplicada cuesta más que cualquier fallo de modelo."
+    }
+   }
+  },
+  "qwen2.5-3b-cpu": {
+   "model": "qwen2.5:3b-instruct",
+   "ttft_p50_ms": 209.5,
+   "results": {
+    "charla": {
+     "ttft_ms": [
+      319,
+      100
+     ],
+     "total_ms": [
+      1971,
+      622
+     ],
+     "answer": "Todo continua como siempre, señor."
+    },
+    "razonamiento": {
+     "ttft_ms": [
+      803,
+      98
+     ],
+     "total_ms": [
+      1995,
+      1276
+     ],
+     "answer": "Terminarás las reuniones a las 11:15."
+    },
+    "ingenio": {
+     "ttft_ms": [
+      582,
+      97
+     ],
+     "total_ms": [
+      2497,
+      2047
+     ],
+     "answer": "Una decisión audaz, señor. Le sugeriría guardar una copia antes, por si la audacia no bastara."
+    },
+    "contexto": {
+     "ttft_ms": [
+      587,
+      94
+     ],
+     "total_ms": [
+      2206,
+      4392
+     ],
+     "answer": "Un riesgo técnico importante para un bot de trading sería la vulnerabilidad a ataques de fuerza bruta. Si bien es importante mantener las contraseñas seguras, también sería prudente vigilar que no se utilicen claves fáciles de adivinar."
+    }
+   }
+  },
+  "qwen2.5-3b-gpu": {
+   "model": "qwen2.5:3b-instruct",
+   "ttft_p50_ms": 45.5,
+   "results": {
+    "charla": {
+     "ttft_ms": [
+      53,
+      31
+     ],
+     "total_ms": [
+      157,
+      280
+     ],
+     "answer": "Todo continúa normalmente, señor. ¿Tiene algo en mente para hoy?"
+    },
+    "razonamiento": {
+     "ttft_ms": [
+      60,
+      32
+     ],
+     "total_ms": [
+      257,
+      329
+     ],
+     "answer": "Terminarás las reuniones a las 11:00."
+    },
+    "ingenio": {
+     "ttft_ms": [
+      57,
+      37
+     ],
+     "total_ms": [
+      581,
+      837
+     ],
+     "answer": "Una decisión audaz, señor. Le sugeriría guardar una copia antes, por si la audacia no bastara."
+    },
+    "contexto": {
+     "ttft_ms": [
+      61,
+      38
+     ],
+     "total_ms": [
+      541,
+      2163
+     ],
+     "answer": "Es un proyecto ambicioso, señor. Vigilaría principalmente el rendimiento y la consistencia de los algoritmos de trading. También supervisarías la integridad de la implementación de Krypt para evitar vulnerabilidades en código que pudieran ser explotadas. Los sistemas de seguridad contra ataques de fuerza bruta y de falsificación de datos serían otros puntos de vigilancia prioritarios."
+    }
+   }
+  }
+ }
+}

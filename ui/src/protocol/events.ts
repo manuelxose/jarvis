@@ -116,6 +116,16 @@ export interface TurnCost extends JarvisEventEnvelope {
   readonly total_usd: number
 }
 
+/** One finished exchange, as said and as answered; `provider` is the model that answered, or the route. */
+export interface ConversationTurn extends JarvisEventEnvelope {
+  readonly name: 'conversation.turn'
+  readonly trace_id: string
+  readonly route: string
+  readonly said: string
+  readonly reply: string
+  readonly provider: string
+}
+
 export interface SystemMetrics extends JarvisEventEnvelope {
   readonly name: 'system.metrics'
   readonly cpu_percent: number
@@ -185,6 +195,7 @@ export type JarvisEvent =
   | AgentCompleted
   | CommandExecuted
   | TurnCost
+  | ConversationTurn
   | CoreSignal
   | CoreSnapshot
   | SystemMetrics
@@ -208,6 +219,7 @@ export const JARVIS_EVENT_NAMES = [
   'agent.completed',
   'command.executed',
   'turn.cost',
+  'conversation.turn',
   'core.signal',
   'core.snapshot',
   'system.metrics',

@@ -382,7 +382,10 @@ def _normalize(text: str) -> str:
 
 def build_windows_tools() -> list[Tool]:
     """Return the default Windows/system tool set."""
+    from .calculator import CalculatorTool
+
     return [
+        CalculatorTool(),
         TimeTool(),
         DateTool(),
         SystemInfoTool(),

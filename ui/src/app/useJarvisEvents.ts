@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AssistantState } from '../components/foundations/StatusIndicator'
-import type { JarvisEvent } from '../protocol/events'
+import type { ConversationTurn, JarvisEvent } from '../protocol/events'
 import { foldOrbSignal, INITIAL_SIGNAL } from '../components/jarvis/orb/orbModel'
 import { getLaunchEndpoint } from '../services/endpoint'
 import { createSseTransport } from '../services/sse-transport'
@@ -21,12 +21,15 @@ export interface JarvisEventsState {
   host: readonly HostSample[]
   /** Turn events heard by this window, oldest first. Real history: it survives a reconnect. */
   activity: readonly ActivityEvent[]
+  /** Finished exchanges heard by this window, oldest first. */
+  turns: readonly ConversationTurn[]
 }
 export type JarvisEventsResult = JarvisEventsState & { core: VisualCoreSource }
 
 
 function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsState {
   if (isActivity(event)) return { ...prev, activity: [...prev.activity, event].slice(-200) }
+  if (event.name === 'conversation.turn') return { ...prev, turns: [...prev.turns, event].slice(-20) }
   const signal = foldOrbSignal({ state: prev.voiceState, speaking: prev.speaking }, event)
   // core.signal level telemetry arrives at 20-50 Hz: keep the same object so React skips the re-render.
   if (event.name !== 'system.metrics' && signal.state === prev.voiceState && signal.speaking === prev.speaking) return prev
@@ -57,6 +60,7 @@ export function useJarvisEvents(): JarvisEventsResult {
     speaking: INITIAL_SIGNAL.speaking,
     host: [],
     activity: [],
+    turns: [],
   }))
 
   const [visualCore, setVisualCore] = useState<VisualCoreService>(() => createVisualCoreService())

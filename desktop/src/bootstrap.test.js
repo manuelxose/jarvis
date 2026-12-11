@@ -51,7 +51,7 @@ test('preload filters malformed messages and unsubscribes idempotently without e
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { require: () => ({
     contextBridge: { exposeInMainWorld(name, value) { assert.equal(name, 'jarvisDesktop'); bridge = value } }, ipcRenderer: ipc,
   }) }, { filename })
-  assert.deepEqual(Object.keys(bridge).sort(), ['core', 'desk', 'settings', 'getMode', 'moveOverlayTo', 'onModeChanged', 'requestMode', 'setOverlayInteractive'].sort())
+  assert.deepEqual(Object.keys(bridge).sort(), ['core', 'desk', 'settings', 'dragOverlay', 'getMode', 'moveOverlayTo', 'onModeChanged', 'requestMode', 'setOverlayInteractive'].sort())
   assert.equal(await bridge.getMode(), 'OVERLAY_COMPACT')
   answer = { evil: true }; assert.equal(await bridge.getMode(), null)
   for (const value of [null, 42, {}, 'invalid']) { bridge.requestMode(value); bridge.setOverlayInteractive(value) }

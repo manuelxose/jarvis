@@ -12,12 +12,10 @@ import type { HudIconName } from '../components/jarvis/hud/HudIcon'
 import { VoicePanel } from '../components/jarvis/hud/VoicePanel'
 import { Panel } from '../components/layout/Panel'
 import { ConversationWorkspace } from '../features/command-center/workspaces/ConversationWorkspace'
-import { DevelopmentWorkspace } from '../features/command-center/workspaces/DevelopmentWorkspace'
-import { MediaWorkspace } from '../features/command-center/workspaces/MediaWorkspace'
-import { MemoryWorkspace } from '../features/command-center/workspaces/MemoryWorkspace'
 import { OverviewWorkspace } from '../features/command-center/workspaces/OverviewWorkspace'
 import { SettingsWorkspace } from '../features/command-center/workspaces/SettingsWorkspace'
 import type { HostSample } from '../services/host-metrics'
+import type { ConversationTurn } from '../protocol/events'
 import type { VisualCoreSource } from '../services/visual-core-service'
 import { isActivity, mergeActivity, type ActivityEvent } from './activity'
 import { AgentsModule, ControlModule, SystemModule } from './ActivityModules'
@@ -34,6 +32,8 @@ export interface ModuleContext {
   status: ConnectionStatus
   /** Turn events of this desktop session, oldest first. */
   activity: readonly ActivityEvent[]
+  /** Exchanges this window heard (conversation.turn), oldest first. */
+  turns: readonly ConversationTurn[]
 }
 
 export interface ModuleDefinition {
@@ -60,7 +60,6 @@ export interface ModuleDefinition {
   render: (context: ModuleContext) => ReactNode
 }
 
-const SAMPLE = 'Sample data only: this section is not connected to Jarvis yet.'
 const WINDOW = [320, 240] as const
 
 function Unavailable({ id }: { id: string }) {
@@ -83,16 +82,16 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'conversation', name: 'Conversation', description: 'What was said in each turn.', icon: 'conversation', category: 'Core',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 640], permissions: [],
-    serviceDependencies: ['transcript event (not published)'], implementationStatus: 'PLANNED',
-    statusNote: `${SAMPLE} The Core does not publish a transcript event.`, roadmap: '§2 Live data: transcript event', nav: true,
-    render: () => <ConversationWorkspace />,
+    serviceDependencies: ['conversation.turn'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live exchanges heard by this window since it opened, with the model that answered. Older conversations live in the Core memory, which has no read API yet.', roadmap: '§2 Live data: transcript event', nav: true,
+    render: ({ turns }) => <ConversationWorkspace turns={turns} />,
   },
   {
     id: 'memory', name: 'Memory', description: 'What Jarvis remembers.', icon: 'memory', category: 'Core',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 640], permissions: [],
     serviceDependencies: ['memory read API (not published)'], implementationStatus: 'PLANNED',
-    statusNote: `${SAMPLE} The Core has no read API for memories.`, roadmap: '§2 Live data: memory read API', nav: true,
-    render: () => <MemoryWorkspace />,
+    statusNote: 'The Core now keeps conversations and facts (say «recuerda que…») in SQLite, but has no read API for this window yet. No sample memories are shown.', roadmap: '§2 Live data: memory read API', nav: true,
+    render: () => <Unavailable id="memory" />,
   },
   {
     id: 'system', name: 'System', description: 'Processor, memory, network, storage and graphics of this computer.', icon: 'system', category: 'Operations',
@@ -126,15 +125,15 @@ export const MODULES: readonly ModuleDefinition[] = [
     id: 'development', name: 'Development', description: 'Repositories, builds and tests.', icon: 'development', category: 'Operations',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [520, 640], permissions: [],
     serviceDependencies: ['none defined'], implementationStatus: 'PLANNED',
-    statusNote: `${SAMPLE} The roadmap still has to decide what feeds it.`, roadmap: '§2 Live data: decide Development and Media', nav: true,
-    render: () => <DevelopmentWorkspace />,
+    statusNote: 'Nothing feeds it yet (repositories, builds, agents). No sample data is shown.', roadmap: '§2 Live data: decide Development and Media', nav: true,
+    render: () => <Unavailable id="development" />,
   },
   {
     id: 'media', name: 'Media', description: 'Playback and audio devices.', icon: 'media', category: 'Operations',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 420], permissions: [],
     serviceDependencies: ['none defined'], implementationStatus: 'PLANNED',
-    statusNote: `${SAMPLE} The roadmap still has to decide what feeds it.`, roadmap: '§2 Live data: decide Development and Media', nav: true,
-    render: () => <MediaWorkspace />,
+    statusNote: 'Nothing feeds it yet; media keys work by voice. No sample track is shown.', roadmap: '§2 Live data: decide Development and Media', nav: true,
+    render: () => <Unavailable id="media" />,
   },
   {
     id: 'automation', name: 'Automation', description: 'Scheduled and triggered tasks.', icon: 'agents', category: 'Operations',
@@ -216,8 +215,8 @@ export function show(id: string, mode: PresentationMode = 'embedded'): void {
 
 /** Live data for whichever window renders modules: its own Core subscription plus the history the shell kept. */
 export function useModuleContext(): ModuleContext {
-  const { status, host, core, activity: live } = useJarvisEvents()
+  const { status, host, core, activity: live, turns } = useJarvisEvents()
   const { recent } = useDesk()
   const activity = useMemo(() => mergeActivity(recent.filter(isActivity), live), [recent, live])
-  return { core, host, status, activity }
+  return { core, host, status, activity, turns }
 }

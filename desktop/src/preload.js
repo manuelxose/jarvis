@@ -85,6 +85,7 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
     onPalette: callback => subscribe('desk:palette', value => value === undefined, callback),
   },
   setOverlayInteractive: (interactive) => { if (typeof interactive === 'boolean') ipcRenderer.send('overlay:set-interactive', interactive) },
+  dragOverlay: (phase) => { if (phase === 'start' || phase === 'end') ipcRenderer.send('overlay:drag', phase) },
   moveOverlayTo: (x, y) => {
     if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 100000 && Math.abs(y) <= 100000) ipcRenderer.send('overlay:move-to', { x, y })
   },

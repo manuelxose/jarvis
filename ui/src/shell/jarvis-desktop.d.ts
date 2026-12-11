@@ -44,6 +44,8 @@ export interface JarvisDesktopBridge {
   onModeChanged(callback: (mode: DesktopMode) => void): () => void
   setOverlayInteractive(interactive: boolean): void
   moveOverlayTo(x: number, y: number): void
+  /** The shell moves the companion with the cursor between 'start' and 'end'. */
+  dragOverlay?(phase: 'start' | 'end'): void
   /** Optional so older harness fakes without a Core bridge still type-check. */
   core?: JarvisCoreBridge
   /** Optional so older harness fakes still type-check. */

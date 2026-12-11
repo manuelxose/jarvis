@@ -21,6 +21,7 @@ class WindowsToolsTests(unittest.IsolatedAsyncioTestCase):
     async def test_builds_exact_fixed_command_tool_set(self):
         self.assertEqual(
             {
+                "calculate",
                 "time",
                 "date",
                 "system_info",

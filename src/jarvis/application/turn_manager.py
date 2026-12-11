@@ -24,9 +24,10 @@ from jarvis.core.contracts import (
     TextToSpeech,
     TurnContext,
 )
+from jarvis.adapters.memory.store import looks_secret
 from jarvis.adapters.tts.ack_cache import AckAudioCache, bytes_to_stream, join_wavs
 from jarvis.observability.event_hub import hub
-from jarvis.core.errors import ToolError
+from jarvis.core.errors import MemoryError as JarvisMemoryError, ToolError
 from jarvis.core.state import RuntimeState
 from jarvis.core.turn import TurnCancelled
 from jarvis.observability.cost import ProviderRate, UsageRecord, build_turn_cost
@@ -262,8 +263,11 @@ class TurnManager:
             trace.mark("total_request_ms")
             ok = True
             cost_dict = self._build_turn_cost(context, route, model_before, tts_before)
-            if response.strip():
-                self._history.append((text, response.strip()[:HISTORY_REPLY_CHARS]))
+            # A credential said aloud is answered, but never repeated to a model or shown in a window.
+            if response.strip() and not looks_secret(text):
+                reply = response.strip()[:HISTORY_REPLY_CHARS]
+                self._history.append((text, reply))
+                self._keep_turn(text, reply, route, context)
             return TurnResult(
                 transcript=text,
                 response=response,
@@ -368,6 +372,10 @@ class TurnManager:
         self, decision: RouteDecision, text: str, context: TurnContext
     ) -> str:
         assert decision.command is not None
+        if decision.command.name == "remember":
+            response = self._remember_fact(str(decision.command.arguments.get("fact", "")))
+            await self._speak_text(response, context)
+            return response
         started = time.monotonic()
         result = None
         try:
@@ -442,6 +450,28 @@ class TurnManager:
                 self._ack_cache.put(text, join_wavs(chunks))
             except (OSError, ValueError):
                 pass  # the cache is an optimisation, never a failure
+
+    def _remember_fact(self, fact: str) -> str:
+        if self._memory is None or not hasattr(self._memory, "remember"):
+            return "No tengo memoria persistente disponible ahora mismo, señor."
+        if len(fact) < 3:
+            return "¿Qué quiere que recuerde, señor?"
+        try:
+            self._memory.remember(fact, tier="long_term", category="user_fact", source="user", confidence=1.0)
+        except JarvisMemoryError:
+            return "Eso parece una credencial, señor. Prefiero no guardarla."
+        return "Anotado, señor."
+
+    def _keep_turn(self, said: str, reply: str, route: str, context: TurnContext) -> None:
+        """Show the exchange in the desktop and keep conversations, not commands, in episodic memory."""
+        provider = getattr(self._model, "last_selected_provider", None) if route == "fast_model" else None
+        hub.publish("conversation.turn", trace_id=context.trace_id, route=route, said=said, reply=reply, provider=provider or route)
+        if route == "fast_command" or self._memory is None or not hasattr(self._memory, "record_turn"):
+            return
+        try:
+            self._memory.record_turn("exchange", f"El señor: {said}\nJarvis: {reply}")
+        except JarvisMemoryError:
+            pass  # a turn that looks like a secret is simply not kept
 
     def _command_response(self, name: str, result: Any) -> str:
         if isinstance(result, str):
@@ -566,7 +596,7 @@ class TurnManager:
             memories = []
         if not memories:
             return text
-        return text + "\n\nRelevant context:\n" + "\n".join(f"- {item}" for item in memories)
+        return text + "\n\n(Recuerdos relacionados de conversaciones anteriores:\n" + "\n".join(f"- {item}" for item in memories) + ")"
 
     def _set_state(self, state: RuntimeState) -> None:
         if self._state_setter is not None:

@@ -28,7 +28,14 @@ TIERS = ("working", "conversation", "long_term", "preference", "operational")
 _SECRET_PATTERNS = (
     re.compile(r"(?i)\b(api[_-]?key|apikey|authorization|bearer|token|password|passwd|secret)"
                r"\s*[:=]\s*\S+"),
+    # Spoken form: "recuerda que mi contraseña es hunter2" has no ':' or '='.
+    re.compile(r"(?i)\b(?:password|contraseña|contrasena|pin|api\s*key)\s+(?:es|is|son)\s+\S+"),
 )
+
+
+def looks_secret(content: str) -> bool:
+    """True when *content* reads like a credential; such text is neither stored nor repeated to a model."""
+    return any(pattern.search(content or "") for pattern in _SECRET_PATTERNS)
 
 
 @dataclass(frozen=True)
@@ -91,7 +98,7 @@ class MemoryStore:
 
     @staticmethod
     def _looks_sensitive(content: str) -> bool:
-        return any(pattern.search(content) for pattern in _SECRET_PATTERNS)
+        return looks_secret(content)
 
     def add(
         self,
@@ -279,5 +286,14 @@ def _query_tokens(query: str) -> list[str]:
     normalized = unicodedata.normalize("NFKD", query or "")
     without_accents = "".join(ch for ch in normalized if not unicodedata.combining(ch))
     cleaned = re.sub(r"[^a-z0-9\s]", " ", without_accents.lower())
-    tokens = [token for token in cleaned.split() if len(token) > 1]
+    # Without the function words every stored turn matches every question ("que", "de", "el").
+    tokens = [token for token in cleaned.split() if len(token) > 2 and token not in _STOPWORDS]
     return tokens[:8]
+
+
+_STOPWORDS = frozenset(
+    "que los las del una uno unos unas por para con sin sus mis tus esto esta este eso esa ese aqui alli "
+    "como cuando donde cual quien pero mas muy hay son era fue ser estar esta estan tiene tengo tienes "
+    "dime dame haz puedes podrias quiero sabes jarvis senor favor gracias hola vale bueno pues ahora "
+    "the and for you are what how".split()
+)

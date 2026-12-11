@@ -20,6 +20,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Mapping
 
+from jarvis.adapters.tools.calculator import parse_arithmetic
 from jarvis.core.contracts import IntentClassifier, TurnContext
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,9 @@ _FILE_COMMAND = re.compile(
     r"\b(?:lee|leeme|leer|abre)\s+(?:el\s+)?(?:archivo|fichero)\s+(.+)",
     re.IGNORECASE,
 )
+
+
+_REMEMBER = re.compile(r"^(?:jarvis\s+)?recuerda\s+que\s+(.{3,300})$")
 
 
 # Ordered (pattern, tool, argument extractor, confidence[, defaults]). First match
@@ -213,6 +217,25 @@ class FastCommandClassifier:
                 arguments={"action": "read", "path": file_match.group(1).strip()},
                 confidence=0.92,
                 reason="matched deterministic pattern for file",
+            )
+        # Arithmetic is read from the raw text (normalize drops "%") and only when the whole
+        # utterance is a calculation, so a model never has to produce a number.
+        if parse_arithmetic(raw) is not None:
+            return FastCommandMatch(
+                name="calculate",
+                arguments={"expression": raw},
+                confidence=0.97,
+                reason="matched deterministic pattern for calculate",
+            )
+        remembered = _REMEMBER.match(normalize(raw))
+        if remembered is not None:
+            # The fact keeps the speaker's own spelling; only the cue is matched on folded text.
+            fact = re.sub(r"^\W*(?:jarvis\W+)?recuerda\s+que\s+", "", raw, flags=re.IGNORECASE).strip()
+            return FastCommandMatch(
+                name="remember",
+                arguments={"fact": fact or remembered.group(1)},
+                confidence=0.95,
+                reason="matched deterministic pattern for remember",
             )
         normalized = normalize(raw)
         if not normalized:

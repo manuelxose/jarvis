@@ -2,6 +2,7 @@
 
 const path = require('node:path')
 
+// The reactor at 32 px (scripts/build-icons.mjs), so the tray shows the same core as the taskbar.
 const TRAY_ICON = path.join(__dirname, '..', 'assets', 'tray.png')
 const ACTION_LABELS = { toggleOverlay: 'Toggle overlay', toggleCommandCenter: 'Toggle Command Center', toggleHud: 'Toggle ambient HUD', commandPalette: 'Command palette', recover: 'Recover interface' }
 

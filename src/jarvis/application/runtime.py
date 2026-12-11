@@ -550,7 +550,7 @@ def _model_diagnostics(
 
 
 # Tools the fake runtime runs for real; any other one could act on the owner's PC.
-_OFFLINE_TOOLS = frozenset({"time", "date", "system_info", "file", "stop", "repeat"})
+_OFFLINE_TOOLS = frozenset({"calculate", "time", "date", "system_info", "file", "stop", "repeat"})
 
 
 def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False) -> ToolGateway:
