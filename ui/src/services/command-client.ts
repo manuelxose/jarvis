@@ -28,6 +28,18 @@ export async function sendTaskControl(action: TaskAction, taskId: string, option
   return post({ action: `task.${action}`, task_id: taskId }, options)
 }
 
+/** Answer the confirmation the Core is waiting for; the Core refuses an id that is no longer pending. */
+export async function sendApproval(action: 'approve' | 'decline', approvalId: string, options: ControlOptions = {}): Promise<void> {
+  if (!['approve', 'decline'].includes(action) || !TASK_ID.test(approvalId)) throw new Error('Control is unavailable.')
+  const core = typeof window === 'undefined' ? undefined : window.jarvisDesktop?.core
+  if (core?.approval && options.endpoint === undefined) {
+    const result = await core.approval(action, approvalId).catch(() => null)
+    if (!result || result.ok !== true) throw new Error(`Control request denied (${result && result.ok === false ? result.error : 'failed'}).`)
+    return
+  }
+  return post({ action: `approval.${action}`, approval_id: approvalId }, options)
+}
+
 /** Switch the Core's model routing mode; it applies from the next turn and the Core checks the mode again. */
 export async function sendRoutingMode(mode: string, options: ControlOptions = {}): Promise<void> {
   if (!/^[a-z_]{1,24}$/.test(mode)) throw new Error('Control is unavailable.')

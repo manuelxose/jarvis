@@ -60,7 +60,15 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
         getState: () => Promise.resolve('connected'),
         getReplay: () => Promise.resolve([]),
         onState: () => () => {},
-        onEvent: (cb: (event: unknown) => void) => { setTimeout(() => { cb(snapshot); cb(tasks) }, 50); return () => {} },
+        onEvent: (cb: (event: unknown) => void) => {
+          setTimeout(() => { cb(snapshot); cb(tasks) }, 50)
+          const pending = { v: 1, name: 'approval.pending', ts: 1, mono_ms: 3, approval_id: '0123456789ab', tool: 'run_command', description: 'ejecutar «git push» en C:\\work\\jarvis', expires_at: Date.now() / 1000 + 600 }
+          ;(window as unknown as { answers: unknown[] }).answers = []
+          ;(window as unknown as { emitPending: () => void }).emitPending = () => cb(pending)
+          ;(window as unknown as { emitResolved: () => void }).emitResolved = () => cb({ v: 1, name: 'approval.resolved', ts: 2, mono_ms: 4, approval_id: '0123456789ab', approved: true, via: 'window' })
+          return () => {}
+        },
+        approval: (action: string, id: string) => { (window as unknown as { answers: unknown[] }).answers.push([action, id]); return Promise.resolve({ ok: true }) },
         control: () => Promise.resolve({ ok: true }),
       },
     } })
@@ -115,6 +123,17 @@ test('Memory, Usage, Audit, Processes, Development and Windows show what the Cor
   await nav('Remote')
   await expect(page.getByRole('region', { name: 'Remote' })).toContainText('Planned')
   await expect(page.getByRole('region', { name: 'Remote' })).toContainText('nothing opens a connection to the VPS')
+
+  await nav('Control')
+  await expect(page.getByRole('region', { name: 'Confirmación pendiente' })).toHaveCount(0)
+  await page.evaluate(() => (window as unknown as { emitPending: () => void }).emitPending())
+  const question = page.getByRole('region', { name: 'Confirmación pendiente' })
+  await expect(question).toContainText('Jarvis va a ejecutar «git push» en C:\\work\\jarvis.')
+  await question.getByRole('button', { name: 'Confirmar' }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { answers: unknown[] }).answers)).toEqual([['approve', '0123456789ab']])
+  await page.evaluate(() => (window as unknown as { emitResolved: () => void }).emitResolved())
+  await expect(question).toHaveCount(0)
+  await expect(page.getByText('Última confirmación: aprobada, desde el Centro de mando.')).toBeVisible()
 
   await nav('Notices')
   const notices = page.getByRole('list', { name: 'Avisos' })

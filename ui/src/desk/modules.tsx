@@ -4,7 +4,7 @@
  * See docs/architecture/holographic-desktop.md ("Adding a module").
  */
 import { useMemo, type ReactNode } from 'react'
-import { useJarvisEvents, type ConnectionStatus } from '../app/useJarvisEvents'
+import { useJarvisEvents, type ConnectionStatus, type JarvisEventsState } from '../app/useJarvisEvents'
 import { EmptyState } from '../components/data/EmptyState'
 import { CoreLog } from '../components/jarvis/CoreLog'
 import { ClockPanel, GraphicsPanel } from '../components/jarvis/hud/HostPanels'
@@ -43,6 +43,8 @@ export interface ModuleContext {
   routing: RoutingState | null
   /** Spend, tool audit, remembered facts and busy processes (records.snapshot), or null before the Core sends one. */
   records: RecordsSnapshot | null
+  /** The confirmation the Core is waiting for (approval.pending) and the last answer. */
+  approval: JarvisEventsState['approval']
 }
 
 export interface ModuleDefinition {
@@ -154,9 +156,9 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'control', name: 'Control', description: 'Tools Jarvis executed on this computer and how they are authorised.', icon: 'control', category: 'Operations',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [460, 620], permissions: [],
-    serviceDependencies: ['command.executed'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
-    statusNote: 'Live list of executed tools. Authorisation, confirmation and audit live in the Core tool gateway; approving from this window is not built.', roadmap: 'Not in the roadmap; documents docs/desktop-control.md', nav: true,
-    render: ({ activity }) => <ControlModule activity={activity} />,
+    serviceDependencies: ['command.executed', 'approval.pending', 'approval.resolved', '/control approval.*'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live list of executed tools, and the confirmation the Core is waiting for: answer it here or by voice, before it expires. Authorisation, confirmation and audit live in the Core tool gateway; this window can only answer the question the Core asked, by its one-use id.', roadmap: '§8.4 Permissions and approvals; docs/desktop-control.md', nav: true,
+    render: ({ activity, approval }) => <ControlModule activity={activity} approval={approval} />,
   },
   {
     id: 'development', name: 'Development', description: 'Repositories, builds and tests.', icon: 'development', category: 'Operations',
@@ -191,7 +193,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [440, 520], permissions: [],
     serviceDependencies: ['tasks.snapshot', 'records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
     statusNote: 'Worked out live from what the Core sends: tasks waiting for approval, failed or finished in the last day, the spend limit, Git conflicts and a lost Core. Not kept: a notice goes once its cause does. No desktop pop-ups.', roadmap: '§8.4 Notifications', nav: true,
-    render: ({ status, tasks, records }) => <NoticesModule connected={status === 'connected'} tasks={tasks} records={records} onOpen={id => show(id)} />,
+    render: ({ status, tasks, records, approval }) => <NoticesModule connected={status === 'connected'} tasks={tasks} records={records} pending={approval.pending} onOpen={id => show(id)} />,
   },
   {
     id: 'windows', name: 'Windows', description: 'Applications and windows open on this desktop.', icon: 'desktop', category: 'Environment',
@@ -287,8 +289,8 @@ export function show(id: string, mode: PresentationMode = 'embedded'): void {
 
 /** Live data for whichever window renders modules: its own Core subscription plus the history the shell kept. */
 export function useModuleContext(): ModuleContext {
-  const { status, host, core, activity: live, turns, tasks, routing, records } = useJarvisEvents()
+  const { status, host, core, activity: live, turns, tasks, routing, records, approval } = useJarvisEvents()
   const { recent } = useDesk()
   const activity = useMemo(() => mergeActivity(recent.filter(isActivity), live), [recent, live])
-  return { core, host, status, activity, turns, tasks, routing, records }
+  return { core, host, status, activity, turns, tasks, routing, records, approval }
 }

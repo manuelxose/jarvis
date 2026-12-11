@@ -232,6 +232,33 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(spoken), 1)  # only the question: the refusal is the turn's answer, said once
         self.assertIn("¿Lo confirma?", spoken[0])
 
+    async def test_the_command_center_answers_the_pending_question_only_by_its_id(self):
+        events = []
+        confirmer = VoiceConfirmer(lambda n, a: "ejecutar git push", publish=lambda name, **f: events.append((name, f)))
+
+        async def speak(text, context):
+            pass
+
+        confirmer.speak = speak
+        task = asyncio.create_task(confirmer("run_command", {}, TurnContext.fresh("t")))
+        await asyncio.sleep(0.01)
+        name, pending = events[0]
+        self.assertEqual((name, pending["tool"], pending["description"]), ("approval.pending", "run_command", "ejecutar git push"))
+        with self.assertRaises(ToolDeclined):
+            confirmer.decide("000000000000", True)  # a stale id never answers
+        self.assertTrue(confirmer.waiting)
+        confirmer.decide(pending["approval_id"], True)
+        self.assertTrue(await task)
+        self.assertEqual(events[1], ("approval.resolved", {"approval_id": pending["approval_id"], "approved": True, "via": "window"}))
+        with self.assertRaises(ToolDeclined):
+            confirmer.decide(pending["approval_id"], True)  # one use
+
+        task = asyncio.create_task(confirmer("run_command", {}, TurnContext.fresh("t")))
+        await asyncio.sleep(0.01)
+        confirmer.answer("no")
+        self.assertFalse(await task)
+        self.assertEqual(events[-1][1]["via"], "voice")
+
     async def test_without_speaker_nothing_is_confirmed(self):
         with self.assertRaises(ToolDeclined):
             await VoiceConfirmer(lambda n, a: "x")("x", {}, TurnContext.fresh("t"))

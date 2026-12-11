@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AssistantState } from '../components/foundations/StatusIndicator'
-import type { ConversationTurn, JarvisEvent, RecordsSnapshot, RoutingState, TasksSnapshot } from '../protocol/events'
+import type { ApprovalPending, ApprovalResolved, ConversationTurn, JarvisEvent, RecordsSnapshot, RoutingState, TasksSnapshot } from '../protocol/events'
 import { foldOrbSignal, INITIAL_SIGNAL } from '../components/jarvis/orb/orbModel'
 import { getLaunchEndpoint } from '../services/endpoint'
 import { createSseTransport } from '../services/sse-transport'
@@ -29,6 +29,8 @@ export interface JarvisEventsState {
   routing: RoutingState | null
   /** Spend, tool audit, remembered facts and busy processes; null until the Core publishes records.snapshot. */
   records: RecordsSnapshot | null
+  /** The confirmation the Core is waiting for, or null; the last answer stays until the next question. */
+  approval: { pending: ApprovalPending | null; last: ApprovalResolved | null }
 }
 export type JarvisEventsResult = JarvisEventsState & { core: VisualCoreSource }
 
@@ -39,6 +41,10 @@ function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsSta
   if (event.name === 'tasks.snapshot') return { ...prev, tasks: event }
   if (event.name === 'routing.state') return { ...prev, routing: event }
   if (event.name === 'records.snapshot') return { ...prev, records: event }
+  if (event.name === 'approval.pending') return { ...prev, approval: { pending: event, last: null } }
+  if (event.name === 'approval.resolved') {
+    return { ...prev, approval: { pending: prev.approval.pending?.approval_id === event.approval_id ? null : prev.approval.pending, last: event } }
+  }
   if (event.name === 'model.route') {
     const { mode, tier, order, reason } = event
     return prev.routing ? { ...prev, routing: { ...prev.routing, mode, last: { mode, tier, order, reason } } } : prev
@@ -61,6 +67,7 @@ function applyStatus(prev: JarvisEventsState, status: ConnectionStatus): JarvisE
     next.voiceState = INITIAL_SIGNAL.state
     next.speaking = INITIAL_SIGNAL.speaking
     next.host = [] // old numbers must not pass for live ones
+    next.approval = { pending: null, last: prev.approval.last } // a question nobody can answer now is not shown
   }
   return next
 }
@@ -77,6 +84,7 @@ export function useJarvisEvents(): JarvisEventsResult {
     tasks: null,
     routing: null,
     records: null,
+    approval: { pending: null, last: null },
   }))
   // Standby profile: decorative CSS motion pauses while Jarvis rests. Measured on a 1748x1090 Command Center at 1.5x:
   // those animations alone took ~30 % of a core (opaque) to ~70 % (true-alpha), since each step recomposes the window.

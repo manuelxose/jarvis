@@ -40,7 +40,8 @@ REQUEST_TIMEOUT_SECONDS = 5.0
 MAX_CONTROL_BODY_BYTES = 128
 MAX_CLIENTS = 64
 TASK_ACTIONS = ("task.approve", "task.cancel", "task.pause", "task.resume")
-_TASK_ID = re.compile(r"[0-9a-f]{12}")
+APPROVAL_ACTIONS = ("approval.approve", "approval.decline")  # answer a pending confirmation, by its one-use id
+_TASK_ID = re.compile(r"[0-9a-f]{12}")  # task ids and approval ids alike
 _ORIGIN_ALLOWED = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$")
 _REASONS = {400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed", 503: "Service Unavailable"}
 
@@ -215,13 +216,16 @@ async def serve_events(
                        and isinstance(data["task_id"], str) and _TASK_ID.fullmatch(data["task_id"]) is not None)
         mode_action = (isinstance(data, dict) and set(data) == {"action", "mode"} and data["action"] == "routing.mode"
                        and isinstance(data["mode"], str) and data["mode"] in ROUTING_MODES)
-        if not (session_action or task_action or mode_action):
+        approval_action = (isinstance(data, dict) and set(data) == {"action", "approval_id"} and data["action"] in APPROVAL_ACTIONS
+                           and isinstance(data["approval_id"], str) and _TASK_ID.fullmatch(data["approval_id"]) is not None)
+        if not (session_action or task_action or mode_action or approval_action):
             deny("unsupported action")
             await _respond_control(writer, 400, "invalid request")
             return
         action = data["action"]
         try:
-            argument = data["task_id"] if task_action else data["mode"] if mode_action else None
+            argument = (data["task_id"] if task_action else data["mode"] if mode_action
+                        else data["approval_id"] if approval_action else None)
             await asyncio.wait_for(on_action(action) if argument is None else on_action(action, argument), REQUEST_TIMEOUT_SECONDS)
         except asyncio.TimeoutError:
             deny("dispatch timeout")

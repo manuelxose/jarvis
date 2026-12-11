@@ -17,7 +17,9 @@ import asyncio
 import json
 import logging
 import re
+import secrets
 import tempfile
+import time
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
@@ -256,13 +258,20 @@ def is_affirmative(text: str) -> bool:
 
 
 class VoiceConfirmer:
-    """Speak what will happen, then wait for the owner's next utterance."""
+    """Speak what will happen, then wait for the owner's next utterance, or their click in the Command Center.
 
-    def __init__(self, describe: Callable[[str, Mapping[str, Any]], str], timeout_seconds: float = 20.0) -> None:
+    *publish* (the event hub) announces the pending question as ``approval.pending`` with a one-use id and its
+    outcome as ``approval.resolved``; :meth:`decide` answers it from the window, only for that id.
+    """
+
+    def __init__(self, describe: Callable[[str, Mapping[str, Any]], str], timeout_seconds: float = 20.0,
+                 publish: Optional[Callable[..., Any]] = None) -> None:
         self._describe = describe
         self.timeout_seconds = timeout_seconds
         self.speak: Optional[Callable[[str, TurnContext], Awaitable[None]]] = None
-        self._pending: Optional[asyncio.Future[str]] = None
+        self._publish = publish
+        self._pending: Optional[asyncio.Future[str | bool]] = None
+        self._id: Optional[str] = None
 
     @property
     def waiting(self) -> bool:
@@ -272,18 +281,40 @@ class VoiceConfirmer:
         if self.waiting:
             self._pending.set_result(text)
 
+    def decide(self, approval_id: str, approved: bool) -> None:
+        """Answer the pending question from the Command Center; a stale or unknown id is refused."""
+        if not self.waiting or approval_id != self._id:
+            raise ToolDeclined("No hay ninguna confirmación pendiente con ese id.")
+        self._pending.set_result(bool(approved))
+
+    def _announce(self, name: str, **fields: Any) -> None:
+        if self._publish is not None:
+            try:
+                self._publish(name, **fields)
+            except Exception:  # noqa: BLE001 - the window is optional; the voice question stands
+                logger.debug("approval event not published", exc_info=True)
+
     async def __call__(self, name: str, arguments: Mapping[str, Any], context: TurnContext) -> bool:
         if self.speak is None:
             raise ToolDeclined("No puedo pedirle confirmación ahora mismo; no lo hago.")
-        await self.speak(f"Atención: voy a {self._describe(name, arguments)}. ¿Lo confirma? Diga «confirmo» o «no».", context)
+        description = self._describe(name, arguments)
+        await self.speak(f"Atención: voy a {description}. ¿Lo confirma? Diga «confirmo» o «no».", context)
         self._pending = asyncio.get_running_loop().create_future()
+        self._id = approval_id = secrets.token_hex(6)
+        self._announce("approval.pending", approval_id=approval_id, tool=name, description=description,
+                       expires_at=round(time.time() + self.timeout_seconds, 3))
+        reply: str | bool | None = None
+        via, approved = "cancelled", False  # the turn was cancelled while waiting
         try:
             reply = await asyncio.wait_for(asyncio.shield(self._pending), self.timeout_seconds)
+            via = "window" if isinstance(reply, bool) else "voice"
+            approved = reply if isinstance(reply, bool) else is_affirmative(reply)
         except asyncio.TimeoutError:
+            via = "timeout"
             raise ToolDeclined("No he oído confirmación; no lo hago.") from None
         finally:
-            self._pending = None
-        approved = is_affirmative(reply)
-        logger.info("confirmation for %s: %r -> %s", name, reply, approved)
+            self._pending = self._id = None
+            self._announce("approval.resolved", approval_id=approval_id, approved=approved, via=via)
+        logger.info("confirmation for %s via %s: %r -> %s", name, via, reply, approved)
         # The refusal is said once, as the turn's answer (planner or fast command), not here as well.
         return approved

@@ -285,6 +285,17 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await self.request(json.dumps(body).encode()))[0], 400)
         self.assertEqual([a for a, _ in self.actions], ["task.approve", "task.cancel", "task.pause", "task.resume"])
 
+    async def test_approval_answers_need_a_well_formed_approval_id(self):
+        for action in ("approval.approve", "approval.decline"):
+            status, _ = await self.request(json.dumps({"action": action, "approval_id": "0123456789ab"}).encode())
+            self.assertEqual(status, 202)
+        for body in ({"action": "approval.approve"}, {"action": "approval.approve", "approval_id": "yes"},
+                     {"action": "approval.approve", "task_id": "0123456789ab"}, {"action": "approval.all", "approval_id": "0123456789ab"},
+                     {"action": "approval.approve", "approval_id": "0123456789ab", "x": 1}):
+            with self.subTest(body=body):
+                self.assertEqual((await self.request(json.dumps(body).encode()))[0], 400)
+        self.assertEqual(self.actions, [("approval.approve", "0123456789ab"), ("approval.decline", "0123456789ab")])
+
     async def test_routing_mode_control_takes_only_a_known_mode(self):
         status, _ = await self.request(json.dumps({"action": "routing.mode", "mode": "offline"}).encode())
         self.assertEqual(status, 202)

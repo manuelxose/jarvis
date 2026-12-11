@@ -50,6 +50,10 @@ SCHEMAS: dict[str, dict[str, tuple[type, ...]]] = {
     "conversation.turn": {"trace_id": (str,), "route": (str,), "said": (str,), "reply": (str,), "provider": (str,)},
     # agent tasks and what each agent can do; requests are user text, so kept out of the JSONL log too
     "tasks.snapshot": {"agents": (list,), "tasks": (list,)},
+    # a risky tool waiting for the owner's yes (voice or the Command Center); the description names paths and
+    # commands, so kept out of the JSONL log
+    "approval.pending": {"approval_id": (str,), "tool": (str,), "description": (str,), "expires_at": _NUM},
+    "approval.resolved": {"approval_id": (str,), "approved": (bool,), "via": (str,)},
     "model.route": {"trace_id": (str,), "mode": (str,), "tier": (str,), "order": (list,), "reason": (str,)},
     "routing.state": {"mode": (str,), "modes": (list,), "roles": (dict,), "last": (dict, type(None))},
     # Command Center records: spend, tool audit, remembered facts, processes, window titles and repositories

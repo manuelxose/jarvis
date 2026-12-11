@@ -77,6 +77,11 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
       const result = await ipcRenderer.invoke('core:task', action, taskId)
       return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
     },
+    approval: async (action, approvalId) => {
+      if (!['approve', 'decline'].includes(action) || typeof approvalId !== 'string' || !/^[0-9a-f]{12}$/.test(approvalId)) return { ok: false, error: 'unsupported action' }
+      const result = await ipcRenderer.invoke('core:approval', action, approvalId)
+      return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
+    },
     routingMode: async (mode) => {
       if (typeof mode !== 'string' || !/^[a-z_]{1,24}$/.test(mode)) return { ok: false, error: 'unsupported mode' }
       const result = await ipcRenderer.invoke('core:routing-mode', mode)

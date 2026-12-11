@@ -189,6 +189,22 @@ export interface RoutingState extends JarvisEventEnvelope {
 
 export interface ProcessRow { readonly pid: number; readonly name: string; readonly cpu_percent: number | null; readonly rss: number }
 
+/** A risky tool waits for the owner's yes, by voice or from the Command Center, until expires_at (epoch seconds). */
+export interface ApprovalPending extends JarvisEventEnvelope {
+  readonly name: 'approval.pending'
+  readonly approval_id: string
+  readonly tool: string
+  readonly description: string
+  readonly expires_at: number
+}
+
+export interface ApprovalResolved extends JarvisEventEnvelope {
+  readonly name: 'approval.resolved'
+  readonly approval_id: string
+  readonly approved: boolean
+  readonly via: 'voice' | 'window' | 'timeout' | 'cancelled'
+}
+
 /** Command Center records the Core keeps on disk, sent every ~10 s while an interface listens. */
 export interface RecordsSnapshot extends JarvisEventEnvelope {
   readonly name: 'records.snapshot'
@@ -316,6 +332,8 @@ export type JarvisEvent =
   | ModelRoute
   | RoutingState
   | RecordsSnapshot
+  | ApprovalPending
+  | ApprovalResolved
   | CoreSignal
   | CoreSnapshot
   | SystemMetrics
@@ -344,6 +362,8 @@ export const JARVIS_EVENT_NAMES = [
   'model.route',
   'routing.state',
   'records.snapshot',
+  'approval.pending',
+  'approval.resolved',
   'core.signal',
   'core.snapshot',
   'system.metrics',

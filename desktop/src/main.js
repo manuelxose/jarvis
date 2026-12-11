@@ -859,6 +859,16 @@ function startDesktop(electron, options = {}) {
         return { ok: false, error: typeof error?.code === 'string' ? error.code.slice(0, 32) : 'failed' }
       }
     })
+    ipcMain.handle('core:approval', async (event, action, approvalId) => {
+      if (!owned(event) || !coreBridge) return { ok: false, error: 'denied' }
+      if (!['approve', 'decline'].includes(action) || typeof approvalId !== 'string' || !/^[0-9a-f]{12}$/.test(approvalId)) return { ok: false, error: 'unsupported action' }
+      try {
+        await coreBridge.approval(action, approvalId)
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, error: typeof error?.code === 'string' ? error.code.slice(0, 32) : 'failed' }
+      }
+    })
     ipcMain.handle('core:routing-mode', async (event, mode) => {
       if (!owned(event) || !coreBridge) return { ok: false, error: 'denied' }
       if (!ROUTING_MODES.includes(mode)) return { ok: false, error: 'unsupported mode' }

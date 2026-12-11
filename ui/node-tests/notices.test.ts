@@ -36,3 +36,10 @@ test('a reached cap and a lost Core are problems; nothing at all is an empty lis
   assert.deepEqual(notices(true, null, null, NOW), [])
   assert.deepEqual(notices(true, tasks([]), records(0.1), NOW), [])
 })
+
+test('a pending confirmation is an action until it expires', () => {
+  const pending = { v: 1, name: 'approval.pending', ts: NOW, mono_ms: 1, approval_id: '0123456789ab', tool: 'run_command', description: 'ejecutar «git push»', expires_at: NOW + 20 } as const
+  const [first] = notices(true, null, null, NOW, pending)
+  assert.deepEqual([first!.level, first!.module, first!.detail], ['action', 'control', 'Va a ejecutar «git push».'])
+  assert.deepEqual(notices(true, null, null, NOW + 21, pending), [])
+})

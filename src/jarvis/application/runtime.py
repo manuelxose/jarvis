@@ -23,6 +23,7 @@ from jarvis.adapters.audio import EnergyVAD
 from jarvis.adapters.audio.activation import ActivationManager
 from jarvis.adapters.audio.input import MicCapture
 from jarvis.observability.core_signals import CoreSignals
+from jarvis.observability.event_hub import hub
 from jarvis.adapters.audio.output import AudioOutputQueue, make_sounddevice_render
 from jarvis.adapters.fakes import (
     EchoTTS,
@@ -236,7 +237,8 @@ def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals:
     )
     desktop = DesktopContext(_data_dir() / "desktop_context.json")
     workspace = build_workspace(config)
-    confirmer = VoiceConfirmer(lambda name, args: tools.describe(name, args), timeout_seconds=config.tools.confirmation_timeout_seconds)
+    confirmer = VoiceConfirmer(lambda name, args: tools.describe(name, args), timeout_seconds=config.tools.confirmation_timeout_seconds,
+                               publish=hub.publish)
     tools = _build_tools(config, confirmer=confirmer)
     _register_desktop_tools(config, tools, desktop, workspace, hermes)
     # Chunks are written in short slices, so a long SAPI sentence needs a

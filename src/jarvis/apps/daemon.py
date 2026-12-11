@@ -55,7 +55,7 @@ def _skip_high_rate(sink):
 
     def write(event: dict) -> None:
         name = event.get("name")
-        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot", "routing.state", "records.snapshot") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
+        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot", "routing.state", "records.snapshot", "approval.pending") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
             return
         sink(event)
 
@@ -1054,6 +1054,11 @@ async def _start_event_stream(sentinel: Sentinel, config: RuntimeConfig) -> Opti
             if control is None:
                 raise ValueError("unsupported UI action")
             control(argument)  # the task id; a refused control (TaskError) answers 503
+        elif action in event_stream.APPROVAL_ACTIONS and argument:
+            if sentinel.runtime is None:
+                raise RuntimeError("no active session")
+            # a stale or unknown id raises ToolDeclined: 503, and the voice question stands
+            sentinel.runtime.voice_loop.confirmer.decide(argument, action == "approval.approve")
         else:
             raise ValueError("unsupported UI action")
 

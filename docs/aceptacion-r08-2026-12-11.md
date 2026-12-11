@@ -259,6 +259,22 @@ Cuarto tramo:
 - Con esto, las 23 secciones de §8.4 tienen módulo. Remote es la única sin datos; varias siguen parciales
   (automatizaciones programadas, aprobar desde Control). Media, que no es una de las 23, sigue PLANNED.
 
+Quinto tramo, permisos y aprobaciones (20):
+
+| Qué | Cómo | Verificado |
+|---|---|---|
+| La confirmación de una acción de riesgo alto se ve en Control | `VoiceConfirmer` publica `approval.pending` (herramienta, la misma frase que dice en voz alta, caducidad) con un id de un solo uso de 12 hexadecimales, y `approval.resolved` (aprobada o no; por voz, ventana, sin respuesta o turno cancelado) | pruebas del confirmador; prueba en Chrome con un puente simulado |
+| Se puede confirmar o rechazar desde la ventana | `/control` acepta `approval.approve` y `approval.decline` solo con `approval_id`; validado en el preload, el proceso principal, el puente y el Core. El Core rechaza un id que no es el pendiente, y uno ya usado | en el Core real: id bien formado sin nada pendiente → 503; id mal formado o campo extra → 400 |
+| Avisos | una confirmación pendiente es un aviso de acción hasta que caduca; «Abrir» lleva a Control | prueba de nodo |
+
+- **Seguridad.** La ventana sigue sin poder ejecutar nada: solo contesta la pregunta que el Core ya hizo, y solo
+  durante su plazo (`tools.confirmation_timeout_seconds`, 20 s por defecto). La pregunta se sigue diciendo en voz alta
+  y se puede contestar por voz; gana la primera respuesta. `approval.pending` queda fuera del registro JSONL porque
+  la frase nombra rutas y comandos.
+- **No verificado en vivo:** el recorrido completo con una sesión de voz real, porque haría hablar a Jarvis. Falta una
+  sesión audible autorizada.
+- Pruebas de escritorio: 240 correctas y los mismos 14 fallos previos de `visual-probe` que sin el cambio.
+
 ## 7. Pendiente
 
 - Por el operador: iniciar sesión en Claude Code; autorizar una sesión audible para probar la voz.

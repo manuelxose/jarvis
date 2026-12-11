@@ -1,5 +1,5 @@
 /** What needs the user's attention, derived from what the Core already sends: nothing here is stored or invented. */
-import type { RecordsSnapshot, TasksSnapshot } from '../protocol/events'
+import type { ApprovalPending, RecordsSnapshot, TasksSnapshot } from '../protocol/events'
 
 export type NoticeLevel = 'action' | 'problem' | 'info'
 
@@ -17,9 +17,13 @@ export interface Notice {
 const DAY = 86400
 const ORDER: Record<NoticeLevel, number> = { action: 0, problem: 1, info: 2 }
 
-export function notices(connected: boolean, tasks: TasksSnapshot | null, records: RecordsSnapshot | null, now = Date.now() / 1000): Notice[] {
+export function notices(connected: boolean, tasks: TasksSnapshot | null, records: RecordsSnapshot | null, now = Date.now() / 1000,
+  pending: ApprovalPending | null = null): Notice[] {
   const found: Notice[] = []
   if (!connected) found.push({ id: 'core', level: 'problem', title: 'Jarvis Core desconectado', detail: 'Lo que se ve aquí puede estar desfasado.', at: null, module: 'overview' })
+  if (pending && pending.expires_at > now) {
+    found.push({ id: `approval-${pending.approval_id}`, level: 'action', title: 'Jarvis espera tu confirmación', detail: `Va a ${pending.description}.`, at: null, module: 'control' })
+  }
   for (const task of tasks?.tasks ?? []) {
     const short = task.request.length > 90 ? `${task.request.slice(0, 89)}…` : task.request
     if (task.state === 'waiting_approval') {

@@ -371,6 +371,12 @@ function createCoreBridge(options = {}) {
       }
       return this.post({ action: `task.${action}`, task_id: taskId });
     },
+    approval(action, approvalId) {
+      if (!['approve', 'decline'].includes(action) || typeof approvalId !== 'string' || !TASK_ID.test(approvalId)) {
+        return Promise.reject(new BridgeError('invalid-action', 'unsupported approval action'));
+      }
+      return this.post({ action: `approval.${action}`, approval_id: approvalId });
+    },
     routingMode(mode) {
       if (!ROUTING_MODES.includes(mode)) return Promise.reject(new BridgeError('invalid-action', 'unsupported routing mode'));
       return this.post({ action: 'routing.mode', mode });

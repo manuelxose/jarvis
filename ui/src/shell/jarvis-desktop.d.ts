@@ -16,6 +16,7 @@ export interface JarvisCoreBridge {
   task?(action: TaskAction, taskId: string): Promise<{ ok: true } | { ok: false; error: string }>
   /** Switch the model routing mode for the next turn. Optional so older fakes type-check. */
   routingMode?(mode: string): Promise<{ ok: true } | { ok: false; error: string }>
+  approval?(action: 'approve' | 'decline', approvalId: string): Promise<{ ok: true } | { ok: false; error: string }>
 }
 
 export type TaskAction = 'approve' | 'cancel' | 'pause' | 'resume'

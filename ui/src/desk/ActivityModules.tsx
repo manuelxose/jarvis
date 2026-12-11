@@ -1,5 +1,7 @@
 /** Modules that show what Jarvis Core really did. Read-only: none of them starts, stops or invents a run. */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { JarvisEventsState } from '../app/useJarvisEvents'
+import { sendApproval } from '../services/command-client'
 import { EmptyState } from '../components/data/EmptyState'
 import { Badge } from '../components/foundations/Badge'
 import { Button } from '../components/foundations/Button'
@@ -62,11 +64,55 @@ export function AgentsModule({ activity, route }: { activity: readonly ActivityE
   )
 }
 
+const VIA = { voice: 'de viva voz', window: 'desde el Centro de mando', timeout: 'sin respuesta a tiempo', cancelled: 'turno cancelado' } as const
+type Approval = JarvisEventsState['approval']
+
+/** The question the Core is waiting for. Answering sends only its one-use id: the Core refuses any other. */
+function PendingApproval({ approval }: { approval: Approval }) {
+  const { pending, last } = approval
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [now, setNow] = useState(() => Date.now() / 1000)
+  useEffect(() => {
+    if (!pending) return
+    setNow(Date.now() / 1000)
+    const timer = setInterval(() => setNow(Date.now() / 1000), 1000)
+    return () => clearInterval(timer)
+  }, [pending])
+  useEffect(() => setError(''), [pending])
+  if (!pending) {
+    return last ? <p className={styles.note}>Última confirmación: {last.approved ? 'aprobada' : 'no aprobada'}, {VIA[last.via] ?? last.via}.</p> : null
+  }
+  const left = Math.max(0, Math.round(pending.expires_at - now))
+  const answer = (action: 'approve' | 'decline') => {
+    setBusy(true)
+    setError('')
+    sendApproval(action, pending.approval_id).catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false))
+  }
+  return (
+    <Panel title="Waiting for your confirmation" action={<span className={styles.mono}>{left} s</span>}>
+      <section className={styles.stack} aria-label="Confirmación pendiente">
+        <p style={{ margin: 0 }}><strong>Jarvis va a {pending.description}.</strong></p>
+        <p className={styles.note}>
+          Herramienta <span className={styles.mono}>{pending.tool}</span>. Responde aquí o de viva voz («confirmo» o «no»).
+          {left ? ` Sin respuesta en ${left} s, no se hace.` : ' Ha caducado: no se hace.'}
+        </p>
+        <div className={styles.row}>
+          <Button variant="primary" disabled={busy || !left} onClick={() => answer('approve')}>Confirmar</Button>
+          <Button disabled={busy || !left} onClick={() => answer('decline')}>Rechazar</Button>
+        </div>
+        {error && <p className={styles.note} role="alert">No se pudo responder: {error}</p>}
+      </section>
+    </Panel>
+  )
+}
+
 /** The tools the Core executed on this computer, as the Core reported them: name, result, duration. Never arguments. */
-export function ControlModule({ activity }: { activity: readonly ActivityEvent[] }) {
+export function ControlModule({ activity, approval }: { activity: readonly ActivityEvent[]; approval: Approval }) {
   const calls = useMemo(() => foldRuns(activity).flatMap(run => run.tools.map(tool => ({ ...tool, route: run.route, traceId: run.traceId }))).sort((a, b) => b.at - a.at), [activity])
   return (
     <div className={styles.groups}>
+      <PendingApproval approval={approval} />
       <Panel title="Executed tools" action={<span className={styles.mono}>{calls.length} this session</span>}>
         {calls.length
           ? <ul className={styles.list}>{calls.map(call => (
@@ -83,11 +129,12 @@ export function ControlModule({ activity }: { activity: readonly ActivityEvent[]
         <ul className={styles.list}>
           <li><Badge tone="success">Low</Badge><span className={styles.grow}>Read-only or reversible actions run at once: focus a window, open an application, read a file, take a measurement.</span></li>
           <li><Badge tone="warning">Medium</Badge><span className={styles.grow}>Runs on its own only inside the folders you authorised; anywhere else Jarvis asks first.</span></li>
-          <li><Badge tone="danger">High</Badge><span className={styles.grow}>Needs your spoken confirmation immediately before every execution. It is never remembered.</span></li>
+          <li><Badge tone="danger">High</Badge><span className={styles.grow}>Needs your confirmation, spoken or from this window, immediately before every execution. It is never remembered.</span></li>
         </ul>
         <p className={styles.note}>
           The decisions are made and audited by Jarvis Core (the tool gateway), not by this window. The interface has no
-          channel to run a command, a script or a file operation: it only shows what the Core reports.
+          channel to run a command, a script or a file operation: it shows what the Core reports and can only answer the
+          confirmation the Core is waiting for, by its one-use id.
         </p>
       </Panel>
     </div>

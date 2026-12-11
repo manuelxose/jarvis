@@ -425,6 +425,21 @@ test('task: only the four task actions with a 12-hex id reach the Core', async (
   await core.stop();
 });
 
+test('approval: only approve or decline with a 12-hex id reaches the Core', async () => {
+  const core = await createFakeCore().start();
+  const { bridge } = harness(core);
+  bridge.start();
+  await waitFor(() => bridge.getState() === 'connected', 'connected');
+  for (const [action, id] of [['approve-all', '0123456789ab'], ['approve', 'x'], ['decline', '0123456789AB'], ['approve', 7]]) {
+    await assert.rejects(bridge.approval(action, id), { code: 'invalid-action' });
+  }
+  assert.equal(core.controlRequests.length, 0);
+  assert.deepEqual(await bridge.approval('decline', '0123456789ab'), { status: 'accepted' });
+  assert.deepEqual(JSON.parse(core.controlRequests[0].body), { action: 'approval.decline', approval_id: '0123456789ab' });
+  bridge.stop();
+  await core.stop();
+});
+
 test('routingMode: only a known mode reaches the Core', async () => {
   const core = await createFakeCore().start();
   const { bridge } = harness(core);

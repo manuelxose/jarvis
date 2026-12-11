@@ -3,7 +3,7 @@ import { EmptyState } from '../components/data/EmptyState'
 import { Badge } from '../components/foundations/Badge'
 import { Panel } from '../components/layout/Panel'
 import { Button } from '../components/foundations/Button'
-import type { GitStatus, ProcessRow, RecordsSnapshot, TasksSnapshot } from '../protocol/events'
+import type { ApprovalPending, GitStatus, ProcessRow, RecordsSnapshot, TasksSnapshot } from '../protocol/events'
 import { notices, type NoticeLevel } from './notices'
 import styles from './desk.module.css'
 
@@ -307,8 +307,8 @@ const LEVEL: Record<NoticeLevel,{ label: string; tone: 'warning' | 'danger' | 'i
   action: { label: 'acción', tone: 'warning' }, problem: { label: 'problema', tone: 'danger' }, info: { label: 'aviso', tone: 'info' },
 }
 
-export function NoticesModule({ connected, tasks, records, onOpen }: { connected: boolean; tasks: TasksSnapshot | null; records: RecordsSnapshot | null; onOpen: (module: string) => void }) {
-  const list = notices(connected, tasks, records)
+export function NoticesModule({ connected, tasks, records, pending, onOpen }: { connected: boolean; tasks: TasksSnapshot | null; records: RecordsSnapshot | null; pending: ApprovalPending | null; onOpen: (module: string) => void }) {
+  const list = notices(connected, tasks, records, undefined, pending)
   return (
     <Panel title="Notices">
       {list.length ? (
