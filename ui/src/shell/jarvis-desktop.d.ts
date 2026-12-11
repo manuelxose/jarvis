@@ -12,7 +12,11 @@ export interface JarvisCoreBridge {
   onEvent(callback: (event: JarvisEvent) => void): () => void
   /** Resolves with ok:false and a short error code; never throws. The Core token never reaches the renderer. */
   control(action: 'activate' | 'sleep'): Promise<{ ok: true } | { ok: false; error: string }>
+  /** Operator control of one Core task; the Core refuses what the agent cannot do. Optional so older fakes type-check. */
+  task?(action: TaskAction, taskId: string): Promise<{ ok: true } | { ok: false; error: string }>
 }
+
+export type TaskAction = 'approve' | 'cancel' | 'pause' | 'resume'
 
 export interface DesktopSettings {
   launchAtLogin: boolean

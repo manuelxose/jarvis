@@ -1,16 +1,38 @@
 import type { ControlAction } from '../protocol/commands.ts'
+import type { TaskAction } from '../shell/jarvis-desktop'
 import { getLaunchEndpoint, type EventEndpoint } from './endpoint.ts'
 import { sendDesktopControl } from './desktop-transport.ts'
 
 /** A 202 means the daemon accepted dispatch, not that a voice turn finished. */
 export async function sendControl(
   action: ControlAction,
-  options: { endpoint?: EventEndpoint | null; signal?: AbortSignal; fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+  options: ControlOptions = {},
 ): Promise<void> {
   const core = typeof window === 'undefined' ? undefined : window.jarvisDesktop?.core
   if (core && options.endpoint === undefined) return sendDesktopControl(core, action)
+  if (!['activate', 'sleep'].includes(action)) throw new Error('Control is unavailable.')
+  return post({ action }, options)
+}
+
+const TASK_ID = /^[0-9a-f]{12}$/
+
+/** Approve, cancel, pause or resume one Core task. The Core still refuses what the task's agent cannot do. */
+export async function sendTaskControl(action: TaskAction, taskId: string, options: ControlOptions = {}): Promise<void> {
+  if (!['approve', 'cancel', 'pause', 'resume'].includes(action) || !TASK_ID.test(taskId)) throw new Error('Control is unavailable.')
+  const core = typeof window === 'undefined' ? undefined : window.jarvisDesktop?.core
+  if (core?.task && options.endpoint === undefined) {
+    const result = await core.task(action, taskId).catch(() => null)
+    if (!result || result.ok !== true) throw new Error(`Control request denied (${result && result.ok === false ? result.error : 'failed'}).`)
+    return
+  }
+  return post({ action: `task.${action}`, task_id: taskId }, options)
+}
+
+type ControlOptions = { endpoint?: EventEndpoint | null; signal?: AbortSignal; fetchImpl?: typeof fetch; timeoutMs?: number }
+
+async function post(payload: Record<string, string>, options: ControlOptions): Promise<void> {
   const endpoint = options.endpoint === undefined ? getLaunchEndpoint() : options.endpoint
-  if (!endpoint || !['activate', 'sleep'].includes(action)) throw new Error('Control is unavailable.')
+  if (!endpoint) throw new Error('Control is unavailable.')
   const events = new URL(endpoint.url)
   if (events.origin !== window.location.origin || events.pathname !== '/events' || events.search || events.hash) {
     throw new Error('Control endpoint is not on this page.')
@@ -24,7 +46,7 @@ export async function sendControl(
     const response = await (options.fetchImpl ?? fetch)(new URL('/control', events).href, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Jarvis-Token': endpoint.token },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
       credentials: 'same-origin',
     })

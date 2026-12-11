@@ -72,6 +72,11 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
       const result = await ipcRenderer.invoke('core:control', action)
       return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
     },
+    task: async (action, taskId) => {
+      if (!['approve', 'cancel', 'pause', 'resume'].includes(action) || typeof taskId !== 'string' || !/^[0-9a-f]{12}$/.test(taskId)) return { ok: false, error: 'unsupported action' }
+      const result = await ipcRenderer.invoke('core:task', action, taskId)
+      return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
+    },
   },
   // The desktop environment: one state snapshot, one typed action channel. Every action is validated
   // again in the main process (desktop/src/desk.js); nothing here reaches the OS directly.

@@ -34,6 +34,11 @@ from jarvis.observability.cost import ProviderRate, UsageRecord, build_turn_cost
 from jarvis.observability.tracing import InteractionTrace
 
 from .routing import RouteDecision, Router
+from .tasks import READ_ONLY, WAITING_APPROVAL, WORKSPACE_WRITE, TaskError, workspace_root
+
+_PROJECT = re.compile(r"\ben\s+el\s+(?:proyecto|repositorio|repo)\s+([\w.-]+)", re.IGNORECASE)
+# A request that changes files gets a worktree and the operator's approval; anything else only reads.
+_WRITES = re.compile(r"\b(?:arregl|corrig|implement|a[ñn]ad|modific|cambi|refactori|cre[ae]|escrib|actualiz|elimin|borr|fix|add|refactor|write|update|delete)", re.IGNORECASE)
 
 logger = logging.getLogger("jarvis.turn_manager")
 
@@ -192,8 +197,10 @@ class TurnManager:
         agent_tools: Optional[Callable[[str, dict[str, Any], TurnContext], Any]] = None,
         pricing: Optional[Mapping[str, ProviderRate]] = None,
         signals: Any = None,
+        tasks: Any = None,
     ) -> None:
         self._signals = signals
+        self._tasks = tasks  # the process-owned TaskScheduler, or None when agents are off
         self._router = router
         self._tools = tools
         self._model = model
@@ -372,6 +379,11 @@ class TurnManager:
         self, decision: RouteDecision, text: str, context: TurnContext
     ) -> str:
         assert decision.command is not None
+        if decision.command.name == "delegate":
+            arguments = decision.command.arguments
+            response = self._delegate(str(arguments.get("agent", "")), str(arguments.get("request", "")))
+            await self._speak_text(response, context)
+            return response
         if decision.command.name == "remember":
             response = self._remember_fact(str(decision.command.arguments.get("fact", "")))
             await self._speak_text(response, context)
@@ -450,6 +462,28 @@ class TurnManager:
                 self._ack_cache.put(text, join_wavs(chunks))
             except (OSError, ValueError):
                 pass  # the cache is an optimisation, never a failure
+
+    def _delegate(self, agent: str, request: str) -> str:
+        """Turn «encarga a codex que …» into a persistent task; cloud agents wait for approval in the HUD."""
+        if self._tasks is None:
+            return "El sistema de tareas no está activo, señor."
+        if looks_secret(request):
+            return "Eso parece una credencial, señor. No se la paso a ningún agente."
+        named = _PROJECT.search(request)
+        project = workspace_root() / named.group(1) if named else None
+        if project is not None and not project.is_dir():
+            return f"No encuentro el proyecto {named.group(1)} en {workspace_root()}."
+        if project is None and agent in ("codex", "claude"):
+            return "¿En qué proyecto, señor? Dígamelo como «… en el proyecto nombre»."
+        scope = WORKSPACE_WRITE if _WRITES.search(request) else READ_ONLY
+        try:
+            task = self._tasks.submit(request, agent, project, scope)
+        except TaskError as error:
+            return str(error)
+        label = self._tasks.capability(agent).label
+        if task.state == WAITING_APPROVAL:
+            return f"Tarea preparada para {label}. Espera su aprobación en el centro de mando, señor."
+        return f"Encargado a {label}. Puede seguirlo en el centro de mando."
 
     def _remember_fact(self, fact: str) -> str:
         if self._memory is None or not hasattr(self._memory, "remember"):

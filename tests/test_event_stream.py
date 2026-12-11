@@ -235,8 +235,8 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.actions = []
 
-        async def dispatch(action):
-            self.actions.append(action)
+        async def dispatch(action, task_id=None):
+            self.actions.append(action if task_id is None else (action, task_id))
 
         self.dispatch = dispatch
         self.server = await serve_events(EventHub(), TOKEN, on_action=dispatch)
@@ -273,6 +273,17 @@ class ControlTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(json.loads(body), {"status": "accepted"})
         self.assertEqual(self.actions, ["activate", "sleep"])
         self.assertEqual((await self.request(origin=None))[0], 202)  # authenticated non-browser client
+
+    async def test_task_controls_need_a_well_formed_task_id(self):
+        for action in ("task.approve", "task.cancel", "task.pause", "task.resume"):
+            status, _ = await self.request(json.dumps({"action": action, "task_id": "0123456789ab"}).encode())
+            self.assertEqual(status, 202)
+        for body in ({"action": "task.approve"}, {"action": "task.approve", "task_id": "../../etc"},
+                     {"action": "task.approve", "task_id": "0123456789AB"}, {"action": "task.delete", "task_id": "0123456789ab"},
+                     {"action": "sleep", "task_id": "0123456789ab"}, {"action": "task.approve", "task_id": 7}):
+            with self.subTest(body=body):
+                self.assertEqual((await self.request(json.dumps(body).encode()))[0], 400)
+        self.assertEqual([a for a, _ in self.actions], ["task.approve", "task.cancel", "task.pause", "task.resume"])
 
     async def test_invalid_requests_never_dispatch(self):
         cases = [

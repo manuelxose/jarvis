@@ -126,6 +126,48 @@ export interface ConversationTurn extends JarvisEventEnvelope {
   readonly provider: string
 }
 
+/** What one specialist agent can really do on this PC, probed by the Core. */
+export interface AgentCapability {
+  readonly name: string
+  readonly label: string
+  readonly available: boolean
+  readonly reason: string
+  readonly billing: 'subscription_cli' | 'api' | 'local' | 'unavailable'
+  readonly cloud: boolean
+  readonly writes: boolean
+  readonly can_pause: boolean
+  readonly can_resume: boolean
+}
+
+export type TaskState = 'queued' | 'preparing' | 'running' | 'waiting_approval' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'recovering'
+
+export interface TaskRecord {
+  readonly task_id: string
+  readonly request: string
+  readonly agent: string
+  readonly provider: string
+  readonly project: string
+  readonly scope: 'read_only' | 'workspace_write'
+  readonly state: TaskState
+  readonly location: string
+  readonly depends_on: readonly string[]
+  readonly created_at: number
+  readonly started_at: number | null
+  readonly finished_at: number | null
+  readonly progress: string
+  readonly cancel_requested: boolean
+  readonly result: string
+  readonly error: string
+  readonly usage: Record<string, unknown>
+}
+
+/** The Core's task scheduler: every agent's capability and the 20 most recent tasks, newest first. */
+export interface TasksSnapshot extends JarvisEventEnvelope {
+  readonly name: 'tasks.snapshot'
+  readonly agents: readonly AgentCapability[]
+  readonly tasks: readonly TaskRecord[]
+}
+
 export interface SystemMetrics extends JarvisEventEnvelope {
   readonly name: 'system.metrics'
   readonly cpu_percent: number
@@ -196,6 +238,7 @@ export type JarvisEvent =
   | CommandExecuted
   | TurnCost
   | ConversationTurn
+  | TasksSnapshot
   | CoreSignal
   | CoreSnapshot
   | SystemMetrics
@@ -220,6 +263,7 @@ export const JARVIS_EVENT_NAMES = [
   'command.executed',
   'turn.cost',
   'conversation.turn',
+  'tasks.snapshot',
   'core.signal',
   'core.snapshot',
   'system.metrics',

@@ -25,6 +25,7 @@ const INTERACTIVE_AT = `(x, y) => {
     !region.closest('[hidden], [inert], [aria-hidden="true"]') && getComputedStyle(region).visibility === 'visible')
 }`
 const CORE_ACTIONS = ['activate', 'sleep']
+const TASK_ACTIONS = ['approve', 'cancel', 'pause', 'resume']
 // Built from the reactor render by scripts/build-icons.mjs.
 const APP_ICON = path.join(__dirname, '..', 'assets', 'jarvis.ico')
 const SNAP_PX = 16
@@ -843,6 +844,16 @@ function startDesktop(electron, options = {}) {
       if (typeof action !== 'string' || !CORE_ACTIONS.includes(action)) return { ok: false, error: 'unsupported action' }
       try {
         await coreBridge.control(action)
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, error: typeof error?.code === 'string' ? error.code.slice(0, 32) : 'failed' }
+      }
+    })
+    ipcMain.handle('core:task', async (event, action, taskId) => {
+      if (!owned(event) || !coreBridge) return { ok: false, error: 'denied' }
+      if (!TASK_ACTIONS.includes(action) || typeof taskId !== 'string' || !/^[0-9a-f]{12}$/.test(taskId)) return { ok: false, error: 'unsupported action' }
+      try {
+        await coreBridge.task(action, taskId)
         return { ok: true }
       } catch (error) {
         return { ok: false, error: typeof error?.code === 'string' ? error.code.slice(0, 32) : 'failed' }

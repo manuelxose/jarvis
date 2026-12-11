@@ -204,6 +204,7 @@ def build_runtime(
     fake_stt: Any = None,
     voice_clone: Any = None,
     signals: Optional[CoreSignals] = None,
+    tasks: Any = None,
 ) -> JarvisRuntime:
     """Compose the runtime. ``use_fakes=True`` yields a fully-healthy offline runtime.
 
@@ -216,10 +217,11 @@ def build_runtime(
     """
     if use_fakes:
         return _build_fake_runtime(config, stt=fake_stt, signals=signals)
-    return _build_real_runtime(config, voice_clone=voice_clone, signals=signals)
+    return _build_real_runtime(config, voice_clone=voice_clone, signals=signals, tasks=tasks)
 
 
-def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals: Optional[CoreSignals] = None) -> JarvisRuntime:
+def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals: Optional[CoreSignals] = None,
+                        tasks: Any = None) -> JarvisRuntime:
     """``voice_clone``: a shared, externally managed QwenCloneTTS (daemon) or None."""
     memory = _build_memory(config)
     model = _build_model_chain(config)
@@ -263,6 +265,7 @@ def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals:
         agent_tools=functools.partial(tools.execute, origin="agent"),
         pricing=_model_pricing(config),
         signals=signals,
+        tasks=tasks,
     )
     turn_manager.planner = DesktopPlanner(
         model=model,

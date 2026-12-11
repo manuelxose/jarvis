@@ -50,11 +50,15 @@ recuerdos relevantes por turno (filtrados por la tienda, que además rechaza lo 
 | Integración | Estado |
 |---|---|
 | DeepSeek API | PASS — configurada y usada |
-| Codex | NOT TESTED — no integrado |
-| Claude Code | NOT TESTED — no integrado |
-| Hermes | PARTIAL — comparte identidad; no hay `hermes.command` en `config.win.json`, así que la ruta Hermes cae al modelo |
-| OpenClaw | BLOCKED — no hay código ni configuración de OpenClaw en el repositorio |
-| VPS Contabo | NOT TESTED — no se toca sin autorización expresa |
+| Codex (CLI 0.164, sesión ChatGPT del operador) | PASS — tarea real de solo lectura por el planificador: esperó aprobación, respondió bien en 31 s, informó de tokens y guardó la sesión para reanudar |
+| Claude Code (CLI 2.1.309) | BLOCKED — instalado, pero `claude auth status` dice sin sesión; el adaptador lo detecta y lo muestra así. Requiere que el operador ejecute `claude` y /login |
+| Hermes | PARTIAL — tarea real completada en 28,8 s con el hijo local (`mistral:7b-instruct`, lento). Es el agente propio de Jarvis, **no** Hermes Agent de Nous, que no está instalado |
+| OpenClaw (2026.6.10) | PARTIAL — adaptador por el Gateway local (sin `--deliver`); el Gateway está registrado pero detenido, así que no se ha ejecutado ningún turno: formato de respuesta sin verificar |
+| Sistema de tareas | PASS — SQLite, 9 estados, dependencias, aprobación, pausa/reanudación, recuperación tras reinicio, worktree por tarea que escribe |
+| VPS Contabo | PARTIAL — contrato implementado y probado en local (`remote_contract.py`); nada desplegado ni tocado en el VPS |
+
+Detalle de R07 (agentes, responsabilidades, contrato remoto): `docs/architecture/agents-and-tasks.md`.
+Captura del módulo Tareas (prueba de Playwright con un Core simulado): `docs/evidence/r07-2026-12-11/modulo-tareas.png`.
 
 ## 6. Capturas (app real en Windows, `docs/evidence/r03-2026-12-11/`)
 
@@ -90,6 +94,11 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 | Validación visual en Windows (arrastre, menú radial, doble clic, icono en barra de tareas) | PASS — inspección real |
 | Turno de extremo a extremo sin audio (cálculo, charla, memoria tras reinicio) | PASS |
 | Voz: claps, bienvenida, barge-in, conversación audible | NOT TESTED en esta iteración |
+| `tests.test_tasks_and_agents` (R07, nueva) | PASS — 17/17: planificador, recuperación, worktree real, parsers de Codex/Claude, «encarga a…», contrato remoto |
+| Python afectadas por R07 (daemon, flujo de eventos, turnos, enrutado, runtime, Hermes) | PASS — 228/228 + 56/56 tras el último cambio |
+| `desktop` core-bridge/security/bootstrap | PASS — 173/173 (canal `core:task` nuevo) |
+| Playwright `tasks-module.spec.ts` (Chrome) | PASS — 1/1 |
+| Tarea real Codex y Hermes por el planificador | PASS — ver §5 |
 
 ## 10. Seguridad
 
@@ -97,6 +106,9 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 - `calculate` no usa `eval`: AST con lista blanca de operadores, exponentes acotados (prueba de inyección incluida).
 - El texto de la conversación viaja al escritorio por el puente autenticado existente y **no** se escribe en `logs/events.jsonl`.
 - El nuevo IPC `overlay:drag` pasa por `owned()` y solo acepta `'start' | 'end'`; la prueba de seguridad lo enumera.
+- Agentes: el texto de la petición va por stdin (o como un único argumento de un proceso sin shell); los CLI de npm se lanzan como `node <script>` para que `cmd.exe` nunca interprete una petición. No se leen ni reutilizan tokens: solo los CLI oficiales con la sesión del operador.
+- Toda tarea de un agente en la nube, y toda tarea que escriba, espera la aprobación del operador en el HUD. Las que escriben trabajan en un worktree y rama `jarvis/task-<id>` propios: el checkout del operador no se toca. Claude Code lee en modo `plan` y escribe en `acceptEdits` (sin shell); Codex usa su sandbox `read-only` o `workspace-write`.
+- El canal `/control` acepta ahora `task.approve|cancel|pause|resume` solo con un id de 12 hexadecimales, validado en el preload, en el proceso principal, en el puente y en el Core. Las peticiones de tareas no se escriben en `logs/events.jsonl` y una credencial no se delega.
 - La memoria rechaza contenidos con aspecto de credencial; «recuerda que mi password es…» responde que no lo guarda, y esa frase tampoco entra en el historial de sesión (que viaja a la nube en turnos posteriores) ni en el evento `conversation.turn` de la interfaz.
 
 ## 11. Limitaciones pendientes (honestas)
@@ -105,7 +117,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
   Ninguno acierta «3 reuniones de 45 min desde las 9:30» y los rápidos necesitan la GPU de la voz, así que
   el respaldo local sigue siendo `qwen2.5:3b` en CPU. Qwen 3.5 0,8B y 9B no se midieron.
 - Enrutador por niveles con `deepseek-v4-pro`, modos (offline, mínima latencia, máxima inteligencia…): no hecho.
-- Codex, Claude Code, OpenClaw, sistema persistente de tareas, VPS: no hecho.
+- R07: Claude Code bloqueado hasta que el operador inicie sesión en su CLI; OpenClaw sin probar mientras su Gateway esté detenido; Hermes Agent de Nous no instalado (el «Hermes» es el agente local propio). Sin automatizaciones programadas (cron/disparadores): el planificador ejecuta tareas pedidas, no horarios. Sin aviso por voz al terminar una tarea. Transporte del VPS (WireGuard/Tailscale) y despliegue: pendientes de autorización.
 - Centro de mando: no rehecho; 23 módulos pedidos, varios siguen «planned». Paneles flotantes sin cambios.
 - Entrada de texto en la HUD: no hecha (el Core no tiene aún un comando de turno por texto).
 - Consumo de Electron muy por encima del objetivo (ver §7); sin perfilar en esta iteración.
@@ -117,7 +129,7 @@ NOT TESTED** — requiere una sesión audible autorizada; no se reprodujo audio 
 
 ## 12. Git
 
-Rama `jarvis-r01-r06`, commits locales sin publicar. `.serena/` (preexistente, sin seguimiento) no se toca.
+Rama `jarvis-r01-r06` (incluye R07), commits locales sin publicar. `.serena/` (preexistente, sin seguimiento) no se toca.
 
 ## 13. Cómo lanzarlo
 

@@ -45,6 +45,7 @@ _FILE_COMMAND = re.compile(
 
 
 _REMEMBER = re.compile(r"^(?:jarvis\s+)?recuerda\s+que\s+(.{3,300})$")
+_DELEGATE = re.compile(r"^(?:jarvis\s+)?(?:encargale|encarga|pidele|pide|dile|mandale|manda)\s+a\s+(codex|claude(?:\s+code)?|hermes|open\s?claw)\s+que\s+\S")
 
 
 # Ordered (pattern, tool, argument extractor, confidence[, defaults]). First match
@@ -202,6 +203,16 @@ class FastCommandClassifier:
 
     def match(self, text: str) -> FastCommandMatch | None:
         raw = (text or "").strip()
+        delegated = _DELEGATE.match(normalize(raw))
+        if delegated is not None:  # first: the request itself may mention files, URLs or numbers
+            cue = re.search(r"\bque\s+", raw, flags=re.IGNORECASE)
+            return FastCommandMatch(
+                name="delegate",
+                arguments={"agent": delegated.group(1).replace(" code", "").replace(" ", ""),
+                           "request": raw[cue.end():].strip() if cue else raw},
+                confidence=0.95,
+                reason="matched deterministic pattern for delegate",
+            )
         url = _URL_COMMAND.search(raw)
         if url is not None:
             return FastCommandMatch(

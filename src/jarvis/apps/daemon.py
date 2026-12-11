@@ -55,7 +55,7 @@ def _skip_high_rate(sink):
 
     def write(event: dict) -> None:
         name = event.get("name")
-        if name in ("core.snapshot", "system.metrics", "conversation.turn") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
+        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
             return
         sink(event)
 
@@ -149,7 +149,9 @@ class Sentinel:
         self.signals = CoreSignals()  # process-owned: one UI session across every runtime
         self._candidate_n, self._candidate_id = 0, "clap-0"
         self._apps_published = False
-        self._runtime_factory = runtime_factory or functools.partial(build_runtime, signals=self.signals)
+        # One scheduler for the whole process: tasks outlive every voice session and runtime rebuild.
+        self.tasks = _build_tasks(config) if runtime_factory is None and config.daemon.get("agents", True) else None
+        self._runtime_factory = runtime_factory or functools.partial(build_runtime, signals=self.signals, tasks=self.tasks)
         self._mixer_factory = mixer_factory or self._default_mixer
         self._open_mic = open_mic or self._default_mic
         self.detector = ClapDetector(clap_tuning(config))
@@ -348,6 +350,8 @@ class Sentinel:
             unsubscribe = lambda: None  # noqa: E731
         self._spawn(self.voice.start_always())
         self._spawn(self._maintenance())
+        if self.tasks is not None:
+            self._spawn(self.tasks.run_forever())
         self._spawn(self._publish_metrics(1 if self.config.daemon.get("events_log", True) else 0))
         try:
             while not self._stop.is_set():
@@ -378,6 +382,8 @@ class Sentinel:
                 runtime = await asyncio.gather(self._prepared, return_exceptions=True)
                 if isinstance(runtime[0], JarvisRuntime):
                     await runtime[0].stop()
+            if self.tasks is not None:
+                await self.tasks.shutdown()  # running tasks become «recovering» and resume next start
             await self.voice.shutdown()
             unsubscribe()
 
@@ -912,6 +918,15 @@ def configure_file_logging() -> Path:
     return path
 
 
+def _build_tasks(config: RuntimeConfig) -> Any:
+    from jarvis.adapters.agents import default_agents  # noqa: PLC0415
+    from jarvis.application.runtime import _hermes_env  # noqa: PLC0415
+    from jarvis.application.tasks import TaskScheduler, TaskStore  # noqa: PLC0415
+
+    return TaskScheduler(TaskStore(_data_dir() / "tasks.db"), default_agents(_hermes_env(config)),
+                         worktrees=_data_dir() / "worktrees", publish=hub.publish)
+
+
 async def run_daemon(config: RuntimeConfig) -> int:
     """Run the sentinel and its control socket until ``quit``; refuses a second instance."""
     sentinel = Sentinel(config)
@@ -948,7 +963,7 @@ async def _start_event_stream(sentinel: Sentinel, config: RuntimeConfig) -> Opti
     configured = config.daemon.get("ui_dist_dir")
     dist = Path(configured) if configured else Path(__file__).resolve().parents[3] / "ui" / "dist"
     static_dir = dist if dist.is_dir() else None
-    async def on_ui_action(action: str) -> None:
+    async def on_ui_action(action: str, task_id: str = "") -> None:
         if sentinel._loop is None or sentinel._activation is None or sentinel._stop.is_set():
             raise RuntimeError("daemon unavailable")
         if action == "activate":
@@ -959,6 +974,12 @@ async def _start_event_stream(sentinel: Sentinel, config: RuntimeConfig) -> Opti
             if sentinel.runtime is None and not can_cancel_start:
                 raise RuntimeError("no active session")
             sentinel.sleep()
+        elif action.startswith("task.") and sentinel.tasks is not None and task_id:
+            control = {"task.approve": sentinel.tasks.approve, "task.cancel": sentinel.tasks.cancel,
+                       "task.pause": sentinel.tasks.pause, "task.resume": sentinel.tasks.resume}.get(action)
+            if control is None:
+                raise ValueError("unsupported UI action")
+            control(task_id)  # a refused control (TaskError) answers 503
         else:
             raise ValueError("unsupported UI action")
 

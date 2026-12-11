@@ -15,13 +15,14 @@ import { ConversationWorkspace } from '../features/command-center/workspaces/Con
 import { OverviewWorkspace } from '../features/command-center/workspaces/OverviewWorkspace'
 import { SettingsWorkspace } from '../features/command-center/workspaces/SettingsWorkspace'
 import type { HostSample } from '../services/host-metrics'
-import type { ConversationTurn } from '../protocol/events'
+import type { ConversationTurn, TasksSnapshot } from '../protocol/events'
 import type { VisualCoreSource } from '../services/visual-core-service'
 import { isActivity, mergeActivity, type ActivityEvent } from './activity'
 import { AgentsModule, ControlModule, SystemModule } from './ActivityModules'
 import { AppearanceModule } from './AppearanceModule'
 import { present, useDesk, type PanelHints } from './desk-store'
 import { DesktopModule } from './DesktopModule'
+import { TasksModule } from './TasksModule'
 
 export type ImplementationStatus = 'FUNCTIONAL' | 'PARTIALLY_FUNCTIONAL' | 'PLANNED' | 'BLOCKED' | 'UNSUPPORTED'
 export type PresentationMode = 'embedded' | 'native' | 'widget'
@@ -34,6 +35,8 @@ export interface ModuleContext {
   activity: readonly ActivityEvent[]
   /** Exchanges this window heard (conversation.turn), oldest first. */
   turns: readonly ConversationTurn[]
+  /** Latest task scheduler snapshot (tasks.snapshot), or null before the Core sends one. */
+  tasks: TasksSnapshot | null
 }
 
 export interface ModuleDefinition {
@@ -136,18 +139,18 @@ export const MODULES: readonly ModuleDefinition[] = [
     render: () => <Unavailable id="media" />,
   },
   {
-    id: 'automation', name: 'Automation', description: 'Scheduled and triggered tasks.', icon: 'agents', category: 'Operations',
-    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 360], permissions: [],
-    serviceDependencies: ['scheduler (does not exist)'], implementationStatus: 'PLANNED',
-    statusNote: 'Jarvis Core has no scheduler or trigger engine, so there is nothing to show or run. No automation is simulated here.', roadmap: 'Not in the roadmap', nav: false,
-    render: () => <Unavailable id="automation" />,
+    id: 'automation', name: 'Tasks', description: 'Work delegated to Codex, Claude Code, Hermes and OpenClaw, and what each agent can do.', icon: 'agents', category: 'Operations',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [480, 680], permissions: ['approve, cancel, pause and resume Core tasks'],
+    serviceDependencies: ['tasks.snapshot', '/control task.*'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Live from the Core task scheduler (SQLite, survives restarts). Cloud agents wait for approval here; writing tasks get their own Git worktree. Missing: timed or triggered automations.', roadmap: 'R07 Agents and automation', nav: true,
+    render: ({ tasks }) => <TasksModule snapshot={tasks} />,
   },
   {
     id: 'openclaw', name: 'OpenClaw', description: 'OpenClaw integration.', icon: 'agents', category: 'Operations',
     presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [420, 360], permissions: [],
-    serviceDependencies: ['OpenClaw adapter (does not exist)'], implementationStatus: 'UNSUPPORTED',
-    statusNote: 'This repository contains no OpenClaw code, adapter or configuration. The module exists so the gap is visible, not hidden.', roadmap: 'Not in the roadmap', nav: false,
-    render: () => <Unavailable id="openclaw" />,
+    serviceDependencies: ['tasks.snapshot (agent openclaw)'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'One agent turn through the local OpenClaw Gateway, never delivered to a channel. Its reply format is not verified yet; channels and OpenClaw cron are not shown.', roadmap: 'R07 Agents and automation', nav: false,
+    render: ({ tasks }) => <TasksModule snapshot={tasks} agent="openclaw" />,
   },
   {
     id: 'desktop', name: 'Desktop', description: 'Modes, windows, workspaces, the ambient HUD and what each module really does.', icon: 'desktop', category: 'Environment',
@@ -215,8 +218,8 @@ export function show(id: string, mode: PresentationMode = 'embedded'): void {
 
 /** Live data for whichever window renders modules: its own Core subscription plus the history the shell kept. */
 export function useModuleContext(): ModuleContext {
-  const { status, host, core, activity: live, turns } = useJarvisEvents()
+  const { status, host, core, activity: live, turns, tasks } = useJarvisEvents()
   const { recent } = useDesk()
   const activity = useMemo(() => mergeActivity(recent.filter(isActivity), live), [recent, live])
-  return { core, host, status, activity, turns }
+  return { core, host, status, activity, turns, tasks }
 }

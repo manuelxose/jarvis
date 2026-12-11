@@ -11,6 +11,8 @@ const DISCOVERY_MAX_BYTES = 4096;
 const FRAME_MAX_BYTES = 64 * 1024;
 const TOKEN_MAX = 256;
 const ACTIONS = ['activate', 'sleep'];
+const TASK_ACTIONS = ['approve', 'cancel', 'pause', 'resume'];
+const TASK_ID = /^[0-9a-f]{12}$/;
 const STOP_COMMAND = 'quit'; // control-socket line; reachable only via stopCore()
 const RETAIN_MAX = 512;
 const URL_RE = /^http:\/\/127\.0\.0\.1:(\d{1,5})\/events$/;
@@ -359,9 +361,18 @@ function createCoreBridge(options = {}) {
     },
     control(action) {
       if (typeof action !== 'string' || !ACTIONS.includes(action)) return Promise.reject(new BridgeError('invalid-action', 'unsupported control action'));
+      return this.post({ action });
+    },
+    task(action, taskId) {
+      if (!TASK_ACTIONS.includes(action) || typeof taskId !== 'string' || !TASK_ID.test(taskId)) {
+        return Promise.reject(new BridgeError('invalid-action', 'unsupported task action'));
+      }
+      return this.post({ action: `task.${action}`, task_id: taskId });
+    },
+    post(payload) {
       if (stopped || state !== 'connected' || !info) return Promise.reject(new BridgeError('not-connected', 'Jarvis Core is not connected'));
       const target = info;
-      const body = JSON.stringify({ action });
+      const body = JSON.stringify(payload);
       return new Promise((resolve, reject) => {
         let settled = false;
         const finish = (fn, value) => {
