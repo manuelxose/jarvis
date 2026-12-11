@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Optional
 
 logger = logging.getLogger("jarvis.records")
@@ -216,7 +217,8 @@ def repositories(roots: list[str]) -> list[dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     for root in roots:
         base = Path(root)
-        if not base.drive or not base.is_dir():  # WSL and other remote folders are not walked from Windows
+        # On Windows a path without a drive is a WSL or remote folder: not walked from here
+        if (sys.platform == "win32" and not base.drive) or not base.is_dir():
             continue
         try:
             candidates = [base] + sorted(child for child in base.iterdir() if child.is_dir())
@@ -435,7 +437,7 @@ def agent_sessions(home: Path, cache: dict[str, Optional[dict[str, Any]]], now: 
                     cache[key] = None
             meta = cache[key]
             if meta is not None:
-                rows.append({**meta, "project": Path(meta["cwd"]).name or meta["cwd"], "last_activity": round(mtime, 3),
+                rows.append({**meta, "project": PureWindowsPath(meta["cwd"]).name or meta["cwd"],  # \ or / alike "last_activity": round(mtime, 3),
                              "bytes": size, "active": now - mtime <= SESSION_ACTIVE_SECONDS,
                              "usage": session_usage(path, tool == "Codex", usage)})
         shown = {str(path) for _, _, path in recent[:SESSIONS]}

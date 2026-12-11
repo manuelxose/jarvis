@@ -213,9 +213,11 @@ class RecordsTest(unittest.TestCase):
 
     def test_snapshot_payload_passes_the_event_schema(self) -> None:
         store = MemoryStore(self.dir / "memory.db")
+        sampler = records.ProcessSampler()
+        sampler._read = lambda: [(4, "a.exe", 1.0, 1024)]  # psutil is not installed everywhere (CI)
         try:
             payload = {"usage": records.usage(self.dir / "s.json", 0.0, {}), "audit": records.audit(self.dir / "a.jsonl"),
-                       "memory": records.memory(store), "processes": records.ProcessSampler().sample(),
+                       "memory": records.memory(store), "processes": sampler.sample(),
                        "windows": records.windows([], {}, ""), "development": {"repositories": []}}
         finally:
             store.close()
