@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, test } from '@playwright/test'
+import { PYTHON } from './python.ts'
 import AxeBuilder from '@axe-core/playwright'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..', '..')
@@ -15,7 +16,7 @@ test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async () => {
   child = spawn(
-    'python3',
+    PYTHON,
     ['-m', 'jarvis.observability.event_stream', '--port', '0', '--token', TOKEN, '--demo', '--static', resolve(REPO_ROOT, 'ui', 'dist')],
     { cwd: REPO_ROOT, env: { ...process.env, PYTHONPATH: resolve(REPO_ROOT, 'src') }, stdio: ['pipe', 'pipe', 'inherit'] },
   )

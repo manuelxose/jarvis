@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, test, type Page } from '@playwright/test'
+import { PYTHON } from './python.ts'
 import AxeBuilder from '@axe-core/playwright'
 
 const root = resolve(import.meta.dirname, '..', '..', '..')
@@ -13,7 +14,7 @@ let probe: string
 
 test.describe.configure({ mode: 'serial' })
 test.beforeAll(async () => {
-  server = spawn('python3', ['ui/src/testing/fixtures/control_server.py'], {
+  server = spawn(PYTHON, ['ui/src/testing/fixtures/control_server.py'], {
     cwd: root, env: { ...process.env, PYTHONPATH: resolve(root, 'src'), CONTROL_TEST_TOKEN: token },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
