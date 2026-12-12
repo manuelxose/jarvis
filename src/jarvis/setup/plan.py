@@ -30,10 +30,11 @@ RETRIES = 3
 
 # Python packages per component; versions come from requirements.txt so there is one list of pins.
 PACKAGES = {
-    "core": ("numpy", "sounddevice", "soundfile", "psutil", "comtypes", "pywin32", "pillow", "winrt-runtime", "winrt-Windows.Foundation",
+    "core": ("numpy", "sounddevice", "soundfile", "psutil", "comtypes", "pywin32", "pycaw", "pillow", "winrt-runtime", "winrt-Windows.Foundation",
              "winrt-Windows.Foundation.Collections", "winrt-Windows.Globalization", "winrt-Windows.Graphics.Imaging", "winrt-Windows.Media.Ocr",
              "winrt-Windows.Security.Cryptography", "winrt-Windows.Storage.Streams"),
-    "whisper": ("faster-whisper",),
+    "whisper": ("faster-whisper", "requests"),
+    "browser": ("playwright",),
     "whisper_cuda": ("nvidia-cublas-cu12", "nvidia-cudnn-cu12"),
     "wakeword": ("openwakeword",),
     "cloud_voice": ("dashscope",),
@@ -82,13 +83,13 @@ def build_plan(document: dict[str, Any], facts: dict[str, Any], catalog: dict[st
         steps.append({"id": ident, "label": label, "component": component, "done": bool(done), "needs": list(needs), "network": network and not done,
                       "size_gb": 0.0 if done else size_gb, "why": why, "admin": admin})
 
-    step("core", "Motor de Jarvis (entorno propio de Python y control de Windows)", "core", done=have("sounddevice") and have("psutil") and have("comtypes"),
+    step("core", "Motor de Jarvis (entorno propio de Python y control de Windows)", "core", done=all(have(m) for m in ("sounddevice", "psutil", "comtypes", "pycaw")),
          size_gb=SIZES_GB["core"], why="Necesario para todo lo demás.")
     enabled = {c: d.get(f"cap_{capabilities.REGISTRY[c]['group']}", {}).get(c, capabilities.REGISTRY[c]["default"]) for c in capabilities.REGISTRY}
     stt = by_id.get(d.get("hearing", {}).get("stt_engine", ""))
     cuda = hardware.profile(facts)["backend"] == "cuda" if facts.get("cpu") else False
     if stt and stt["provider"] == "faster-whisper":
-        step("whisper", "Motor de reconocimiento de voz", "whisper", done=have("faster_whisper"), needs=("core",), size_gb=SIZES_GB["whisper"], why="Ha elegido escucha local.")
+        step("whisper", "Motor de reconocimiento de voz", "whisper", done=have("faster_whisper") and have("requests"), needs=("core",), size_gb=SIZES_GB["whisper"], why="Ha elegido escucha local.")
         if cuda:
             step("whisper_cuda", "Aceleración del reconocimiento con su gráfica NVIDIA", "whisper_cuda", done=bool((facts.get("runtime") or {}).get("ctranslate2_cuda_devices")),
                  needs=("whisper",), size_gb=SIZES_GB["whisper_cuda"], why="Su gráfica puede acelerar la escucha.")
@@ -211,10 +212,6 @@ class Runner:
         by_id = {e["id"]: e for e in self.catalog["entries"]}
         if kind in PACKAGES:
             self._pip(PACKAGES[kind], self._runtime_python())
-        elif kind == "browser":
-            python = self._runtime_python()
-            tool = uv()
-            self._exec([tool or "uv", "pip", "install", "--python", str(python), "playwright"])
         elif kind == "stt_model":
             entry = by_id[d["hearing"]["stt_engine"]]
             self._exec([str(self._runtime_python()), "-c", "import sys; from huggingface_hub import snapshot_download; print(snapshot_download(sys.argv[1]))", entry["pull"]])

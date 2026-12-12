@@ -136,11 +136,17 @@ def _online(host: str = "ollama.com", timeout: float = 3.0) -> bool:
 
 
 def runtime_python() -> Optional[Path]:
-    """The interpreter that can run the full Jarvis runtime, if one is installed."""
+    """The interpreter that can run the full Jarvis runtime, if one is installed.
+
+    The development fallbacks (repository .venv, the legacy venv) only count for the default data
+    folder: an installation pointed at its own folder must not borrow another one's interpreter.
+    """
     root = data_dir()
-    for candidate in (os.environ.get("JARVIS_PYTHON"), root / "runtime" / "venv" / "Scripts" / "python.exe",
-                      Path(__file__).resolve().parents[3] / ".venv" / "Scripts" / "python.exe",
-                      Path(os.environ.get("LOCALAPPDATA", "")) / "jarvis-m002-venv" / "Scripts" / "python.exe"):
+    candidates: list[Any] = [os.environ.get("JARVIS_PYTHON"), root / "runtime" / "venv" / "Scripts" / "python.exe"]
+    if not os.environ.get("JARVIS_DATA_DIR"):
+        candidates += [Path(__file__).resolve().parents[3] / ".venv" / "Scripts" / "python.exe",
+                       Path(os.environ.get("LOCALAPPDATA", "")) / "jarvis-m002-venv" / "Scripts" / "python.exe"]
+    for candidate in candidates:
         if candidate and Path(candidate).is_file():
             return Path(candidate)
     return None
@@ -148,7 +154,7 @@ def runtime_python() -> Optional[Path]:
 
 _RUNTIME_PROBE = (
     "import importlib.util as u, json\n"
-    "mods = {m: bool(u.find_spec(m)) for m in ('faster_whisper','sounddevice','numpy','psutil','comtypes','openwakeword','torch','TTS','dashscope','playwright')}\n"
+    "mods = {m: bool(u.find_spec(m)) for m in ('faster_whisper','sounddevice','numpy','psutil','comtypes','openwakeword','torch','TTS','dashscope','playwright','pycaw','requests')}\n"
     "cuda = 0\n"
     "try:\n    import ctranslate2; cuda = ctranslate2.get_cuda_device_count()\nexcept Exception: pass\n"
     "print(json.dumps({'modules': mods, 'ctranslate2_cuda_devices': cuda}))\n"
