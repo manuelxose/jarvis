@@ -16,7 +16,7 @@ Arquitectura y contratos: [computer-control.md](computer-control.md). Evidencia 
 | C03 Computer Use | Hecho (accesibilidad) | `adapters/tools/uia.py`: inspeccionar, pulsar, escribir, leer, teclas, desplazar, arrastrar; indicador visible cuando toma ratón/teclado | Sin proveedor por visión; Cua Driver evaluado y no instalado |
 | C04 Navegador | Hecho | `adapters/tools/browser.py` con Playwright sobre Edge/Chrome instalado y perfil propio; contenido marcado como no fiable; campos de contraseña rechazados | Descargas, subida de archivos y varias ventanas |
 | C05 Hermes Agent | Hecho | Hermes Agent v1.0.2 instalado con el instalador oficial; adaptador supervisado `HermesNousAgent` contra el formato real `stream-json`; usa el DeepSeek de Jarvis; conjuntos de herramientas limitados a `web,file,todo`; el agente local «Hermes» sigue igual | Su herramienta de archivos no está confinada a la carpeta de la tarea; sesiones reanudables y el modo ACP no se usan |
-| C06 Desarrollo | Hecho (sobre lo existente) | Codex y Claude Code ya estaban; se añade `repos_status` | Avisar por voz al terminar una tarea |
+| C06 Desarrollo | Hecho (sobre lo existente) | Codex y Claude Code ya estaban y se han probado con una sesión real cada uno; se añade `repos_status` | Avisar por voz al terminar una tarea; cada tarea de Claude Code carga ~55 000 tokens de contexto por la configuración global y los plugins del propietario |
 | C07 Automatizaciones | Hecho | `application/automations.py`: un planificador, SQLite, idempotente, sobrevive a reinicios; creación por voz | Disparadores por archivo, por red o por calendario |
 | C08 Acceso remoto | Parcial | `application/remote_access.py`: emparejado, HMAC, nonce, caducidad, ámbitos, límite de peticiones, corte inmediato; probado por HTTP en loopback | OpenClaw no está configurado: no hay canal desde fuera |
 | C09 Memoria y procedimientos | Hecho (procedimientos) | `application/procedures.py`: aprender por demostración y repetir por el gateway | Screenpipe y OpenAdapt no adoptados; sin exportar/borrar memoria desde el HUD |
@@ -45,6 +45,7 @@ Ejecutado el 2026-12-12 en este equipo (Windows 11, Python 3.11.9, un monitor 19
 | Comprobación | Resultado |
 |---|---|
 | `python scripts/e2e_computer_control.py --coding-agent` | 21 PASS · 3 PARCIAL · 1 BLOQUEADO · 0 FALLOS |
+| Tarea de Claude Code de solo lectura por el planificador (fuera del guion E2E, tras iniciar sesión en la CLI) | completada en 14 s, responde «OK», sin tocar archivos; espera aprobación antes de empezar |
 | `python -m unittest tests.test_control_plane` | 17 pruebas, OK |
 | Suites de Python afectadas (17 módulos) | 346 pruebas: 345 OK y 1 error en `test_turn_manager` (prueba sensible al tiempo, con la máquina cargada); ese módulo pasa completo al ejecutarlo solo |
 | `npx tsc -b` y `npm run build` en `ui/` | sin errores |
