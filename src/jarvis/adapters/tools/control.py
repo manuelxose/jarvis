@@ -387,6 +387,88 @@ class RemoteAccessTool(DesktopTool):
         return ToolResult(f"El acceso remoto está {'activado' if state['enabled'] else 'desactivado'}, con {len(live)} dispositivo(s) emparejado(s).", state)
 
 
+# -- memory ---------------------------------------------------------------------------
+
+MEMORY_CATEGORIES = ("user_fact", "project", "procedure", "environment", "visual_observation", "general")
+
+
+class MemoryTool(DesktopTool):
+    """What Jarvis remembers, in the owner's hands: look, add a note, correct, delete, export.
+
+    A record carries where it came from (source), how sure it is (confidence) and when it was written and last
+    used. Secrets are refused by the store itself. A «visual_observation» is a sentence about what was seen, never
+    pixels, and it expires with the conversation records. Deleting a record removes it from the search index too.
+    Opened per call, so it works with or without a voice session.
+    """
+
+    category = "memory"
+
+    def __init__(self, db_path: Path | str, export_dir: Path) -> None:
+        super().__init__("memory", "Jarvis's memory: list or search records, add a note, correct one, delete one (by id), "
+                         "or export everything to a JSON file.", Risk.MEDIUM,
+                         {"action": {"required": True, "type": "string", "enum": ["list", "add", "edit", "delete", "export"]},
+                          "query": {"type": "string", "max_length": 200}, "id": {"type": "integer", "min": 1, "max": 10**12},
+                          "content": {"type": "string", "max_length": 2000}, "category": {"type": "string", "enum": list(MEMORY_CATEGORIES)},
+                          "tier": {"type": "string", "enum": ["conversation", "long_term", "preference", "operational"]}})
+        self.db_path, self.export_dir = db_path, export_dir
+
+    def risk_for(self, arguments: Mapping[str, Any]) -> Risk:
+        # Looking is free; a note or an export can be undone; changing or destroying a memory is the owner's call.
+        return {"list": Risk.READ_ONLY, "add": Risk.REVERSIBLE, "export": Risk.REVERSIBLE}.get(arguments.get("action", ""), Risk.MEDIUM)
+
+    def describe(self, arguments: Mapping[str, Any]) -> str:
+        return f"{'borrar' if arguments.get('action') == 'delete' else 'corregir'} el recuerdo {arguments.get('id')}"
+
+    async def execute(self, arguments: Mapping[str, Any], context: TurnContext) -> Any:
+        return await asyncio.to_thread(self._run, dict(arguments))
+
+    def _run(self, arguments: dict[str, Any]) -> ToolResult:
+        import json  # noqa: PLC0415
+        import time  # noqa: PLC0415
+        from dataclasses import asdict  # noqa: PLC0415
+
+        from jarvis.adapters.memory.store import MemoryStore  # noqa: PLC0415
+        from jarvis.core.errors import MemoryError as Refused  # noqa: PLC0415
+
+        action, record_id = arguments["action"], arguments.get("id")
+        store = MemoryStore(self.db_path)
+        try:
+            if action == "list":
+                rows = store.recall(arguments["query"], limit=30) if arguments.get("query") else store.list(arguments.get("tier"), limit=50)
+                if arguments.get("category"):
+                    rows = [row for row in rows if row.category == arguments["category"]]
+                spoken = "; ".join(row.content[:80] for row in rows[:3])
+                return ToolResult(f"{len(rows)} recuerdo(s)." + (f" {spoken}." if spoken else ""),
+                                  {"records": [asdict(row) for row in rows], "counts": store.counts()})
+            if action == "export":
+                self.export_dir.mkdir(parents=True, exist_ok=True)
+                target = self.export_dir / f"memoria-{time.strftime('%Y%m%d-%H%M%S')}.json"
+                rows = [asdict(row) for row in store.list(limit=100_000)]
+                target.write_text(json.dumps({"exported_at": time.time(), "records": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+                return ToolResult(f"He exportado {len(rows)} recuerdo(s) a {target}.", {"path": str(target), "records": len(rows)})
+            if action == "add":
+                if not (arguments.get("content") or "").strip():
+                    return ToolResult("¿Qué quiere que recuerde?", ok=False)
+                visual = arguments.get("category") == "visual_observation"
+                new_id = store.add(arguments["content"].strip(), tier="conversation" if visual else "long_term",
+                                   category=arguments.get("category") or "general", source="vision" if visual else "user",
+                                   confidence=0.6 if visual else 1.0)  # what was read off a screen is less sure than what the owner said
+                return ToolResult("Anotado.", {"id": new_id})
+            if record_id is None or store.get(record_id) is None:
+                return ToolResult("No encuentro ese recuerdo.", ok=False)
+            if action == "delete":
+                store.delete(record_id)
+                return ToolResult("Recuerdo borrado, también del índice de búsqueda.", {"id": record_id})
+            if not (arguments.get("content") or "").strip():
+                return ToolResult("¿Cuál es el texto corregido?", ok=False)
+            store.correct(record_id, arguments["content"].strip())
+            return ToolResult("Recuerdo corregido.", {"id": record_id})
+        except Refused:
+            return ToolResult("Eso parece una credencial; no la guardo en la memoria.", ok=False)
+        finally:
+            store.close()
+
+
 # -- agent tasks ---------------------------------------------------------------------
 
 class AgentTaskTool(DesktopTool):

@@ -58,7 +58,8 @@ from jarvis.adapters.tools.desktop import (
     windows_path_for,
 )
 from jarvis.adapters.tools.browser import build_browser_tools, shared_session
-from jarvis.adapters.tools.control import EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, ProcedureTool, ReposStatusTool
+from jarvis.adapters.tools.control import (
+    EmergencyControl, EmergencyResumeTool, EmergencyStopTool, MemoryTool, NotifyTool, ProcedureTool, ReposStatusTool)
 from jarvis.adapters.tools.gateway import HALT, AuditLog, ToolGateway
 from jarvis.adapters.tools.power import build_power_tools
 from jarvis.adapters.tools.system import build_system_tools
@@ -644,7 +645,7 @@ def _register_desktop_tools(
         *build_ui_tools(),
         *build_vision_tools(),
         *build_browser_tools(shared_session(data / "browser-profile")),
-        NotifyTool(publish=hub.publish), ReposStatusTool(tools.scopes),
+        NotifyTool(publish=hub.publish), ReposStatusTool(tools.scopes), MemoryTool(config.memory.db_path, data / "exports"),
         ProcedureTool(procedures, functools.partial(tools.execute, origin="procedure")),
         EmergencyStopTool(emergency), EmergencyResumeTool(emergency),
     ):

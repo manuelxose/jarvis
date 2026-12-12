@@ -427,6 +427,43 @@ class SpokenControlTest(unittest.TestCase):
             self.assertEqual((match.name, dict(match.arguments)), (tool, arguments), said)
 
 
+class MemoryToolTest(unittest.IsolatedAsyncioTestCase):
+    async def test_inspect_add_correct_export_and_delete_with_the_index(self):
+        import json
+        import tempfile
+
+        from jarvis.adapters.memory.store import MemoryStore
+        from jarvis.adapters.tools.control import MemoryTool
+        from jarvis.adapters.tools.gateway import Risk
+
+        with tempfile.TemporaryDirectory() as folder:
+            tool = MemoryTool(Path(folder) / "m.db", Path(folder) / "exports")
+
+            async def call(**arguments):
+                return await tool.execute(arguments, TurnContext.fresh("t"))
+
+            fact = (await call(action="add", content="El proyecto Atlas se despliega los martes", category="project")).data["id"]
+            seen = (await call(action="add", content="En Atlas el botón Exportar está en el menú Archivo", category="visual_observation")).data["id"]
+            self.assertFalse((await call(action="add", content="mi api_key: sk-abcdefghijklmnopqrstuvwxyz012345")).ok)  # never a secret
+            found = (await call(action="list", query="Atlas")).data["records"]
+            self.assertEqual({row["id"] for row in found}, {fact, seen})
+            by_id = {row["id"]: row for row in found}
+            self.assertEqual((by_id[seen]["source"], by_id[seen]["tier"], by_id[seen]["confidence"]), ("vision", "conversation", 0.6))
+            self.assertEqual((by_id[fact]["source"], by_id[fact]["tier"]), ("user", "long_term"))
+            self.assertGreater(by_id[fact]["created_at"], 0)
+            await call(action="edit", id=fact, content="El proyecto Atlas se despliega los jueves")
+            exported = (await call(action="export")).data
+            self.assertEqual(len(json.loads(Path(exported["path"]).read_text(encoding="utf-8"))["records"]), 2)
+            await call(action="delete", id=fact)
+            self.assertFalse((await call(action="delete", id=fact)).ok)
+            store = MemoryStore(Path(folder) / "m.db")
+            try:
+                self.assertEqual([row.id for row in store.recall("jueves despliega")], [])  # gone from the search index too
+            finally:
+                store.close()
+            self.assertEqual((tool.risk_for({"action": "list"}), tool.risk_for({"action": "delete"})), (Risk.READ_ONLY, Risk.MEDIUM))
+
+
 _FAKE_HERMES = """
 import json, os, sys
 if "--version" in sys.argv:
