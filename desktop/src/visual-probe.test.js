@@ -71,7 +71,10 @@ test('immutable inventory exactly covers tracked Phase 2 references', () => {
 function controller({ request = { id:1, operation:'observe' }, size = 32, symlink = false, renameError = null, smallDisplay = false, mismatch = false, geometry = {}, hung = false, referenceMissing = false, framed = false, readError = null, baseline = undefined } = {}) {
   const files = new Map([['inline/request.json', typeof request === 'string' ? request : JSON.stringify(request)]])
   const queue = [], quits = [], marks = [], calls = []
-  const io = { existsSync:f => files.has(f), lstatSync:f => ({ size, isFile:() => true, isSymbolicLink:() => symlink && f.endsWith('request.json') }), readFileSync:f => { if (readError) { const code=readError; readError=null; throw Object.assign(new Error(code),{code}) } return files.get(f) }, writeFileSync:(f,d) => files.set(f,d), renameSync:(a,b) => { if (renameError) throw Object.assign(new Error(renameError), { code:renameError }); files.set(b,files.get(a)); files.delete(a) } }
+  // The module builds its paths with path.join, so on Windows they arrive with backslashes; the inline
+  // filesystem is keyed with forward slashes on every platform.
+  const key = f => f.replace(/\\/g, '/')
+  const io = { existsSync:f => files.has(key(f)), lstatSync:f => ({ size, isFile:() => true, isSymbolicLink:() => symlink && f.endsWith('request.json') }), readFileSync:f => { if (readError) { const code=readError; readError=null; throw Object.assign(new Error(code),{code}) } return files.get(key(f)) }, writeFileSync:(f,d) => files.set(key(f),d), renameSync:(a,b) => { if (renameError) throw Object.assign(new Error(renameError), { code:renameError }); files.set(key(b),files.get(key(a))); files.delete(key(a)) } }
   let bounds = { x:0,y:0,width:1920,height:1080 }
   const image = { getSize:() => ({ width:1920, height:1080 }), toPNG:() => Buffer.from('inline PNG'), toBitmap:() => Buffer.alloc(1920*1080*4), isEmpty:() => referenceMissing }
   const win = { isDestroyed:() => false, isVisible:() => true, setPosition:(x,y) => { bounds.x=x; bounds.y=y }, setContentSize:(w,h) => { bounds.width=w; bounds.height=h; calls.push('size') }, getContentBounds:() => ({ ...bounds, width:mismatch ? 1000 : bounds.width }), getBounds:() => ({ ...bounds, width:bounds.width + (framed ? 22 : 0), height:bounds.height + (framed ? 82 : 0) }),
