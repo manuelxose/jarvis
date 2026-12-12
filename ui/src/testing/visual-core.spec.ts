@@ -25,10 +25,21 @@ test.describe('Visual core fixtures', () => {
   })
 
   test('grid and each variant row match screenshots', async ({ page }) => {
+    // The grid is 15 600 px tall with 60 canvases: capturing it twice for a stable frame takes longer than the 5 s default.
+    const SHOT = { maxDiffPixelRatio: 0.01, timeout: 40_000 }
+    test.setTimeout(240_000)
+    // 60 reactors exceed Chromium's 16 live WebGL contexts and which ones it drops varies by load, so the grid is
+    // compared on the SVG reactor every cell falls back to. The WebGL look is pinned by command-center.spec.ts.
+    await page.addInitScript(() => {
+      const orig = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+        return type === 'webgl2' ? null : (orig as (...a: unknown[]) => unknown).call(this, type, ...rest)
+      } as typeof orig
+    })
     await page.goto(URL)
-    await expect(page.locator('[data-grid="main"]')).toHaveScreenshot('grid.png', { maxDiffPixelRatio: 0.01 })
+    await expect(page.locator('[data-grid="main"]')).toHaveScreenshot('grid.png', SHOT)
     for (const variant of VARIANTS) {
-      await expect(page.locator(`[data-row="${variant}"]`)).toHaveScreenshot(`row-${variant}.png`, { maxDiffPixelRatio: 0.01 })
+      await expect(page.locator(`[data-row="${variant}"]`)).toHaveScreenshot(`row-${variant}.png`, SHOT)
     }
   })
 

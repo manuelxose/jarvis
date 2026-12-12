@@ -14,13 +14,17 @@ export default defineConfig({
   // WSL host showed occasional single-pixel paint-timing flakes (observed on
   // 'speaking' state, passed on isolated re-run). Ceiling: if flakes persist
   // at 4, move to serial for the *-screenshot tests specifically.
-  workers: 4,
+  // On Windows the workers share one GPU: at 4, full-page captures at 2560x1440 do not settle within 5 s.
+  workers: process.platform === 'win32' ? 2 : 4,
   reporter: 'list',
   use: {
     baseURL: 'http://localhost:4173',
     // Deterministic screenshots and a standing check that the reduced-motion
     // path (section 13/14) never breaks layout or interaction.
     reducedMotion: 'reduce',
+    // Windows' headless shell rasterises in software: the Command Center at full motion paints 28 frames
+    // in 10 s there against 2341 with the GPU. The full Chromium build uses the GPU, as the Electron shell does.
+    ...(process.platform === 'win32' ? { channel: 'chromium' } : {}),
   },
   webServer: {
     command: 'npm run preview -- --port 4173',

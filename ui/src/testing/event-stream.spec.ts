@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, test } from '@playwright/test'
+import { PYTHON } from './python.ts'
 
 import { JARVIS_EVENT_NAMES } from '../protocol/events'
 
@@ -15,7 +16,7 @@ let port = ''
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async () => {
-  child = spawn('python3', ['-m', 'jarvis.observability.event_stream', '--port', '0', '--token', TOKEN, '--demo'], {
+  child = spawn(PYTHON, ['-m', 'jarvis.observability.event_stream', '--port', '0', '--token', TOKEN, '--demo'], {
     cwd: REPO_ROOT,
     env: { ...process.env, PYTHONPATH: resolve(REPO_ROOT, 'src') },
     stdio: ['pipe', 'pipe', 'inherit'],

@@ -449,6 +449,12 @@ def _resolve_secret(value: Optional[str], environ: Mapping[str, str]) -> Optiona
         return value
     name = match.group(1)
     if name not in environ:
+        if environ is os.environ:  # the real environment: the Windows Credential Manager is the second source
+            from jarvis.setup.store import get_secret  # noqa: PLC0415
+
+            stored = get_secret(name)
+            if stored:
+                return stored
         raise ValueError("environment variable {!r} is required".format(name))
     return environ[name]
 
@@ -652,7 +658,7 @@ def _parse_allowlist(data: Mapping[str, Any]) -> list[str]:
     return list(raw)
 
 
-_DESKTOP_KEYS = {"authorized_scopes", "trusted_operations", "apps"}
+_DESKTOP_KEYS = {"authorized_scopes", "trusted_operations", "apps", "autonomy", "disabled_tools"}
 _DAEMON_KEYS = {
     "hotkey", "wake_word", "wake_word_model", "control_port", "input_device", "min_free_vram_mb_for_ollama",
     "session_idle_seconds", "metrics_interval_seconds", "events_log", "ui_events_port",
@@ -690,7 +696,9 @@ def _desktop_sections(document: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
             raise ValueError(f"unknown {name} settings: {sorted(unknown)}")
     if not isinstance(daemon.get("ui_dist_dir", ""), str):
         raise ValueError("daemon.ui_dist_dir must be a string")
-    for key in ("authorized_scopes", "trusted_operations"):
+    if desktop.get("autonomy", "balanced") not in ("assisted", "balanced", "advanced"):
+        raise ValueError("desktop.autonomy must be assisted, balanced or advanced")
+    for key in ("authorized_scopes", "trusted_operations", "disabled_tools"):
         value = desktop.get(key, [])
         if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
             raise ValueError(f"desktop.{key} must be a list of strings")

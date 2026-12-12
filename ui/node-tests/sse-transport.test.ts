@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { JARVIS_EVENT_NAMES } from '../src/protocol/events.ts'
 import type { JarvisEvent } from '../src/protocol/events.ts'
 import { createSseTransport } from '../src/services/sse-transport.ts'
+import { PYTHON } from '../src/testing/python.ts'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..')
 const TOKEN = 't0k'
@@ -31,7 +32,7 @@ function until(predicate: () => boolean, ms = 5000): Promise<void> {
 
 before(async () => {
   child = spawn(
-    process.env.JARVIS_PYTHON ?? 'python3',
+    PYTHON,
     ['-m', 'jarvis.observability.event_stream', '--port', '0', '--token', TOKEN, '--demo'],
     { cwd: REPO_ROOT, env: { ...process.env, PYTHONPATH: resolve(REPO_ROOT, 'src') }, stdio: ['pipe', 'pipe', 'inherit'] },
   )

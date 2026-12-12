@@ -23,3 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 test-results
+
+# Windows visual baselines are GPU-rendered and weigh ~150 MB: each machine generates its own from a commit
+# it trusts (npx playwright test --update-snapshots). The Linux ones are tracked.
+src/testing/*-snapshots/*-win32.png

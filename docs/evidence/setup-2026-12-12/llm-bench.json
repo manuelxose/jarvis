@@ -1,0 +1,42 @@
+{
+ "qwen2.5:3b-instruct": {
+  "tag": "qwen2.5:3b-instruct",
+  "at": "2026-12-12T15:03:42+01:00",
+  "complete": true,
+  "cold_start_s": 7.68,
+  "cold_ttft_s": 7.95,
+  "warm_start_s": 0.01,
+  "ttft_s": 0.03,
+  "tokens_per_s": 118.8,
+  "spanish_ok": true,
+  "vram_gb": 2.01,
+  "ram_gb": 0.0,
+  "placement": "gpu",
+  "task_success": 1.0,
+  "json_valid": 1.0,
+  "tool_accuracy": 1.0,
+  "tools_supported": true,
+  "concurrent_tokens_per_s": 121.0,
+  "usd_per_million_tokens": 0.0
+ },
+ "mistral:7b-instruct": {
+  "tag": "mistral:7b-instruct",
+  "at": "2026-12-12T15:03:56+01:00",
+  "complete": true,
+  "cold_start_s": 10.23,
+  "cold_ttft_s": 10.42,
+  "warm_start_s": 0.01,
+  "ttft_s": 0.05,
+  "tokens_per_s": 63.1,
+  "spanish_ok": true,
+  "vram_gb": 4.62,
+  "ram_gb": 0.0,
+  "placement": "gpu",
+  "task_success": 1.0,
+  "json_valid": 1.0,
+  "tool_accuracy": 0.4,
+  "tools_supported": true,
+  "concurrent_tokens_per_s": 69.0,
+  "usd_per_million_tokens": 0.0
+ }
+}

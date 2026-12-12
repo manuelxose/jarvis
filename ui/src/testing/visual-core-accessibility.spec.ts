@@ -116,6 +116,8 @@ for (const variant of VARIANTS) {
     test('announcement writes do not scale with signal reads or envelopes', async ({ page }) => {
       await open(page, variant, 'full')
       await page.evaluate(() => window.__vc.set({ state: 'SPEAKING' }))
+      // The first paint can hold the main thread longer than the settle below; count only once the state itself has been announced.
+      await expect(status(page)).toHaveText(/Speaking/)
       await page.waitForTimeout(700)
       await watchWrites(page)
       await page.waitForTimeout(800)
