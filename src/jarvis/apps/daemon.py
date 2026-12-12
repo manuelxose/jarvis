@@ -24,6 +24,7 @@ import asyncio
 import functools
 import json
 import logging
+import os
 import secrets
 import sys
 import threading
@@ -34,6 +35,7 @@ from typing import Any, Callable, Mapping, Optional
 
 from jarvis.adapters.audio.claps import ClapDetector, ClapTuning, calibration_path, load_calibration
 from jarvis.application.runtime import JarvisRuntime, _build_routed_model, _data_dir, build_runtime
+from jarvis.application.supervision import EXIT_RESTART, LoopSupervisor, derive_state
 from jarvis.application.voice_manager import VoiceModelManager, VoicePolicy, VoiceState
 from jarvis.observability import event_stream
 from jarvis.observability.core_signals import CoreSignals
@@ -203,6 +205,12 @@ class Sentinel:
         self.emergency: Any = None
         self.remote: Any = None
         self._alert_sampler: Any = None
+        # Runtime supervision: the explicit state is derived from these facts, never set by hand.
+        self.supervisor = LoopSupervisor()
+        self._runtime_state, self._state_since = "STARTING", time.time()
+        self._activity: dict[str, Any] = {}  # what is executing right now (from the gateway's own events)
+        self._mic_error = ""
+        self._ui_listeners = 0
         if runtime_factory is None and config.daemon.get("control_plane", True):
             self._build_control()
 
@@ -266,6 +274,96 @@ class Sentinel:
     def request_emergency_stop(self, source: str) -> None:
         if self.emergency is not None:
             self._spawn(self.emergency.stop(source))
+
+    # -- runtime supervision ---------------------------------------------------------
+    def _supervise(self, name: str, factory: Callable[[], Any]) -> None:
+        task = self.supervisor.run(name, factory)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def _track(self, event: dict[str, Any]) -> None:
+        """Hub subscriber: remember what is executing, from the same events the interface receives."""
+        name = event["name"]
+        if name == "tool.started":
+            self._activity["tool"] = {key: event.get(key) for key in ("execution_id", "tool", "provider", "category", "origin", "foreground")}
+        elif name in ("tool.completed", "tool.failed"):
+            if (self._activity.get("tool") or {}).get("execution_id") == event.get("execution_id"):
+                self._activity.pop("tool", None)
+            self._activity["last"] = {"tool": event["tool"], "status": event["status"], "ms": event["ms"], "verified": bool(event.get("verified"))}
+        elif name == "automation.triggered":
+            self._activity["automation"] = {"id": event["automation_id"], "name": event["automation"]}
+        elif name in ("automation.completed", "automation.failed"):
+            self._activity.pop("automation", None)
+
+    def _components(self) -> dict[str, dict[str, Any]]:
+        """Health of every supervised part, read from the part itself. `critical` ones make the runtime DEGRADED."""
+        def row(status: str, detail: str = "", critical: bool = False) -> dict[str, Any]:
+            return {"status": status, "detail": detail[:200], "critical": critical}
+
+        def loop(name: str, critical: bool = False) -> dict[str, Any]:
+            entry = self.supervisor.health.get(name)
+            if entry is None:
+                return row("off", "no iniciado")
+            status = {"running": "ok", "restarting": "degraded", "failed": "down", "stopped": "off"}[entry["status"]]
+            return row(status, entry["detail"] or (f"{entry['restarts']} reinicio(s)" if entry["restarts"] else ""), critical)
+
+        rows = {"core": row("ok", f"pid {os.getpid()}", True)}
+        if self.emergency is None:
+            rows["control_plane"] = row("off", "daemon.control_plane desactivado")
+        else:
+            rows["control_plane"] = row("ok", f"{len(self.background.names)} herramientas", True)
+            rows["automations"] = loop("automations", True)
+            if rows["automations"]["status"] == "ok" and self.automations.paused:
+                rows["automations"] = row("paused", "en pausa")
+            remote = self.remote.snapshot()
+            rows["remote"] = row("ok" if remote["enabled"] else "off",
+                                 f"{sum(1 for d in remote['devices'] if not d['revoked'])} dispositivo(s)" if remote["enabled"] else "desactivado")
+        voice = self.voice.snapshot()
+        rows["voice"] = row("ok", f"{voice['state']} ({voice['last_reason']})" if voice.get("last_reason") else voice["state"])
+        rows["claps"] = (row("off", "desactivadas") if not self._claps_enabled
+                         else row("down", self._mic_error, True) if self._mic_error else row("ok"))
+        rows["audio_output"] = row("down", "sin dispositivo de salida", True) if self._output_status == "unavailable" else row("ok", self._output_status)
+        if self.tasks is not None:
+            rows["agents"] = loop("tasks")
+            for cap in self.tasks._caps.values():  # optional integrations: unavailable is `off`, not a fault
+                rows[f"agent:{cap.name}"] = row("ok" if cap.available else "off", cap.reason)
+        rows["interface"] = row("ok" if self._ui_listeners > 0 else "off", f"{max(self._ui_listeners, 0)} cliente(s)")
+        return rows
+
+    def runtime_snapshot(self) -> dict[str, Any]:
+        """The authoritative runtime state and what backs it; `status`, the welcome and the interface all read this."""
+        from jarvis.adapters.tools.gateway import HALT  # noqa: PLC0415
+
+        components = self._components()
+        agent_tasks = list(self.tasks._running) if self.tasks is not None else []
+        session_tools = getattr(getattr(self.runtime, "components", None), "tools", None)
+        executing = bool(self._activity.get("tool") or self._activity.get("automation") or agent_tasks
+                         or (self.background is not None and self.background.running_operations)
+                         or (session_tools is not None and session_tools.running_operations))
+        faults = sorted(name for name, entry in components.items() if entry["critical"] and entry["status"] in ("down", "degraded"))
+        state = derive_state(shutting_down=self._stop.is_set(), halted=HALT.engaged, starting=self.state == "idle",
+                             recovering=bool(self.supervisor.restarting), executing=executing,
+                             paused=self.automations is not None and self.automations.paused, degraded=bool(faults))
+        if state != self._runtime_state:
+            self._runtime_state, self._state_since = state, time.time()
+        activity = {"session": self.state, "agent_tasks": agent_tasks,
+                    **{key: self._activity[key] for key in ("tool", "automation", "last") if key in self._activity}}
+        return {"state": state, "since": round(self._state_since, 3), "faults": faults, "components": components, "activity": activity}
+
+    async def _watch_state(self) -> None:
+        """Publish `runtime.state` when it changes (checked twice a second) and every 10 s for late listeners."""
+        last, beats = "", 0
+        while True:
+            try:
+                snapshot = self.runtime_snapshot()
+                beats += 1
+                signature = snapshot["state"] + "|" + ",".join(snapshot["faults"]) + "|" + str(snapshot["activity"].get("tool", {}).get("execution_id"))
+                if signature != last or beats % 20 == 0:
+                    last = signature
+                    hub.publish("runtime.state", **snapshot)
+            except Exception:  # noqa: BLE001 - the watcher never kills the sentinel
+                logger.debug("runtime state watch failed", exc_info=True)
+            await asyncio.sleep(0.5)
 
     def _control_snapshot(self) -> dict[str, Any]:
         from jarvis.adapters.tools.browser import shared_session  # noqa: PLC0415
@@ -447,18 +545,22 @@ class Sentinel:
         if self.emergency is not None:
             start_hotkey_thread(str(self.config.daemon.get("emergency_hotkey", "ctrl+alt+f12")),
                                 lambda: self._threadsafe(self.request_emergency_stop, "hotkey"))
-            self._spawn(self.automations.run_forever())
+            self._supervise("automations", self.automations.run_forever)
         preload = asyncio.create_task(self._preload_music())
         self._prepared = asyncio.create_task(self._prepare_runtime())
         if self.config.daemon.get("events_log", True):
             unsubscribe = hub.subscribe(_skip_high_rate(JsonlSink(_data_dir() / "logs" / "events.jsonl")))
         else:
             unsubscribe = lambda: None  # noqa: E731
+        untrack = hub.subscribe(self._track)
+        # the log and the tracker are ours; anything beyond these is an interface
+        own_listeners = (1 if self.config.daemon.get("events_log", True) else 0) + 1
         self._spawn(self.voice.start_always())
-        self._spawn(self._maintenance())
+        self._supervise("maintenance", self._maintenance)
         if self.tasks is not None:
-            self._spawn(self.tasks.run_forever())
-        self._spawn(self._publish_metrics(1 if self.config.daemon.get("events_log", True) else 0))
+            self._supervise("tasks", self.tasks.run_forever)
+        self._supervise("metrics", lambda: self._publish_metrics(own_listeners))
+        self._spawn(self._watch_state())
         try:
             while not self._stop.is_set():
                 self._output_status = "warming"
@@ -475,6 +577,9 @@ class Sentinel:
                 if not self._stop.is_set():
                     self._prepared = asyncio.create_task(self._prepare_runtime())
         finally:
+            self._stop.set()
+            hub.publish("runtime.state", **self.runtime_snapshot())  # SHUTTING_DOWN, before anything is torn down
+            untrack()
             # to_thread cannot stop an in-flight PortAudio open; wait before closing it.
             if self._output_prime is not None:
                 await self._output_prime
@@ -521,6 +626,7 @@ class Sentinel:
         ticks = 0
         while True:
             await asyncio.sleep(every)
+            self._ui_listeners = hub.listeners - own_listeners
             if hub.listeners <= own_listeners:
                 continue
             ticks += 1
@@ -618,8 +724,10 @@ class Sentinel:
         stream = None
         try:
             stream = self._open_mic(self._on_audio)
+            self._mic_error = ""
         except Exception as error:  # noqa: BLE001 - hotkey/socket still work without a mic
             logger.warning("clap listener unavailable: %s", error)
+            self._mic_error = f"micrófono no disponible: {str(error)[:120]}"
         self.detector.resume(cooldown=True)
         logger.info("sentinel listening (claps=%s, wake_word=%s, output=%s)", self._claps_enabled, self._wake is not None, self._output_status)
         stop = asyncio.ensure_future(self._stop.wait())
@@ -880,7 +988,7 @@ class Sentinel:
         }
         control = {} if self.emergency is None else {"emergency": self.emergency.state(), "automations": len(self.automations.list()),
                                                      "tools": len(self.background.names)}
-        return {**control, "state": self.state, "output_prime": self._output_status, "voice": self.voice.snapshot(), "voice_cache_entries": self.welcome_cache.stats()["entries"], "voice_cache": self.welcome_cache.identity_hash, "listener": listener, "last_gesture": self._last_gesture, "last_report": self.last_report}
+        return {**control, "runtime": self.runtime_snapshot(), "state": self.state, "output_prime": self._output_status, "voice": self.voice.snapshot(), "voice_cache_entries": self.welcome_cache.stats()["entries"], "voice_cache": self.welcome_cache.identity_hash, "listener": listener, "last_gesture": self._last_gesture, "last_report": self.last_report}
 
     def sleep(self) -> None:
         """Stop talking: ends the session, or interrupts a startup in progress."""
@@ -1135,6 +1243,8 @@ async def run_daemon(config: RuntimeConfig) -> int:
             except asyncio.TimeoutError:
                 logger.warning("events stream still has open clients; continuing shutdown")
     if sentinel.restart_requested:
+        if os.environ.get("JARVIS_SUPERVISED"):
+            return EXIT_RESTART  # the watchdog that started this daemon starts the next one
         # The port is free now: start a fresh daemon exactly as this one was started.
         relaunch()
     return 0

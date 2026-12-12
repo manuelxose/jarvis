@@ -85,6 +85,9 @@ SCHEMAS: dict[str, dict[str, tuple[type, ...]]] = {
     # a remote request and what the gateway decided (device name and tool only)
     "remote.request": {"device": (str,), "tool": (str,), "decision": (str,)},
     "notice.posted": {"message": (str,)},
+    # the supervisor's explicit state (STARTING, READY, DEGRADED, EXECUTING, PAUSED, EMERGENCY_STOP, RECOVERING,
+    # SHUTTING_DOWN), the critical components at fault, every component's health, and what is executing now
+    "runtime.state": {"state": (str,), "since": _NUM, "faults": (list,), "components": (dict,), "activity": (dict,)},
     # visual core (session-sequenced; kind-specific fields ride along unvalidated)
     "core.signal": {"session": (str,), "generation": (int,), "seq": (int,), "age_ms": _NUM, "kind": (str,)},
     "core.snapshot": {"session": (str,), "generation": (int,), "watermark": (int,), "age_ms": _NUM, "facts": (dict,), "fences": (dict,)},
