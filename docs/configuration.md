@@ -141,6 +141,9 @@ scheduler, the emergency stop and remote access; see [computer-control.md](compu
 
 `authorized_scopes`: folders where MEDIUM-risk tools run without asking (WSL paths
 are accepted). `trusted_operations`: tools that never ask at MEDIUM risk.
+`autonomy`: `assisted` (every change is confirmed and nothing is trusted), `balanced` (default) or
+`advanced`. `disabled_tools`: tool-name patterns (`fnmatch`, e.g. `task_*`) the gateway refuses whatever
+asks for them; the setup package writes them from the capabilities the owner switched off.
 `apps`: extra spoken application names mapped to command lists. See
 [desktop-control.md](desktop-control.md).
 
@@ -185,6 +188,10 @@ above instead.
 | `JARVIS_VOICE_PROFILE` | `""` | `adapters/tts/qwen_worker.py` (`--profile-dir` default) | Default voice profile directory when the worker script is invoked directly rather than through `tts.profile_dir`. |
 | `JARVIS_WORKSPACE_ROOT` | `~/Documents/workspace` | `application/tasks.py::workspace_root` | Folder where «encarga a Codex que … en el proyecto X» looks for `X` when delegating a task. |
 | `JARVIS_WSL_DISTRO` | `Ubuntu` | `adapters/tools/desktop.py` | WSL distribution name used to translate WSL paths for desktop tools. |
+| `JARVIS_DATA_DIR` | `%LOCALAPPDATA%\jarvis` | `setup/store.py::data_dir` | Where the setup package keeps `settings.json`, the generated `config/config.json`, `persona.json`, `hardware.json` and the runtime environment. Tests point it at a temporary folder. |
+| `JARVIS_HOME` | the repository root | `setup/plan.py::home`, `setup/onboarding.py::base_config` | Folder holding the application files (`config.win.json`, `requirements.txt`, `src/`). An installed copy sets it to its resources folder. |
+| `JARVIS_PYTHON` | unset | `setup/hardware.py::runtime_python` | Interpreter that can run the full runtime; checked before `<data dir>\runtime\venv` and the repository `.venv`. |
+| `JARVIS_UV` | `uv` on `PATH` | `setup/plan.py::uv` | Path to the `uv` executable the installation plan uses to create the runtime environment and install packages. |
 
 Set by Jarvis for its own child processes; not settings, and setting them by hand has no supported effect:
 
@@ -193,6 +200,7 @@ Set by Jarvis for its own child processes; not settings, and setting them by han
 | `JARVIS_SUPERVISED` | `scripts/jarvis_daemon.pyw` (the watchdog) | the daemon child it starts | Marks a daemon that runs under the watchdog. |
 | `JARVIS_LEVEL` | `adapters/tools/power.py` (`brightness`) | its own PowerShell snippet | The validated brightness value, passed as data instead of being written into the command text. |
 | `JARVIS_RADIO_KIND`, `JARVIS_RADIO_STATE` | `adapters/tools/power.py` (`radio`) | its own PowerShell snippet | The validated radio (Bluetooth / WiFi) and state (On / Off), passed the same way. |
+| `JARVIS_SCAN_CAMERAS` | `setup/hardware.py` (`discover`) | its own PowerShell snippet | `1` when the owner allowed listing cameras during hardware discovery; otherwise cameras are not enumerated. |
 
 ## Diagnostics
 

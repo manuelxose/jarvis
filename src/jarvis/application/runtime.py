@@ -593,8 +593,10 @@ def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False
         confirmer=confirmer,
         confirmation_timeout_seconds=config.tools.confirmation_timeout_seconds,
         authorized_scopes=[windows_path_for(p) for p in config.desktop.get("authorized_scopes", [])],
-        trusted=config.desktop.get("trusted_operations", []),
+        trusted=config.desktop.get("trusted_operations", []) if config.desktop.get("autonomy", "balanced") != "assisted" else [],
         audit=AuditLog(None if offline else _data_dir() / "audit.jsonl"),
+        blocked=config.desktop.get("disabled_tools", []),
+        confirm_reversible=config.desktop.get("autonomy") == "assisted",
     )
     if not offline:
         gateway.observers.append(lambda kind, record, _arguments: hub.publish(kind, **record))  # tool.started/completed/failed

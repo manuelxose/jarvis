@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import enum
+import fnmatch
 import json
 import logging
 import os
@@ -270,7 +271,13 @@ class ToolGateway:
         trusted: Iterable[str] = (),
         audit: Optional[AuditLog] = None,
         halt: Optional[Halt] = None,
+        blocked: Iterable[str] = (),
+        confirm_reversible: bool = False,
     ) -> None:
+        # Name patterns of capabilities the owner switched off, and the "assisted" autonomy profile
+        # (every change is confirmed). Both are enforced here, outside any model.
+        self._blocked = tuple(blocked)
+        self._confirm_reversible = confirm_reversible
         self.halt = halt or HALT
         self.halt._gateways.add(self)
         # Called as observer(kind, record, arguments) for tool.started/completed/failed; arguments never leave the process.
@@ -286,6 +293,9 @@ class ToolGateway:
         self._operations: dict[asyncio.Task[Any], TurnContext] = {}
         for tool in tools:
             self.register(tool)
+
+    def is_blocked(self, name: str) -> bool:
+        return name not in _STOP_TOOLS and any(fnmatch.fnmatchcase(name, pattern) for pattern in self._blocked)
 
     def register(self, tool: Tool) -> None:
         """Add a tool; the orchestrator needs no change for new capabilities."""
@@ -306,7 +316,7 @@ class ToolGateway:
         """The capability registry: one typed entry per tool, for the HUD, the planner and external agents."""
         rows = []
         for tool in self._tools.values():
-            usable, reason = tool.available()
+            usable, reason = (False, "desactivada por el propietario") if self.is_blocked(tool.name) else tool.available()
             rows.append({
                 "id": tool.name, "name": tool.name, "description": tool.description,
                 "provider": tool.provider, "category": tool.category,
@@ -365,6 +375,9 @@ class ToolGateway:
         if self._allowlist is not None and name not in self._allowlist:
             self._audit.write(tool=name, origin=origin, decision="denied", reason="not allowlisted", trace=context.trace_id)
             raise ToolPermissionDenied(f"tool {name} is not allowlisted")
+        if self.is_blocked(name):
+            self._audit.write(tool=name, origin=origin, decision="denied", reason="capability disabled", trace=context.trace_id)
+            raise ToolPermissionDenied("Esa función está desactivada en la configuración, señor. Puede activarla en el Centro de configuración.")
         if self.halt.engaged and name not in _STOP_TOOLS:
             self._audit.write(tool=name, origin=origin, decision="denied", reason="emergency stop", trace=context.trace_id)
             raise ToolPermissionDenied("Parada de emergencia activa, señor. Diga «reanuda el control» para devolvérmelo.")
@@ -378,7 +391,8 @@ class ToolGateway:
                  "foreground": tool.foreground}
 
         decision = "auto"
-        if risk is Risk.HIGH_RISK or (risk is Risk.MEDIUM and not self._medium_authorized(tool, arguments, origin)):
+        if risk is Risk.HIGH_RISK or (risk is Risk.MEDIUM and not self._medium_authorized(tool, arguments, origin)) or (
+                risk is Risk.REVERSIBLE and self._confirm_reversible and name not in _STOP_TOOLS and self._confirmer is not None):
             # Never cached: the owner confirms each high-risk action right before it runs.
             decision = await self._confirm(tool, arguments, context, record)
         elif risk is Risk.CONFIRM_REQUIRED:

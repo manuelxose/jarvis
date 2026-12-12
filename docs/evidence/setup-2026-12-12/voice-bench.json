@@ -1,0 +1,14 @@
+{
+  "measured": "2026-12-12",
+  "machine": "MSI Pulse GL66 12UGK, i7-12700H, 15.7 GB RAM, RTX 3070 Laptop 8 GB",
+  "tool": "python -m jarvis.setup.demo tts --engine <engine> --no-audio --config config.win.json",
+  "sentence_characters": 64,
+  "runs": 1,
+  "results": [
+    {"engine": "sapi", "load_s": 0.0, "first_audio_s": 0.48, "total_s": 0.48},
+    {"engine": "qwen_clone", "load_s": 72.39, "first_audio_s": 0.28, "total_s": 4.77, "note": "load_s is a cold start of the worker and model"}
+  ],
+  "hearing": {"check": "python -m jarvis.setup.health --quick", "engine": "faster-whisper large-v3-turbo (cuda)", "phrase": "comprobación de sistemas de Jarvis",
+              "heard": "Comprobación de sistemas de jarvis", "seconds_including_model_load": 12.7},
+  "limits": "one run per engine, one sentence; not a quality comparison"
+}
