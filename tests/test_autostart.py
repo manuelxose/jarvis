@@ -159,7 +159,10 @@ class AutostartTests(unittest.TestCase):
 
     def test_launcher_forwards_arguments_to_the_daemon_command(self):
         source = autostart.LAUNCHER.read_text(encoding="utf-8")
-        self.assertIn('main(["daemon", *sys.argv[1:]])', source)  # `--config <path>` from the shortcut reaches `jarvis daemon`
+        # `--config <path>` from the shortcut reaches `jarvis daemon`: the watchdog hands its arguments to the child...
+        self.assertIn('"--child", *sys.argv[1:]]', source)
+        # ...and the child passes them on, minus its own marker.
+        self.assertIn('main(["daemon", *[arg for arg in sys.argv[1:] if arg != "--child"]])', source)
         self.assertIn("sys.stdout is None", source)  # pythonw has no console
 
     def test_shortcut_arguments_reach_the_daemon_with_the_chosen_config(self):

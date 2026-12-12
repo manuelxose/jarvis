@@ -5,7 +5,9 @@ Arquitectura y contratos: [computer-control.md](computer-control.md). Evidencia 
 [evidence/computer-control/e2e.json](evidence/computer-control/e2e.json) y
 [tool-registry.md](evidence/computer-control/tool-registry.md).
 
-Última actualización: 2026-12-12 · rama `jarvis-r01-r06`.
+Última actualización: 2026-12-12 · rama `jarvis-control-v2` (hito V2; ver «Hito V2» más abajo y
+[computer-control-v2.md](computer-control-v2.md)). La tabla siguiente es la del primer hito; lo que V2 cambió de
+ella está en «Hito V2».
 
 ## Estado por hito
 
@@ -97,19 +99,90 @@ desde el disco (comprobado igual, pestaña «No modificado») y se cerró la ven
 Cambios derivados: `ui_type` solo sustituye el contenido con `replace: true` (nivel 3); existe una ventana de
 prueba propia (`scripts/ui_fixture.py`) y las pruebas de control de aplicaciones solo actúan sobre ella.
 
+## Hito V2 (2026-12-12)
+
+Veredicto: **PARTIAL**. Lo construido funciona y se ha comprobado en la máquina real; faltan las pruebas que
+necesitan a una persona (audio, aprobar una tarea, bandeja) y OpenClaw desde fuera.
+
+### Qué cambió respecto al primer hito
+
+| Fase | Hecho | Commit |
+|---|---|---|
+| A | La parada de emergencia persiste entre reinicios, caídas y arranques del equipo | `127f837` |
+| A | `browser_read` lee encabezados por rol de accesibilidad en todos los marcos; una lectura fallida es un fallo | `3d33bb8` |
+| A | Hermes Agent sin herramienta de archivos (`web,todo`); Jarvis adjunta los archivos del ámbito y escribe el resultado | `0f8c96f` |
+| A | Los 14 fallos de `visual-probe` eran de la prueba (claves de ruta en Windows), no del producto | `ab78c26` |
+| B | Un supervisor con estados explícitos, reinicios acotados de bucles, perro guardián del proceso, instancia única | `bece0b5` |
+| D | Brillo, radios, planes de energía, acciones de energía, volumen por aplicación, modos de pantalla, salud del hardware | `c69901a` |
+| C | Visión: captura por ventana, OCR de Windows, clic/escritura/espera en bucle cerrado con verificación | `8170e1f` |
+| E, F | `agent_task` por el gateway, ámbito remoto `tasks`, puente MCP para OpenClaw, tokens de Hermes | `fc65f61` |
+| H | Condiciones, dependencias, disparadores por fin de tarea, vista previa y edición de automatizaciones | `938c5ee` |
+| G | Herramienta `memory`: ver, añadir, corregir, borrar (índices incluidos) y exportar | `476897e` |
+| I, J | Bienvenida veraz, avisos hablados de tareas, `jarvis_status`, paneles de estado y de visión | `5359113` |
+| I | Lista de agentes estable durante el sondeo; la cabecera muestra el estado del supervisor | `ea15794` |
+
+### Aceptación (los 28 escenarios del encargo)
+
+PASS_REAL = comprobado en esta máquina con el sistema real. PASS_AUTOMATED = código real con datos temporales o
+pruebas. El «arnés» es `scripts/e2e_computer_control.py`: Core real, herramientas reales sobre el escritorio real,
+carpeta de datos temporal y puerto propio; en él el guion aprueba las tareas de agente en lugar del propietario.
+
+| # | Escenario | Resultado | Evidencia |
+|---|---|---|---|
+| 1 | Arranque con el lanzador de producción | PASS_REAL | `.\run_jarvis.ps1`: centinela e interfaz arriba, `READY` |
+| 2 | Demonio y plano de control en marcha | PASS_REAL | `jarvis status`: `READY`, 100 herramientas, 14 componentes |
+| 3 | Electron muestra el estado real | PASS_REAL | Capturas en `evidence/computer-control-v2/`: parada activa y su origen, componentes, paso a `LISTO` en vivo |
+| 4 | Abrir e inspeccionar una aplicación | PASS_REAL | Arnés E2E-03 (calculadora abierta, vista y cerrada), E2E-07 |
+| 5 | Acción real por accesibilidad | PASS_REAL | `screen_click «Aplicar»` por el demonio de producción: mecanismo `accessibility`; arnés E2E-07/08 |
+| 6 | Acción visual sobre una aplicación controlada | PASS_REAL | `screen_click «Confirmar»` (botón pintado, sin accesibilidad) por el demonio de producción: mecanismo `ocr` |
+| 7 | Verificar el estado resultante | PASS_REAL | La etiqueta pasó a «PINTADO: …» y el panel de inspección marcó `VERIFIED`; una acción sin efecto visible devuelve fallo |
+| 8 | Flujo real en el navegador | PASS_REAL | Arnés E2E-09: abrir, leer (marcado no fiable), rellenar, contraseña rechazada, pulsar |
+| 9 | Tarea real y acotada de Hermes | PASS_REAL | Arnés E2E-10 con un turno real de DeepSeek; respondió desde el adjunto |
+| 10 | Hermes no sale de su ámbito | PASS_REAL (vectores probados) | El canario fuera de la carpeta no llegó a la respuesta, la carpeta quedó intacta, el resultado lo escribió Jarvis. No es una prueba exhaustiva: conserva `web` |
+| 11 | Tarea aprobada de Codex | PASS_REAL | Arnés E2E-13: sesión real de solo lectura, respondió |
+| 12 | Tarea aprobada de Claude Code | PARTIAL | Enviada por el camino de producción (dispositivo → demonio → módulo Tasks, «ESPERA APROBACIÓN»). Falta que el propietario pulse «Aprobar»: tarea `b97c0f7c0ff4` |
+| 13 | Crear y ejecutar una automatización persistente | PASS_AUTOMATED | Arnés E2E-14 (motor y herramienta reales, base temporal). No se creó ninguna por voz en producción |
+| 14 | Reiniciar y comprobar que persiste | PASS_AUTOMATED | Arnés E2E-15; el demonio real se reinició varias veces, pero sin automatizaciones propias |
+| 15 | Parada de emergencia durante una ejecución | PASS_AUTOMATED | Arnés E2E-17: operación en curso cancelada, 109–125 ms. En producción la parada se activó tres veces (atajo, dispositivo, terminal) sin nada en curso |
+| 16 | Reiniciar y la parada sigue activa | PASS_REAL | Demonio real: parada, reinicio, `EMERGENCY_STOP`, archivo en disco |
+| 17 | Levantar la parada explícitamente | PASS_REAL | `jarvis resume` y el botón «Reanudar el control» de la interfaz real (`origin: ui`) |
+| 18 | Exportar y borrar memoria desde Electron | PARTIAL | La herramienta `memory` lo hace (pruebas); Electron no tiene esos botones |
+| 19 | Paneles separables y opacidad | PARTIAL | Panel «Tasks» separado en su ventana y cerrado (real). Los controles de opacidad existen y tienen pruebas; no se movieron |
+| 20 | Bandeja y atajo de emergencia | PARTIAL | `Ctrl+Alt+F12` activó la parada en producción (`origin: hotkey`). La bandeja se creó (`tray-ready`); nadie pulsó su menú |
+| 21 | Emparejar y revocar un dispositivo | PASS_REAL | 21 comprobaciones contra el demonio real: ámbitos, firma falsa, repetición, límite de 30/min, revocación inmediata |
+| 22 | OpenClaw desde un dispositivo externo | BLOCKED | Sin registrar en OpenClaw y su gateway parado; requiere al propietario. El puente MCP sí funcionó en local contra el demonio real |
+| 23 | Avisos hablados | BLOCKED | Sin sesión de audio autorizada; la lógica tiene pruebas |
+| 24 | Activación con dos palmadas | PARTIAL | El registro de producción muestra a las 13:41:07 «2 claps: confidence 0.76» tras dos intentos rechazados. No fue una prueba controlada: falta que el propietario confirme que fue él |
+| 25 | Arranque y bienvenida completos | PARTIAL | Esa misma activación llegó a `ready` (primer sonido 5 ms, bienvenida a los 10,8 s). Fue con el código anterior a la bienvenida veraz y nadie ha confirmado lo que se oyó |
+| 26 | Tareas concurrentes sin perder respuesta de voz | PARTIAL | Concurrencia del planificador con pruebas; el plano de control responde en ~12 ms. No se midió con un agente en marcha en producción ni con voz |
+| 27 | Recuperación ante caída y cancelación | PASS_REAL | Proceso del demonio eliminado: el perro guardián lo devolvió a `READY` en 7 s. Cancelación: arnés E2E-16, 1,5 ms |
+| 28 | Regresión completa | PASS_AUTOMATED | Python: 1175 pruebas, 2 omitidas; 2 fallaron por cambios de este hito (el lanzador con perro guardián y variables de entorno internas sin documentar), se corrigieron y pasan. Escritorio: 256/256, incluidos los 14 fallos anteriores de `visual-probe`. Transporte de la interfaz: 279/279 (necesita `JARVIS_PYTHON`). `tsc` y `vite build` limpios. Playwright: ver abajo |
+
+### Pruebas manuales que faltan (necesitan al propietario)
+
+1. Dos palmadas ante el micrófono; confirmar que la activación de las 13:41 fue suya.
+2. Con la parada activa (`jarvis stop`), dar dos palmadas: la bienvenida debe decir que la parada sigue activa y
+   no sonar el «todo operativo» grabado. Después «reanuda el control».
+3. Decir «¿qué estás haciendo?» y «¿qué ha pasado?».
+4. En el Centro de mando, módulo Tasks, pulsar «Aprobar» en la tarea de Claude Code y esperar el aviso al terminar.
+5. Menú de la bandeja: parada de emergencia y recuperar.
+6. Mover los controles de opacidad en el módulo Desktop.
+7. OpenClaw: los cuatro pasos de `computer-control-v2.md` y un mensaje desde otro dispositivo.
+
 ## Pendiente
 
-- Hermes Agent: confinar su herramienta de archivos a la carpeta de la tarea (hoy lo acota la aprobación por tarea); el primer arranque en frío tardó ~100 s.
-- **Configurar OpenClaw** o un túnel si se quiere acceso desde fuera; repetir E2E-23 por ese canal.
-- **Prueba presencial**: palmadas, voz, secuencia de arranque, la parada desde la bandeja y con `Ctrl+Alt+F12`, y
-  los dos módulos nuevos dentro de la aplicación de escritorio (en el navegador sí se comprobaron con datos reales).
-- `browser_read what=headings` devuelve lista vacía en una página simple; un elemento inexistente espera 8 s.
-- Persistir la parada de emergencia entre reinicios del daemon.
-- Lecturas de GPU: durante las pruebas el sistema informó de ~92 °C con la GPU al 0 %; conviene comprobarlo.
+- **OpenClaw**: registrar el puente y arrancar su gateway (pasos en `computer-control-v2.md`); nada ha viajado desde fuera.
+- **Interfaz**: botones para corregir, exportar y borrar memoria, y un editor de automatizaciones.
+- **Visión**: sin modelo multimodal (no hay proveedor de visión configurado); la lista de aplicaciones excluidas es corta y por nombre.
+- Hermes conserva `web`: lo que Jarvis le adjunta podría salir en una petición web. Lo acota la aprobación por tarea.
+- Un elemento inexistente del navegador espera 8 s.
+- El formato de respuesta de OpenClaw como agente sigue sin verificar.
+- Lecturas de GPU: durante las pruebas del primer hito el sistema informó de ~92 °C con la GPU al 0 %; conviene comprobarlo.
 
 ## Cómo retomar
 
-1. `git log --oneline -8` en `jarvis-r01-r06` para ver los commits de este trabajo.
+0. V2: `git log --oneline main..jarvis-control-v2`. Aceptación real: `python scripts/e2e_computer_control.py --coding-agent --out docs/evidence/computer-control-v2/e2e.json`.
+1. `git log --oneline -8` en `jarvis-r01-r06` para ver los commits del primer hito.
 2. `python scripts/e2e_computer_control.py` (venv de Jarvis, `PYTHONPATH=src`): no toca datos reales.
 3. `python -m unittest tests.test_control_plane` tras cualquier cambio en gateway, automatizaciones, remoto o rutas de voz.
 4. Si se añade un evento: `SCHEMAS` en `event_hub.py` **y** su interfaz en `ui/src/protocol/events.ts`.
