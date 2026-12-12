@@ -133,7 +133,9 @@ Run `jarvis startup` to play the whole sequence once and print its timings; see 
 a silent session), `min_free_vram_mb_for_ollama` (5000: skip the Ollama preload
 when VRAM is tight), `metrics_interval_seconds` (2: how often the interface receives CPU, memory, disk,
 network and GPU load while it is open; the GPU is read every 10 s and not on battery;
-0 = off), `events_log` (true).
+0 = off), `events_log` (true), `control_plane` (true: the unattended gateway, the automation
+scheduler, the emergency stop and remote access; see [computer-control.md](computer-control.md)),
+`emergency_hotkey` (`ctrl+alt+f12`: global emergency stop; empty = none).
 
 ### `desktop`
 

@@ -172,6 +172,19 @@ def _process_names() -> dict[int, str]:
     return {p.pid: (p.info.get("name") or "") for p in psutil.process_iter(["name"])}
 
 
+def _window_process_names(windows: list[tuple[int, str, int]]) -> dict[int, str]:
+    """Executable names of the processes that own *windows* only: ~10 ms instead of a full process scan (~1 s)."""
+    import psutil  # noqa: PLC0415
+
+    names: dict[int, str] = {}
+    for pid in {pid for _, _, pid in windows}:
+        try:
+            names[pid] = psutil.Process(pid).name()
+        except psutil.Error:
+            names[pid] = ""
+    return names
+
+
 _WINDOW_ALIASES = {"vs code": "visual studio code", "vscode": "visual studio code", "visual": "visual studio code"}
 
 
@@ -181,10 +194,11 @@ def find_windows(target: str) -> list[tuple[int, str, int]]:
     wanted = _WINDOW_ALIASES.get(wanted, wanted)
     if not wanted:
         return []
-    names = _process_names()
+    windows = _windows()
+    names = _window_process_names(windows)
     return [
         (hwnd, title, pid)
-        for hwnd, title, pid in _windows()
+        for hwnd, title, pid in windows
         if wanted in _norm(title) or wanted in _norm(names.get(pid, "")).removesuffix(".exe")
     ]
 
@@ -309,8 +323,9 @@ def describe_desktop() -> ToolResult:
     """Foreground window and open applications, as a spoken summary plus raw data."""
     import win32gui  # noqa: PLC0415
 
-    names = _process_names()
-    windows = [{"title": t, "process": names.get(pid, ""), "pid": pid} for _, t, pid in _windows()]
+    open_windows = _windows()
+    names = _window_process_names(open_windows)
+    windows = [{"title": t, "process": names.get(pid, ""), "pid": pid} for _, t, pid in open_windows]
     foreground = win32gui.GetWindowText(win32gui.GetForegroundWindow())
     apps = sorted({w["process"].removesuffix(".exe") for w in windows if w["process"]})
     return ToolResult(f"En primer plano: {foreground or 'nada'}. Abiertas: {', '.join(apps[:8])}.", {"foreground": foreground, "windows": windows})

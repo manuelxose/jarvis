@@ -57,7 +57,11 @@ from jarvis.adapters.tools.desktop import (
     gpu_free_mb,
     windows_path_for,
 )
+from jarvis.adapters.tools.browser import build_browser_tools, shared_session
+from jarvis.adapters.tools.control import EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, ProcedureTool, ReposStatusTool
 from jarvis.adapters.tools.gateway import AuditLog, ToolGateway
+from jarvis.adapters.tools.system import build_system_tools
+from jarvis.adapters.tools.uia import build_ui_tools
 from jarvis.adapters.tools.windows import build_windows_tools, register_apps
 from jarvis.config import RuntimeConfig
 from jarvis.core.contracts import (
@@ -73,6 +77,7 @@ from jarvis.core.state import RuntimeState
 from jarvis.observability.metrics import LatencyMetrics
 
 from .model_routing import RoutedModel
+from .procedures import ProcedureStore
 from .planner import DesktopPlanner, VoiceConfirmer
 from .routing import Router
 from .turn_manager import TurnManager, TurnResult
@@ -577,7 +582,7 @@ def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False
     tools = build_windows_tools()
     if offline:
         tools = [tool if tool.name in _OFFLINE_TOOLS else SimulatedTool(tool) for tool in tools]
-    return ToolGateway(
+    gateway = ToolGateway(
         tools,
         allowlist=config.tools.allowlist if config.tools.allowlist else None,
         confirmer=confirmer,
@@ -586,6 +591,17 @@ def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False
         trusted=config.desktop.get("trusted_operations", []),
         audit=AuditLog(None if offline else _data_dir() / "audit.jsonl"),
     )
+    if not offline:
+        gateway.observers.append(lambda kind, record, _arguments: hub.publish(kind, **record))  # tool.started/completed/failed
+    return gateway
+
+
+def build_background_tools(config: RuntimeConfig) -> ToolGateway:
+    """The daemon's gateway for unattended work (automations, remote devices): the same tools and policy but no
+    confirmer, so a call that needs the owner's «sí» is refused instead of asked."""
+    tools = _build_tools(config, confirmer=None)
+    _register_desktop_tools(config, tools, DesktopContext(None), build_workspace(config), None)
+    return tools
 
 
 def build_workspace(config: RuntimeConfig) -> Optional[WorkspaceManager]:
@@ -611,7 +627,20 @@ def _register_desktop_tools(
         cancel_operations=tools.cancel_operations,
         workspace=workspace,
         default_profile=default_profile,
-        restarters={"hermes": restart_hermes},
+        restarters={"hermes": restart_hermes} if hermes is not None else {},
+    ):
+        tools.register(tool)
+    data = _data_dir()
+    procedures = ProcedureStore(data / "procedures.json")
+    tools.observers.append(procedures.observe)
+    emergency = EmergencyControl(publish=hub.publish, audit=tools._audit)  # the daemon replaces it with one that also stops agents
+    for tool in (
+        *build_system_tools(files={"scopes": tools.scopes, "backup_dir": data / "backups", "memory": desktop}, data_dir=data),
+        *build_ui_tools(),
+        *build_browser_tools(shared_session(data / "browser-profile")),
+        NotifyTool(publish=hub.publish), ReposStatusTool(tools.scopes),
+        ProcedureTool(procedures, functools.partial(tools.execute, origin="procedure")),
+        EmergencyStopTool(emergency), EmergencyResumeTool(emergency),
     ):
         tools.register(tool)
 

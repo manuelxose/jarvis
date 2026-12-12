@@ -64,6 +64,27 @@ SCHEMAS: dict[str, dict[str, tuple[type, ...]]] = {
     # (user text and titles: kept out of the JSONL log)
     "records.snapshot": {"usage": (dict,), "audit": (dict,), "memory": (dict,), "processes": (dict,),
                          "windows": (dict,), "development": (dict,)},
+    # tool gateway: one started and one completed/failed per call, joined by execution_id (also in the audit line).
+    # Tool name and risk only, never arguments.
+    "tool.started": {"execution_id": (str,), "tool": (str,), "risk_level": (int,), "origin": (str,)},
+    "tool.completed": {"execution_id": (str,), "tool": (str,), "status": (str,), "ms": _NUM},
+    "tool.failed": {"execution_id": (str,), "tool": (str,), "status": (str,), "ms": _NUM},
+    # Jarvis holds the interactive mouse/keyboard between these two (window titles: kept out of the JSONL log)
+    "computer.control_started": {"app": (str,), "action": (str,)},
+    "computer.control_released": {"app": (str,), "action": (str,)},
+    # automations: a run starting and how it ended; the snapshot lists every automation with its last/next run
+    "automation.triggered": {"automation_id": (str,), "automation": (str,), "run_id": (str,)},
+    "automation.completed": {"automation_id": (str,), "automation": (str,), "run_id": (str,), "detail": (str,)},
+    "automation.failed": {"automation_id": (str,), "automation": (str,), "run_id": (str,), "detail": (str,)},
+    "automations.snapshot": {"automations": (list,), "paused": (bool,)},
+    # emergency stop: what was cancelled and what could not be interrupted
+    "emergency.stop": {"reason": (str,), "source": (str,), "cancelled": (dict,), "uninterruptible": (list,)},
+    "emergency.released": {"source": (str,)},
+    # capability registry, monitors, halt state, remote devices and learned procedures for the Command Center
+    "control.snapshot": {"halt": (dict,), "tools": (list,), "computer": (dict,), "remote": (dict,), "procedures": (list,)},
+    # a remote request and what the gateway decided (device name and tool only)
+    "remote.request": {"device": (str,), "tool": (str,), "decision": (str,)},
+    "notice.posted": {"message": (str,)},
     # visual core (session-sequenced; kind-specific fields ride along unvalidated)
     "core.signal": {"session": (str,), "generation": (int,), "seq": (int,), "age_ms": _NUM, "kind": (str,)},
     "core.snapshot": {"session": (str,), "generation": (int,), "watermark": (int,), "age_ms": _NUM, "facts": (dict,), "fences": (dict,)},

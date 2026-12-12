@@ -196,6 +196,7 @@ class TaskScheduler:
         self._stop_reason: dict[str, str] = {}  # task_id -> pause | cancel, read by the running coroutine
         self._wake: Optional[asyncio.Event] = None
         self._caps: dict[str, Capability] = {}
+        self.hold = False  # emergency stop: nothing new starts until released
 
     # -- capabilities --------------------------------------------------
     def probe(self) -> list[Capability]:
@@ -264,6 +265,25 @@ class TaskScheduler:
             return task
         return self._set(task, CANCELLED, "Cancelada por el operador.")
 
+    def halt(self) -> int:
+        """Emergency stop: start nothing new, pause what can pause, cancel the rest; returns how many were stopped."""
+        self.hold = True
+        stopped = 0
+        for task_id in list(self._running):
+            try:
+                self.pause(task_id)
+            except TaskError:
+                try:
+                    self.cancel(task_id)
+                except TaskError:
+                    continue
+            stopped += 1
+        return stopped
+
+    def release(self) -> None:
+        self.hold = False
+        self._changed()
+
     def snapshot(self) -> dict[str, Any]:
         return {"agents": [asdict(c) for c in (self._caps.values() or self.probe())],
                 "tasks": [t.public() for t in self.store.recent()]}
@@ -307,6 +327,8 @@ class TaskScheduler:
 
     # -- internals -----------------------------------------------------
     def _start_eligible(self) -> None:
+        if self.hold:
+            return
         for task in self.store.in_states(QUEUED):
             if len(self._running) >= self._max_parallel:
                 return

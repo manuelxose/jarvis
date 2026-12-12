@@ -29,6 +29,8 @@ import json
 import logging
 import re
 import time
+import uuid
+import weakref
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Iterable, Mapping, Optional
@@ -56,6 +58,34 @@ class Risk(str, enum.Enum):
 
 
 _LOW = (Risk.READ_ONLY, Risk.REVERSIBLE)
+# Authorization level 1-4 shown in the registry: observation, reversible, significant, critical.
+RISK_LEVEL = {Risk.READ_ONLY: 1, Risk.REVERSIBLE: 2, Risk.MEDIUM: 3, Risk.CONFIRM_REQUIRED: 3, Risk.HIGH_RISK: 4}
+# Still dispatched during an emergency stop: they only stop things.
+_STOP_TOOLS = frozenset({"cancel_operations", "stop", "emergency_stop", "emergency_resume", "sleep"})
+
+
+class Halt:
+    """Emergency stop shared by every gateway in the process: no new dispatch until released."""
+
+    def __init__(self) -> None:
+        self.reason = ""
+        self.since = 0.0
+        self._gateways: "weakref.WeakSet[ToolGateway]" = weakref.WeakSet()
+
+    @property
+    def engaged(self) -> bool:
+        return bool(self.reason)
+
+    def engage(self, reason: str) -> int:
+        """Stop dispatch and cancel what is running; returns how many operations were cancelled."""
+        self.reason, self.since = reason or "emergency stop", time.time()
+        return sum(gateway.cancel_operations() for gateway in list(self._gateways))
+
+    def release(self) -> None:
+        self.reason, self.since = "", 0.0
+
+
+HALT = Halt()
 _TYPES: dict[str, tuple[type, ...]] = {
     "string": (str,),
     "integer": (int,),
@@ -73,6 +103,8 @@ class ToolResult:
     say: str
     data: Any = None
     ok: bool = True
+    # What the tool checked after acting (e.g. the text read back from a field); None = not verified.
+    verification: Any = None
 
     def __str__(self) -> str:
         return self.say
@@ -88,6 +120,15 @@ class Tool:
     timeout_seconds: float = 30.0
     # Strict tools reject arguments their schema does not declare.
     strict: bool = False
+    # Registry metadata: who executes it and which Command Center group it belongs to.
+    provider: str = "native"
+    category: str = "general"
+    # True when the tool can take the interactive mouse/keyboard (the HUD shows it).
+    foreground: bool = False
+
+    def available(self) -> tuple[bool, str]:
+        """(usable now, why not). Checked for the registry, never before each call."""
+        return True, ""
 
     @property
     def reversible(self) -> bool:
@@ -179,7 +220,12 @@ class ToolGateway:
         authorized_scopes: Iterable[str | Path] = (),
         trusted: Iterable[str] = (),
         audit: Optional[AuditLog] = None,
+        halt: Optional[Halt] = None,
     ) -> None:
+        self.halt = halt or HALT
+        self.halt._gateways.add(self)
+        # Called as observer(kind, record, arguments) for tool.started/completed/failed; arguments never leave the process.
+        self.observers: list[Callable[[str, dict[str, Any], Mapping[str, Any]], None]] = []
         self._tools: dict[str, Tool] = {}
         self._allowlist = allowlist
         self._confirmer = confirmer
@@ -206,6 +252,41 @@ class ToolGateway:
     def describe(self, name: str, arguments: Mapping[str, Any]) -> str:
         tool = self._tools.get(name)
         return tool.describe(arguments) if tool is not None else f"ejecutar {name}"
+
+    def definitions(self) -> list[dict[str, Any]]:
+        """The capability registry: one typed entry per tool, for the HUD, the planner and external agents."""
+        rows = []
+        for tool in self._tools.values():
+            usable, reason = tool.available()
+            rows.append({
+                "id": tool.name, "name": tool.name, "description": tool.description,
+                "provider": tool.provider, "category": tool.category,
+                "inputSchema": dict(tool.input_schema), "risk": tool.risk.value, "riskLevel": RISK_LEVEL[tool.risk],
+                "timeout": tool.timeout_seconds, "supportsCancellation": tool.risk is not Risk.READ_ONLY,
+                "foreground": tool.foreground, "availability": usable, "healthStatus": "ok" if usable else reason,
+            })
+        return rows
+
+    def preflight(self, name: str, arguments: Mapping[str, Any], *, origin: str) -> Optional[str]:
+        """Why this call could not run unattended (the sentence to say), or None when it could."""
+        tool = self._tools.get(name)
+        if tool is None or (self._allowlist is not None and name not in self._allowlist):
+            return f"No tengo ninguna herramienta llamada {name}."
+        try:
+            self._validate(tool, arguments)
+        except ToolExecutionError as error:
+            return f"Los datos de {name} no son válidos: {error}"
+        risk = tool.risk_for(arguments)
+        if risk in (Risk.HIGH_RISK, Risk.CONFIRM_REQUIRED) or (risk is Risk.MEDIUM and not self._medium_authorized(tool, arguments, origin)):
+            return f"No puedo dejar programado «{tool.describe(arguments)}»: necesita su confirmación cada vez."
+        return None
+
+    def _emit(self, kind: str, record: dict[str, Any], arguments: Mapping[str, Any]) -> None:
+        for observer in self.observers:
+            try:
+                observer(kind, record, arguments)
+            except Exception:  # noqa: BLE001 - an observer never breaks a tool call
+                logger.debug("tool observer failed", exc_info=True)
 
     @property
     def running_operations(self) -> int:
@@ -235,9 +316,17 @@ class ToolGateway:
         if self._allowlist is not None and name not in self._allowlist:
             self._audit.write(tool=name, origin=origin, decision="denied", reason="not allowlisted", trace=context.trace_id)
             raise ToolPermissionDenied(f"tool {name} is not allowlisted")
+        if self.halt.engaged and name not in _STOP_TOOLS:
+            self._audit.write(tool=name, origin=origin, decision="denied", reason="emergency stop", trace=context.trace_id)
+            raise ToolPermissionDenied("Parada de emergencia activa, señor. Diga «reanuda el control» para devolvérmelo.")
         self._validate(tool, arguments)
         risk = tool.risk_for(arguments)
-        record = {"tool": name, "risk": risk.value, "origin": origin, "trace": context.trace_id, "args": redact(arguments)}
+        # execution id: the audit reference shared by the audit line and the tool.* events
+        record = {"execution": uuid.uuid4().hex[:12], "tool": name, "risk": risk.value, "origin": origin,
+                  "trace": context.trace_id, "args": redact(arguments)}
+        event = {"execution_id": record["execution"], "tool": name, "provider": tool.provider, "category": tool.category,
+                 "risk": risk.value, "risk_level": RISK_LEVEL[risk], "origin": origin, "trace_id": context.trace_id,
+                 "foreground": tool.foreground}
 
         decision = "auto"
         if risk is Risk.HIGH_RISK or (risk is Risk.MEDIUM and not self._medium_authorized(tool, arguments, origin)):
@@ -249,21 +338,30 @@ class ToolGateway:
                 self._approve(name, context.trace_id)
 
         started = time.monotonic()
+        self._emit("tool.started", {**event, "decision": decision, "started_at": round(time.time(), 3)}, arguments)
+
+        def failed(outcome: str, error: str = "") -> None:
+            self._audit.write(**record, decision=decision, outcome=outcome, ms=_ms(started), **({"error": error} if error else {}))
+            self._emit("tool.failed", {**event, "status": outcome, "error": error, "ms": _ms(started)}, arguments)
+
         try:
             result = await self._run(tool, arguments, context, risk)
         except asyncio.TimeoutError as error:
-            self._audit.write(**record, decision=decision, outcome="timeout", ms=_ms(started))
+            failed("timeout")
             raise ToolExecutionError(f"tool {name} timed out") from error
         except asyncio.CancelledError:
-            self._audit.write(**record, decision=decision, outcome="cancelled", ms=_ms(started))
+            failed("cancelled")
             raise
         except (ToolNotFoundError, ToolPermissionDenied):
             raise
         except Exception as error:
-            self._audit.write(**record, decision=decision, outcome="error", error=str(error)[:300], ms=_ms(started))
+            failed("error", str(error)[:300])
             raise ToolExecutionError(f"tool {name} failed: {error}") from error
         ok = getattr(result, "ok", True)
         self._audit.write(**record, decision=decision, outcome="ok" if ok else "failed", ms=_ms(started))
+        self._emit("tool.completed" if ok else "tool.failed",
+                   {**event, "status": "ok" if ok else "failed", "ms": _ms(started),
+                    "verified": getattr(result, "verification", None) is not None}, arguments)
         return result
 
     def _medium_authorized(self, tool: Tool, arguments: Mapping[str, Any], origin: str) -> bool:

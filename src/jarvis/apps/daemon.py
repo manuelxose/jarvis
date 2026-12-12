@@ -192,6 +192,89 @@ class Sentinel:
         self.welcome_cache = self.welcome_cache_for(config)
         self._voice_stale = False  # the loaded clone may still hold a replaced profile
         self.ui_endpoint: Optional[dict[str, str]] = None  # {"url", "token"} once the event stream is up
+        # Unattended control plane: one gateway, scheduler and emergency stop for the whole process.
+        self.background: Any = None
+        self.automations: Any = None
+        self.emergency: Any = None
+        self.remote: Any = None
+        self._alert_sampler: Any = None
+        if runtime_factory is None and config.daemon.get("control_plane", True):
+            self._build_control()
+
+    def _build_control(self) -> None:
+        from jarvis.adapters.tools.control import (  # noqa: PLC0415
+            EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, RemoteAccessTool, build_automation_tools)
+        from jarvis.application.automations import AutomationEngine, AutomationStore  # noqa: PLC0415
+        from jarvis.application.remote_access import RemoteAccess  # noqa: PLC0415
+        from jarvis.application.runtime import build_background_tools  # noqa: PLC0415
+
+        self.background = gateway = build_background_tools(self.config)
+
+        def runner(origin: str) -> Any:
+            async def execute(tool: str, arguments: dict[str, Any]) -> Any:
+                return await gateway.execute(tool, arguments, TurnContext.fresh(origin), origin=origin)
+            return execute
+
+        self.automations = AutomationEngine(
+            AutomationStore(_data_dir() / "automations.db"), runner("automation"),
+            validate=lambda tool, arguments: gateway.preflight(tool, arguments, origin="automation"),
+            publish=hub.publish, notify=self._automation_notice, metrics=self._automation_metrics)
+        self.emergency = EmergencyControl(tasks=self.tasks, automations=self.automations, publish=hub.publish, audit=gateway._audit,
+                                          interrupt=self._interrupt_speech)
+        self.remote = RemoteAccess(_data_dir() / "remote-devices.json", execute=runner("remote"), publish=hub.publish, audit=gateway._audit)
+        self._control_tools = [NotifyTool(self._say, hub.publish), EmergencyStopTool(self.emergency), EmergencyResumeTool(self.emergency),
+                               RemoteAccessTool(self.remote), *build_automation_tools(self.automations)]
+        for tool in self._control_tools:
+            gateway.register(tool)
+
+    def _say(self, text: str) -> bool:
+        """Speak *text* when a session is awake; False when nobody would hear it."""
+        if self.runtime is None or self.state != "active":
+            return False
+        self._spawn(self.runtime.components.turn_manager.speak_text(text))
+        return True
+
+    def _interrupt_speech(self) -> None:
+        if self.runtime is not None:
+            self._spawn(self.runtime.interrupt())
+
+    def _automation_notice(self, automation: Any, status: str, detail: str) -> None:
+        from jarvis.adapters.tools.control import toast  # noqa: PLC0415
+
+        message = (f"La automatización {automation.name} ha fallado: {detail}" if status != "completed"
+                   else f"{automation.name}: {detail or 'completada'}")
+        hub.publish("notice.posted", message=message)
+        if not self._say(message):
+            self._spawn(asyncio.to_thread(toast, message))
+
+    def _automation_metrics(self) -> dict[str, float]:
+        """Values a metric trigger can watch (called off the loop, only while some automation uses one)."""
+        if self._alert_sampler is None:
+            self._alert_sampler = HostMetrics()
+        sample = self._alert_sampler.sample()
+        gpu, host = sample.get("gpu") or {}, sample["host"]
+        values = {"cpu": sample["cpu_percent"], "ram": sample["ram_percent"], "gpu": gpu.get("util_percent"), "gpu_temp": gpu.get("temperature_c"),
+                  "disk": round(100 * (1 - host["disk_free"] / max(host["disk_total"], 1)), 1)}
+        return {name: float(value) for name, value in values.items() if value is not None}
+
+    def request_emergency_stop(self, source: str) -> None:
+        if self.emergency is not None:
+            self._spawn(self.emergency.stop(source))
+
+    def _control_snapshot(self) -> dict[str, Any]:
+        from jarvis.adapters.tools.browser import shared_session  # noqa: PLC0415
+        from jarvis.adapters.tools.uia import available  # noqa: PLC0415
+        from jarvis.application.procedures import ProcedureStore  # noqa: PLC0415
+
+        usable, reason = available()
+        tools = [{key: row[key] for key in ("id", "description", "provider", "category", "riskLevel", "foreground", "availability")}
+                 for row in self.background.definitions()]
+        return {"halt": self.emergency.state(), "tools": tools,
+                "computer": {"provider": "uia", "available": usable, "detail": reason,
+                             "browser_running": shared_session(_data_dir() / "browser-profile").running},
+                "remote": self.remote.snapshot(),
+                "procedures": [{"name": p["name"], "steps": len(p["steps"]), "runs": p.get("runs", 0)}
+                               for p in ProcedureStore(_data_dir() / "procedures.json").list()]}
 
     @staticmethod
     def welcome_cache_for(config: RuntimeConfig) -> Any:
@@ -355,6 +438,10 @@ class Sentinel:
         self._loop = asyncio.get_running_loop()
         self._activation = asyncio.Queue()
         start_hotkey_thread(str(self.config.daemon.get("hotkey", "ctrl+alt+j")), lambda: self.request_activation("hotkey"))
+        if self.emergency is not None:
+            start_hotkey_thread(str(self.config.daemon.get("emergency_hotkey", "ctrl+alt+f12")),
+                                lambda: self._threadsafe(self.request_emergency_stop, "hotkey"))
+            self._spawn(self.automations.run_forever())
         preload = asyncio.create_task(self._preload_music())
         self._prepared = asyncio.create_task(self._prepare_runtime())
         if self.config.daemon.get("events_log", True):
@@ -397,6 +484,8 @@ class Sentinel:
                     await runtime[0].stop()
             if self.tasks is not None:
                 await self.tasks.shutdown()  # running tasks become «recovering» and resume next start
+            if self.automations is not None:
+                await self.automations.shutdown()
             await self.voice.shutdown()
             unsubscribe()
 
@@ -431,6 +520,12 @@ class Sentinel:
             ticks += 1
             if self.model is not None and ticks % 5 == 1:  # a newly opened interface learns the routing mode
                 self.model.publish_state()
+            if ticks % 5 == 1 and self.emergency is not None:
+                try:
+                    hub.publish("control.snapshot", **self._control_snapshot())
+                    hub.publish("automations.snapshot", **self.automations.snapshot())
+                except Exception:  # noqa: BLE001 - the control panel never kills the sentinel
+                    logger.debug("control snapshot failed", exc_info=True)
             if ticks % 5 == 1:
                 try:
                     hub.publish("records.snapshot", **await asyncio.to_thread(self._records))
@@ -669,6 +764,10 @@ class Sentinel:
         tools.register(MusicTool(mixer, media_key=lambda: tools.execute("media_play_pause", {}, TurnContext.fresh("music"))))
         tools.register(AssistantControlTool("restart", lambda: self._end_session("restart")))
         tools.register(AssistantControlTool("shutdown", lambda: self._end_session("shutdown")))
+        if self.emergency is not None:
+            for tool in self._control_tools:  # the process-wide stop, scheduler and remote switch, by voice
+                tools.register(tool)
+            self.automations.emit("activation")
 
     def _end_session(self, then: str) -> None:
         self._after_session = then
@@ -773,7 +872,9 @@ class Sentinel:
             "claps_accepted": [{"time": c.time, **c.features} for c in detector.accepted[-6:]],
             "transients_rejected": detector.rejected[-3:],
         }
-        return {"state": self.state, "output_prime": self._output_status, "voice": self.voice.snapshot(), "voice_cache_entries": self.welcome_cache.stats()["entries"], "voice_cache": self.welcome_cache.identity_hash, "listener": listener, "last_gesture": self._last_gesture, "last_report": self.last_report}
+        control = {} if self.emergency is None else {"emergency": self.emergency.state(), "automations": len(self.automations.list()),
+                                                     "tools": len(self.background.names)}
+        return {**control, "state": self.state, "output_prime": self._output_status, "voice": self.voice.snapshot(), "voice_cache_entries": self.welcome_cache.stats()["entries"], "voice_cache": self.welcome_cache.identity_hash, "listener": listener, "last_gesture": self._last_gesture, "last_report": self.last_report}
 
     def sleep(self) -> None:
         """Stop talking: ends the session, or interrupts a startup in progress."""
@@ -948,6 +1049,8 @@ async def serve(sentinel: Sentinel, port: int) -> asyncio.AbstractServer:
             elif command == "restart":
                 sentinel.request_restart()
                 reply = {"ok": True}
+            elif command in ("stop", "resume") and sentinel.emergency is not None:
+                reply = (await sentinel.emergency.stop("cli")) if command == "stop" else {"ok": sentinel.emergency.resume("cli")}
             elif command == "ui":  # the token lives only here: never in `status`, which may be logged
                 endpoint = sentinel.ui_endpoint
                 reply = {"ok": True, **endpoint, "protocol": VERSION} if endpoint else {"ok": False, "error": "ui events disabled"}
@@ -1057,6 +1160,21 @@ async def _start_event_stream(sentinel: Sentinel, config: RuntimeConfig) -> Opti
             if control is None:
                 raise ValueError("unsupported UI action")
             control(argument)  # the task id; a refused control (TaskError) answers 503
+        elif action in ("emergency.stop", "emergency.resume") and sentinel.emergency is not None:
+            if action == "emergency.stop":
+                await sentinel.emergency.stop("ui")
+            else:
+                sentinel.emergency.resume("ui")
+        elif action in ("automations.pause", "automations.resume") and sentinel.automations is not None:
+            sentinel.automations.pause_all(action == "automations.pause")
+        elif action in event_stream.AUTOMATION_ACTIONS and sentinel.automations is not None and argument:
+            engine = sentinel.automations  # the automation id; an unknown one (AutomationError) answers 503
+            if action == "automation.run":
+                engine.run_now(argument)
+            elif action == "automation.delete":
+                engine.delete(argument)
+            else:
+                engine.set_enabled(argument, action == "automation.resume")
         elif action in event_stream.APPROVAL_ACTIONS and argument:
             if sentinel.runtime is None:
                 raise RuntimeError("no active session")
@@ -1067,7 +1185,8 @@ async def _start_event_stream(sentinel: Sentinel, config: RuntimeConfig) -> Opti
 
     try:
         server = await event_stream.serve_events(hub, token, port=port, static_dir=static_dir, on_action=on_ui_action,
-                                                  snapshot=sentinel.signals.snapshot)
+                                                  snapshot=sentinel.signals.snapshot,
+                                                  on_remote=sentinel.remote.handle if sentinel.remote is not None else None)
     except OSError as error:
         logger.warning("ui event stream unavailable on port %d: %s", port, error)
         return None

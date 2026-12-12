@@ -327,6 +327,164 @@ export interface CoreSnapshot extends JarvisEventEnvelope {
   readonly error_remaining_ms?: number
 }
 
+/** One gateway tool call began. Arguments never travel: only what ran, at which risk level (1-4) and for whom. */
+export interface ToolStarted extends JarvisEventEnvelope {
+  readonly name: 'tool.started'
+  readonly execution_id: string
+  readonly tool: string
+  readonly risk_level: number
+  readonly origin: string
+  readonly provider?: string
+  readonly category?: string
+  readonly foreground?: boolean
+}
+
+export interface ToolCompleted extends JarvisEventEnvelope {
+  readonly name: 'tool.completed'
+  readonly execution_id: string
+  readonly tool: string
+  readonly status: string
+  readonly ms: number
+  readonly origin?: string
+  readonly risk_level?: number
+  readonly verified?: boolean
+}
+
+export interface ToolFailed extends JarvisEventEnvelope {
+  readonly name: 'tool.failed'
+  readonly execution_id: string
+  readonly tool: string
+  readonly status: string
+  readonly ms: number
+  readonly origin?: string
+  readonly risk_level?: number
+  readonly error?: string
+}
+
+/** Jarvis took the interactive mouse or keyboard for one action on `app`. */
+export interface ComputerControlStarted extends JarvisEventEnvelope {
+  readonly name: 'computer.control_started'
+  readonly app: string
+  readonly action: string
+}
+
+export interface ComputerControlReleased extends JarvisEventEnvelope {
+  readonly name: 'computer.control_released'
+  readonly app: string
+  readonly action: string
+}
+
+export interface AutomationTriggered extends JarvisEventEnvelope {
+  readonly name: 'automation.triggered'
+  readonly automation_id: string
+  readonly automation: string
+  readonly run_id: string
+}
+
+export interface AutomationCompleted extends JarvisEventEnvelope {
+  readonly name: 'automation.completed'
+  readonly automation_id: string
+  readonly automation: string
+  readonly run_id: string
+  readonly detail: string
+}
+
+export interface AutomationFailed extends JarvisEventEnvelope {
+  readonly name: 'automation.failed'
+  readonly automation_id: string
+  readonly automation: string
+  readonly run_id: string
+  readonly detail: string
+}
+
+export interface AutomationRun {
+  readonly run_id: string
+  readonly started_at: number | null
+  readonly finished_at: number | null
+  readonly status: string
+  readonly detail: string
+}
+
+export interface AutomationRecord {
+  readonly automation_id: string
+  readonly name: string
+  readonly description: string
+  readonly enabled: boolean
+  readonly trigger_text: string
+  readonly tools: readonly string[]
+  readonly last_run_at: number | null
+  readonly last_status: string
+  readonly last_detail: string
+  readonly next_run_at: number | null
+  readonly run_count: number
+  readonly running: boolean
+  readonly history: readonly AutomationRun[]
+}
+
+/** Every scheduled automation of the Core (SQLite, survives restarts) and whether dispatch is paused. */
+export interface AutomationsSnapshot extends JarvisEventEnvelope {
+  readonly name: 'automations.snapshot'
+  readonly automations: readonly AutomationRecord[]
+  readonly paused: boolean
+}
+
+/** The emergency stop fired: what it cancelled, and what it could not stop. */
+export interface EmergencyStop extends JarvisEventEnvelope {
+  readonly name: 'emergency.stop'
+  readonly reason: string
+  readonly source: string
+  readonly cancelled: { readonly operations: number; readonly automations: number; readonly tasks: number }
+  readonly uninterruptible: readonly string[]
+}
+
+export interface EmergencyReleased extends JarvisEventEnvelope {
+  readonly name: 'emergency.released'
+  readonly source: string
+}
+
+export interface ToolDefinition {
+  readonly id: string
+  readonly description: string
+  readonly provider: string
+  readonly category: string
+  readonly riskLevel: number
+  readonly foreground: boolean
+  readonly availability: boolean
+}
+
+export interface RemoteDevice {
+  readonly device_id: string
+  readonly name: string
+  readonly scopes: readonly string[]
+  readonly expires_at: number
+  readonly revoked: boolean
+  readonly last_seen: number | null
+}
+
+/** The control plane every few seconds: emergency stop, the tool registry, computer-use providers, remote devices, procedures. */
+export interface ControlSnapshot extends JarvisEventEnvelope {
+  readonly name: 'control.snapshot'
+  readonly halt: { readonly engaged: boolean; readonly reason: string; readonly since: number }
+  readonly tools: readonly ToolDefinition[]
+  readonly computer: { readonly provider: string; readonly available: boolean; readonly detail: string; readonly browser_running: boolean }
+  readonly remote: { readonly enabled: boolean; readonly devices: readonly RemoteDevice[] }
+  readonly procedures: readonly { readonly name: string; readonly steps: number; readonly runs: number }[]
+}
+
+/** A paired device asked for a tool; `decision` is `executed`, `refused` or the reason it was turned away. */
+export interface RemoteRequest extends JarvisEventEnvelope {
+  readonly name: 'remote.request'
+  readonly device: string
+  readonly tool: string
+  readonly decision: string
+}
+
+/** Something Jarvis told the owner (a reminder, an alert, a failed automation). */
+export interface NoticePosted extends JarvisEventEnvelope {
+  readonly name: 'notice.posted'
+  readonly message: string
+}
+
 /** Discriminated union over every event `name` the Python EventHub can publish. */
 export type JarvisEvent =
   | ActivationStarted
@@ -354,6 +512,20 @@ export type JarvisEvent =
   | ApprovalPending
   | ApprovalResolved
   | CommandOutput
+  | ToolStarted
+  | ToolCompleted
+  | ToolFailed
+  | ComputerControlStarted
+  | ComputerControlReleased
+  | AutomationTriggered
+  | AutomationCompleted
+  | AutomationFailed
+  | AutomationsSnapshot
+  | EmergencyStop
+  | EmergencyReleased
+  | ControlSnapshot
+  | RemoteRequest
+  | NoticePosted
   | CoreSignal
   | CoreSnapshot
   | SystemMetrics
@@ -385,6 +557,20 @@ export const JARVIS_EVENT_NAMES = [
   'approval.pending',
   'approval.resolved',
   'command.output',
+  'tool.started',
+  'tool.completed',
+  'tool.failed',
+  'computer.control_started',
+  'computer.control_released',
+  'automation.triggered',
+  'automation.completed',
+  'automation.failed',
+  'automations.snapshot',
+  'emergency.stop',
+  'emergency.released',
+  'control.snapshot',
+  'remote.request',
+  'notice.posted',
   'core.signal',
   'core.snapshot',
   'system.metrics',

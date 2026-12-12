@@ -241,6 +241,48 @@ class HermesAgent:
         return Outcome(ok=ok, text=text, error="" if ok else (state.get("failed") or err or f"código {code}"))
 
 
+class HermesNousAgent:
+    """Hermes Agent (Nous Research) as a supervised, replaceable child: one non-interactive turn per task.
+
+    It is an external agent with tools of its own, so Jarvis never hands it the keys: every task waits for the
+    owner's approval (``cloud=True``), runs read-only from Jarvis's side (``writes=False``) in the task folder,
+    under a timeout, and is killed with its whole process tree on cancel. Jarvis's own tools stay behind the gateway.
+    """
+    name = "hermes_agent"
+    INSTALL = "irm https://hermes-agent.nousresearch.com/install.ps1 | iex"
+
+    def probe(self) -> Capability:
+        exe = shutil.which("hermes")
+        if exe is None:
+            return Capability(self.name, "Hermes Agent (Nous)", False, "No está instalado en este equipo (instalador oficial de Nous Research)",
+                              "unavailable", True, False, False, False)
+        try:
+            version = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW).stdout.strip()
+        except (OSError, subprocess.SubprocessError) as error:
+            return Capability(self.name, "Hermes Agent (Nous)", False, f"`hermes --version` falló: {type(error).__name__}", "unavailable", True, False, False, False)
+        return Capability(self.name, "Hermes Agent (Nous)", True, f"{version.splitlines()[0][:80] if version else 'instalado'}; usa el proveedor configurado en ~/.hermes",
+                          "api", True, False, False, False)
+
+    async def run(self, task: Task, cwd: Path, *, resume: bool, progress: Callable[[str], None]) -> Outcome:
+        exe = shutil.which("hermes")
+        if exe is None:
+            return Outcome(ok=False, error="Hermes Agent no está instalado.")
+        parts: list[str] = []
+
+        def on_line(line: str) -> None:
+            event = _json(line)
+            # shortcut: the stream-json event names are taken from the Hermes docs, not from a run on this PC (it is not
+            # installed); any text-bearing field is kept. Pin the exact schema once `hermes` can be executed here.
+            text = next((str(event[key]) for key in ("text", "content", "delta", "message") if isinstance(event.get(key), str)), "") if event else line
+            if text:
+                parts.append(text)
+                progress("".join(parts)[-200:])
+
+        code, err = await run_jsonl([exe, "chat", "--oneshot", "-q", task.request, "--format", "stream-json"], cwd, "", on_line, timeout=900)
+        text = "".join(parts).strip()
+        return Outcome(ok=code == 0 and bool(text), text=text, error="" if code == 0 and text else (err or f"código {code}"))
+
+
 class OpenClawAgent:
     """One agent turn through the local OpenClaw Gateway; the reply comes back here, never to a channel."""
     name = "openclaw"
@@ -297,4 +339,4 @@ def _listening(host: str, port: int) -> bool:
 
 
 def default_agents(hermes_env: Optional[dict[str, str]] = None) -> dict[str, Any]:
-    return {a.name: a for a in (CodexAgent(), ClaudeCodeAgent(), HermesAgent(hermes_env), OpenClawAgent())}
+    return {a.name: a for a in (CodexAgent(), ClaudeCodeAgent(), HermesAgent(hermes_env), HermesNousAgent(), OpenClawAgent())}

@@ -656,7 +656,7 @@ _DESKTOP_KEYS = {"authorized_scopes", "trusted_operations", "apps"}
 _DAEMON_KEYS = {
     "hotkey", "wake_word", "wake_word_model", "control_port", "input_device", "min_free_vram_mb_for_ollama",
     "session_idle_seconds", "metrics_interval_seconds", "events_log", "ui_events_port",
-    "ui_dist_dir",
+    "ui_dist_dir", "agents", "control_plane", "emergency_hotkey",
 }
 
 
