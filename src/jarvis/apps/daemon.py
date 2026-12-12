@@ -149,6 +149,11 @@ class Sentinel:
         self.signals = CoreSignals()  # process-owned: one UI session across every runtime
         self._candidate_n, self._candidate_id = 0, "clap-0"
         self._apps_published = False
+        if runtime_factory is None:
+            # Before anything that can execute exists: a stop left by a previous process is still in force.
+            from jarvis.adapters.tools.gateway import HALT  # noqa: PLC0415
+            if HALT.attach(_data_dir() / "emergency-stop.json"):
+                logger.warning("emergency stop still engaged from a previous run: %s", HALT.reason)
         # One scheduler for the whole process: tasks outlive every voice session and runtime rebuild.
         self.tasks = _build_tasks(config) if runtime_factory is None and config.daemon.get("agents", True) else None
         # One routing model per process: a mode chosen while asleep holds, and provider connections stay warm.
@@ -226,6 +231,7 @@ class Sentinel:
                                RemoteAccessTool(self.remote), *build_automation_tools(self.automations)]
         for tool in self._control_tools:
             gateway.register(tool)
+        self.emergency.restore()
 
     def _say(self, text: str) -> bool:
         """Speak *text* when a session is awake; False when nobody would hear it."""

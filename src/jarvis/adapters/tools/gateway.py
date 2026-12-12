@@ -27,7 +27,9 @@ import asyncio
 import enum
 import json
 import logging
+import os
 import re
+import threading
 import time
 import uuid
 import weakref
@@ -65,24 +67,71 @@ _STOP_TOOLS = frozenset({"cancel_operations", "stop", "emergency_stop", "emergen
 
 
 class Halt:
-    """Emergency stop shared by every gateway in the process: no new dispatch until released."""
+    """Emergency stop shared by every gateway in the process: no new dispatch until released.
+
+    With a file attached the stop outlives the process: it is written before anything is cancelled and read back
+    before anything that can execute is built, so a restart, a crash or a reboot never lifts it.
+    """
 
     def __init__(self) -> None:
         self.reason = ""
         self.since = 0.0
+        self.meta: dict[str, Any] = {}  # what resume needs to restore (e.g. automations were already paused)
+        self.path: Optional[Path] = None
+        self._lock = threading.Lock()
         self._gateways: "weakref.WeakSet[ToolGateway]" = weakref.WeakSet()
 
     @property
     def engaged(self) -> bool:
         return bool(self.reason)
 
-    def engage(self, reason: str) -> int:
+    def attach(self, path: Path) -> bool:
+        """Bind the stop to *path* and load what a previous process left there; returns whether it is engaged."""
+        with self._lock:
+            if self.path == path:
+                return self.engaged
+            self.path, self.reason, self.since, self.meta = path, "", 0.0, {}
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                self.reason, self.since = str(data["reason"]) or "emergency stop", float(data["since"])
+                self.meta = dict(data.get("meta") or {})
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                # Fail closed: an unreadable record means a stop may have been active when it was damaged.
+                logger.error("emergency stop state at %s is unreadable; staying stopped", path)
+                self.reason, self.since = "estado de la parada ilegible tras un reinicio; se mantiene por seguridad", time.time()
+                self._persist()
+            return self.engaged
+
+    def engage(self, reason: str, **meta: Any) -> int:
         """Stop dispatch and cancel what is running; returns how many operations were cancelled."""
-        self.reason, self.since = reason or "emergency stop", time.time()
+        with self._lock:
+            if not self.engaged:
+                self.meta = dict(meta)
+            self.reason, self.since = reason or "emergency stop", time.time()
+            self._persist()
         return sum(gateway.cancel_operations() for gateway in list(self._gateways))
 
     def release(self) -> None:
-        self.reason, self.since = "", 0.0
+        with self._lock:
+            self.reason, self.since, self.meta = "", 0.0, {}
+            if self.path is not None:
+                try:
+                    self.path.unlink(missing_ok=True)
+                except OSError:  # the stale file re-engages the stop on the next start: safe, but say so
+                    logger.error("could not remove %s; the stop will come back after a restart", self.path, exc_info=True)
+
+    def _persist(self) -> None:
+        if self.path is None:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.path.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"reason": self.reason, "since": self.since, "meta": self.meta}), encoding="utf-8")
+            os.replace(temporary, self.path)  # atomic: a crash mid-write leaves the old record or the new one
+        except OSError:
+            logger.error("could not persist the emergency stop to %s; it holds only until restart", self.path, exc_info=True)
 
 
 HALT = Halt()

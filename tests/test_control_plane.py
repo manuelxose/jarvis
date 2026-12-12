@@ -88,6 +88,50 @@ class GatewayControlTest(unittest.IsolatedAsyncioTestCase):
             await gateway.execute("emergency_resume", {}, TurnContext.fresh("t"), origin="agent")
         self.assertTrue(halt.engaged)
 
+    async def test_emergency_stop_survives_a_restart_and_only_an_explicit_resume_lifts_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "emergency-stop.json"
+            first = Halt()
+            self.assertFalse(first.attach(path))
+            await EmergencyControl(halt=first).stop("hotkey")
+            self.assertTrue(path.exists())
+
+            class _Tasks:  # the scheduler's stop surface
+                hold = False
+                def release(self) -> None: self.hold = False
+
+            second, tasks, echo = Halt(), _Tasks(), _Echo()  # "the next process"
+            self.assertTrue(second.attach(path))
+            control = EmergencyControl(halt=second, tasks=tasks)
+            gateway = _gateway(echo, halt=second)
+            self.assertTrue(control.restore())
+            self.assertTrue(tasks.hold)  # nothing interrupted is resumed on its own
+            with self.assertRaises(ToolPermissionDenied):
+                await gateway.execute("echo", {}, TurnContext.fresh("t"), origin="remote")
+            self.assertTrue(control.resume("cli"))
+            self.assertFalse(path.exists() or tasks.hold)
+            self.assertFalse(Halt().attach(path))  # and the release survives a restart too
+
+    def test_a_corrupted_stop_record_fails_closed_and_concurrent_stops_leave_a_readable_one(self) -> None:
+        import threading  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "emergency-stop.json"
+            path.write_text('{"reason": "parada', encoding="utf-8")  # truncated by a crash
+            halt = Halt()
+            self.assertTrue(halt.attach(path))
+            self.assertIn("ilegible", halt.reason)
+            halt.release()
+            workers = [threading.Thread(target=halt.engage, args=(f"hilo {n}",)) for n in range(8)]
+            workers += [threading.Thread(target=halt.release) for _ in range(4)]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join()
+            halt.engage("final")  # whatever the interleaving, the last word is on disk and intact
+            again = Halt()
+            self.assertTrue(again.attach(path))
+            self.assertEqual(again.reason, "final")
+
     async def test_registry_and_tool_events_share_an_execution_id(self) -> None:
         gateway = _gateway(_Echo(), _Wipe())
         seen: list[tuple[str, dict]] = []

@@ -42,13 +42,29 @@ class EmergencyControl:
         self._automations_were_paused = False
         self.last: dict[str, Any] = {}
 
+    def restore(self) -> bool:
+        """After a restart with the stop still on disk: hold every subsystem again, resume nothing. True when held."""
+        if not self.halt.engaged:
+            return False
+        self._automations_were_paused = bool(self.halt.meta.get("automations_were_paused"))
+        if self.automations is not None:
+            self.automations.pause_all(True)
+        if self.tasks is not None:
+            self.tasks.hold = True  # recover() may queue interrupted tasks, but nothing starts while held
+        self.last = {"reason": self.halt.reason, "source": "restart", "cancelled": {"operations": 0, "automations": 0, "tasks": 0},
+                     "uninterruptible": []}
+        self._audit.write(tool="emergency_stop", origin="restart", decision="auto", outcome="ok", reason=self.halt.reason)
+        return True
+
     async def stop(self, source: str, reason: str = "") -> dict[str, Any]:
         already = self.halt.engaged
-        cancelled = {"operations": self.halt.engage(reason or f"parada de emergencia ({source})"), "automations": 0, "tasks": 0}
+        if not already and self.automations is not None:
+            self._automations_were_paused = self.automations.paused
+        cancelled = {"operations": self.halt.engage(reason or f"parada de emergencia ({source})",
+                                                    automations_were_paused=self._automations_were_paused),
+                     "automations": 0, "tasks": 0}
         release_modifiers()
         if self.automations is not None:
-            if not already:
-                self._automations_were_paused = self.automations.paused
             cancelled["automations"] = self.automations.cancel_all()
             self.automations.pause_all(True)
         if self.tasks is not None:

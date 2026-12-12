@@ -59,7 +59,7 @@ from jarvis.adapters.tools.desktop import (
 )
 from jarvis.adapters.tools.browser import build_browser_tools, shared_session
 from jarvis.adapters.tools.control import EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, ProcedureTool, ReposStatusTool
-from jarvis.adapters.tools.gateway import AuditLog, ToolGateway
+from jarvis.adapters.tools.gateway import HALT, AuditLog, ToolGateway
 from jarvis.adapters.tools.system import build_system_tools
 from jarvis.adapters.tools.uia import build_ui_tools
 from jarvis.adapters.tools.windows import build_windows_tools, register_apps
@@ -582,6 +582,8 @@ def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False
     tools = build_windows_tools()
     if offline:
         tools = [tool if tool.name in _OFFLINE_TOOLS else SimulatedTool(tool) for tool in tools]
+    else:
+        HALT.attach(_data_dir() / "emergency-stop.json")  # `jarvis run` without the sentinel honours a persisted stop too
     gateway = ToolGateway(
         tools,
         allowlist=config.tools.allowlist if config.tools.allowlist else None,
