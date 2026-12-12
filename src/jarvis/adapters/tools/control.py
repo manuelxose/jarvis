@@ -387,6 +387,21 @@ class RemoteAccessTool(DesktopTool):
         return ToolResult(f"El acceso remoto está {'activado' if state['enabled'] else 'desactivado'}, con {len(live)} dispositivo(s) emparejado(s).", state)
 
 
+# -- what Jarvis is doing ------------------------------------------------------------
+
+class StatusTool(DesktopTool):
+    """«¿Qué estás haciendo?», «¿qué ha pasado?»: the supervisor's own account, never a guess."""
+
+    category = "safety"
+
+    def __init__(self, describe: Callable[[], str]) -> None:
+        super().__init__("jarvis_status", "What Jarvis is doing right now and how the last action or agent task ended.", Risk.READ_ONLY)
+        self._describe = describe
+
+    async def execute(self, arguments: Mapping[str, Any], context: TurnContext) -> Any:
+        return ToolResult(self._describe())
+
+
 # -- memory ---------------------------------------------------------------------------
 
 MEMORY_CATEGORIES = ("user_fact", "project", "procedure", "environment", "visual_observation", "general")

@@ -449,3 +449,20 @@ class MixerRenderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TruthfulWelcomeTest(unittest.IsolatedAsyncioTestCase):
+    async def test_the_welcome_adds_what_is_not_normal_and_never_plays_the_recorded_all_clear(self):
+        sequence, spoken = make()
+        sequence._notes = lambda: ["La parada de emergencia sigue activa."]
+        sequence._cached_welcome = lambda text: b"todo operativo"  # must not be used: it would be a lie
+        played = []
+
+        async def play(audio):
+            played.append(audio)
+
+        sequence._play_audio = play
+        report = await sequence.trigger("test")
+        self.assertEqual(played, [])
+        self.assertTrue(report.welcome.endswith("La parada de emergencia sigue activa."))
+        self.assertIn(report.welcome, spoken)

@@ -217,7 +217,8 @@ class Sentinel:
 
     def _build_control(self) -> None:
         from jarvis.adapters.tools.control import (  # noqa: PLC0415
-            AgentTaskTool, EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, RemoteAccessTool, build_automation_tools)
+            AgentTaskTool, EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, RemoteAccessTool, StatusTool,
+            build_automation_tools)
         from jarvis.application.automations import AutomationEngine, AutomationStore  # noqa: PLC0415
         from jarvis.application.remote_access import RemoteAccess  # noqa: PLC0415
         from jarvis.application.runtime import build_background_tools  # noqa: PLC0415
@@ -237,7 +238,7 @@ class Sentinel:
                                           interrupt=self._interrupt_speech)
         self.remote = RemoteAccess(_data_dir() / "remote-devices.json", execute=runner("remote"), publish=hub.publish, audit=gateway._audit)
         self._control_tools = [NotifyTool(self._say, hub.publish), EmergencyStopTool(self.emergency), EmergencyResumeTool(self.emergency),
-                               RemoteAccessTool(self.remote), *build_automation_tools(self.automations),
+                               RemoteAccessTool(self.remote), *build_automation_tools(self.automations), StatusTool(self.describe_activity),
                                *([AgentTaskTool(self.tasks)] if self.tasks is not None else [])]
         for tool in self._control_tools:
             gateway.register(tool)
@@ -267,6 +268,47 @@ class Sentinel:
     def _automation_notice(self, automation: Any, status: str, detail: str) -> None:
         self._notice(f"La automatización {automation.name} ha fallado: {detail}" if status != "completed"
                      else f"{automation.name}: {detail or 'completada'}")
+
+    def _welcome_notes(self) -> list[str]:
+        """What the welcome must also say to be true: none when the control plane is in its normal state."""
+        from jarvis.adapters.tools.gateway import HALT  # noqa: PLC0415
+
+        notes = []
+        if HALT.engaged:
+            notes.append("La parada de emergencia sigue activa: no ejecutaré nada hasta que usted la levante.")
+        elif self.automations is not None and self.automations.paused:
+            notes.append("Las automatizaciones están en pausa.")
+        waiting = len(self.tasks.store.in_states("waiting_approval")) if self.tasks is not None else 0
+        if waiting:
+            notes.append(f"Hay {waiting} tarea{'s' if waiting > 1 else ''} de agente esperando su aprobación.")
+        if self.supervisor.failed:
+            notes.append(f"Un servicio interno se ha detenido: {', '.join(self.supervisor.failed)}.")
+        return notes
+
+    def describe_activity(self) -> str:
+        """«¿Qué estás haciendo?» / «¿qué ha pasado?», answered from the supervisor's own facts."""
+        snapshot = self.runtime_snapshot()
+        activity, parts = snapshot["activity"], []
+        if snapshot["state"] == "EMERGENCY_STOP":
+            parts.append("Estoy detenido por la parada de emergencia.")
+        if activity.get("tool"):
+            parts.append(f"Estoy ejecutando {activity['tool']['tool']}.")
+        if activity.get("automation"):
+            parts.append(f"Está en curso la automatización {activity['automation']['name']}.")
+        if activity.get("agent_tasks"):
+            parts.append(f"Hay {len(activity['agent_tasks'])} tarea(s) de agente en marcha.")
+        if not parts:
+            parts.append("Ahora mismo no estoy ejecutando nada.")
+        last = activity.get("last")
+        if last:
+            parts.append(f"Lo último fue {last['tool']}: {'correcto' if last['status'] == 'ok' else last['status']}"
+                         + (", verificado." if last.get("verified") else "."))
+        recent = self.tasks.store.recent(1) if self.tasks is not None else []
+        if recent and recent[0].state in ("completed", "failed", "cancelled", "waiting_approval"):
+            what = {"completed": "terminó", "failed": "falló", "cancelled": "se canceló", "waiting_approval": "espera su aprobación"}[recent[0].state]
+            parts.append(f"La última tarea de {recent[0].agent} {what}.")
+        parts.extend(snapshot["faults"][:2])
+        return " ".join(parts)
 
     def _task_finished(self, task: Any) -> None:
         """An agent task ended: say so (a cancellation the owner asked for needs no announcement) and let automations react."""
@@ -824,6 +866,7 @@ class Sentinel:
             on_phase=self._on_startup_phase,
             speak_fallback=speak_fallback,
             cached_welcome=welcome_cache.get,
+            notes=self._welcome_notes,
             play_audio=lambda audio: holder["runtime"].components.audio_output.play(bytes_to_stream(audio), TurnContext.fresh("welcome")),
         )
         offset_ms = (time.perf_counter() - gesture_at) * 1000

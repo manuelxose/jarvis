@@ -415,6 +415,8 @@ class SpokenControlTest(unittest.TestCase):
             "navega a example.com": ("browser_open", {"url": "https://example.com"}),
             "pulsa aplicar en jarvis ui fixture": ("ui_click", {"name": "aplicar", "target": "jarvis ui fixture"}),
             "qué repositorios tienen cambios": ("repos_status", {}),
+            "qué estás haciendo": ("jarvis_status", {}),
+            "jarvis qué ha pasado": ("jarvis_status", {}),
             # orders that existed before still mean the same
             "pausa": ("media_play_pause", {}),
             "para": ("stop", {}),

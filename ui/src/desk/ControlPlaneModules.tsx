@@ -5,7 +5,7 @@ import { EmptyState } from '../components/data/EmptyState'
 import { Badge } from '../components/foundations/Badge'
 import { Button } from '../components/foundations/Button'
 import { Panel } from '../components/layout/Panel'
-import type { AutomationRecord, AutomationsSnapshot, ToolDefinition } from '../protocol/events'
+import type { AutomationRecord, AutomationsSnapshot, RuntimeComponent, RuntimeStateEvent, RuntimeStateName, ToolDefinition, VisionObservation } from '../protocol/events'
 import { sendPlane } from '../services/command-client'
 import type { PlaneAction } from '../shell/jarvis-desktop'
 import styles from './desk.module.css'
@@ -52,15 +52,81 @@ function Registry({ tools }: { tools: readonly ToolDefinition[] }) {
   )
 }
 
+const STATE: Record<RuntimeStateName, [string, 'neutral' | 'success' | 'warning' | 'danger' | 'info']> = {
+  OFFLINE: ['Sin conexión', 'neutral'], STARTING: ['Arrancando', 'info'], READY: ['Listo', 'success'], DEGRADED: ['Degradado', 'warning'],
+  EXECUTING: ['Ejecutando', 'info'], PAUSED: ['En pausa', 'warning'], EMERGENCY_STOP: ['Parada de emergencia', 'danger'],
+  RECOVERING: ['Recuperando', 'warning'], SHUTTING_DOWN: ['Apagando', 'neutral'],
+}
+const COMPONENT: Record<string, string> = {
+  core: 'Núcleo', control_plane: 'Plano de control', automations: 'Automatizaciones', remote: 'Acceso remoto', voice: 'Voz', claps: 'Palmadas',
+  audio_output: 'Salida de audio', agents: 'Agentes', interface: 'Interfaz',
+}
+const HEALTH: Record<RuntimeComponent['status'], 'done' | 'failed' | 'running'> = { ok: 'done', off: 'done', paused: 'running', degraded: 'running', down: 'failed' }
+
+/** The supervisor's own word on what Jarvis is: one state derived in the daemon, and each subsystem behind it. */
+function RuntimePanel({ runtime }: { runtime: RuntimeStateEvent | null }) {
+  const [label, tone] = STATE[runtime?.state ?? 'OFFLINE']
+  const doing = runtime?.activity.tool ? `${runtime.activity.tool.tool} (${runtime.activity.tool.origin})` : runtime?.activity.automation?.name
+  return (
+    <Panel title="Estado de Jarvis" action={<Badge tone={tone}>{label}</Badge>}>
+      {runtime
+        ? (
+          <ul className={styles.list} data-testid="runtime-components">
+            {doing && <li className={styles.note} role="status">Ahora: {doing}.</li>}
+            {runtime.faults.map(fault => <li key={fault} className={styles.note} role="alert">{fault}</li>)}
+            {Object.entries(runtime.components).map(([id, component]) => (
+              <li key={id} className={styles.run} data-status={HEALTH[component.status] ?? 'running'}>
+                <span className={styles.name}>{COMPONENT[id] ?? id.replace('agent:', 'Agente ')}</span>
+                <span className={styles.mono}>{component.status}{component.detail ? ` · ${component.detail}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        )
+        : <EmptyState title="Sin conexión con el Core" description="El estado lo publica el propio supervisor de Jarvis; sin conexión no se muestra el último conocido como si fuera el actual." />}
+    </Panel>
+  )
+}
+
+/** Inspection mode: what the visual tier saw the last time it looked, every text box it read and the one it aimed at. */
+function VisionPanel({ vision }: { vision: VisionObservation | null }) {
+  const [width = 1, height = 1] = vision?.size ?? []
+  return (
+    <Panel title="Visión: última observación" action={vision ? <Badge tone={vision.outcome === 'verified' ? 'success' : vision.outcome ? 'warning' : 'neutral'}>{vision.outcome || vision.action}</Badge> : undefined}>
+      {vision
+        ? (
+          <>
+            <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Captura de ${vision.window}`} style={{ width: '100%', maxHeight: 360, display: 'block' }}>
+              <image href={vision.image} width={width} height={height} />
+              {vision.elements.map(([x, y, w, h], index) => <rect key={index} x={x} y={y} width={w} height={h} fill="none" stroke="var(--accent, #4fd1ff)" strokeWidth={1} opacity={0.55} />)}
+              {vision.target && <rect x={vision.target[0]} y={vision.target[1]} width={Math.max(vision.target[2] ?? 1, 6)} height={Math.max(vision.target[3] ?? 1, 6)} fill="none" stroke="var(--danger, #ff5a5a)" strokeWidth={3} />}
+            </svg>
+            <span className={styles.mono} style={{ display: 'block' }}>
+              {vision.window} · {vision.action}{vision.mechanism ? ` · ${vision.mechanism}` : ''} · {vision.elements.length} textos leídos · {clock(vision.ts)}
+            </span>
+            <span className={styles.note}>Solo en memoria: la captura no se guarda en disco ni en el registro de eventos. Los campos de contraseña llegan tachados.</span>
+          </>
+        )
+        : <EmptyState title="Jarvis no ha mirado ninguna ventana" description="Cuando usa la vista (screen_observe, screen_click…) aquí aparece lo que vio, los textos que leyó y el punto exacto al que apuntó." />}
+    </Panel>
+  )
+}
+
 export function ComputerControlModule({ control }: { control: JarvisEventsState['control'] }) {
   const [act, busy, error] = usePlane()
   const { snapshot, halted, holding, tools, notices } = control
   if (!snapshot) {
-    return <Panel title="Control del ordenador"><EmptyState title="Sin datos del Core" description="El plano de control publica su estado cada pocos segundos cuando Jarvis Core está en marcha. No se muestra nada simulado." /></Panel>
+    return (
+      <div className={styles.stack}>
+        <RuntimePanel runtime={control.runtime} />
+        <Panel title="Control del ordenador"><EmptyState title="Sin datos del Core" description="El plano de control publica su estado cada pocos segundos cuando Jarvis Core está en marcha. No se muestra nada simulado." /></Panel>
+      </div>
+    )
   }
   const devices = snapshot.remote.devices.filter(device => !device.revoked)
   return (
     <div className={styles.stack}>
+      <RuntimePanel runtime={control.runtime} />
+      <VisionPanel vision={control.vision} />
       <Panel title="Parada de emergencia" action={<Badge tone={halted ? 'danger' : 'success'}>{halted ? 'Activa' : 'Operativo'}</Badge>}>
         <ul className={styles.list}>
           <li className={styles.run} data-status={halted ? 'failed' : 'done'}>
