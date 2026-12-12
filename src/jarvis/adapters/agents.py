@@ -249,7 +249,6 @@ class HermesNousAgent:
     under a timeout, and is killed with its whole process tree on cancel. Jarvis's own tools stay behind the gateway.
     """
     name = "hermes_agent"
-    INSTALL = "irm https://hermes-agent.nousresearch.com/install.ps1 | iex"
 
     def probe(self) -> Capability:
         exe = shutil.which("hermes")
