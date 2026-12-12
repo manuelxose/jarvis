@@ -385,12 +385,13 @@ class SpokenControlTest(unittest.TestCase):
 
 
 _FAKE_HERMES = """
-import json, sys
+import json, os, sys
 if "--version" in sys.argv:
     print("Hermes Agent v9.9.9 (test)"); sys.exit(0)
 request = sys.stdin.read()
 assert sys.argv[1:6] == ["chat", "--query-file", "-", "--format", "stream-json"] and "--yolo" not in sys.argv, sys.argv
-assert sys.argv[sys.argv.index("--toolsets") + 1] == "web,file,todo", sys.argv  # no terminal, browser or computer use
+assert sys.argv[sys.argv.index("--toolsets") + 1] == "web,todo", sys.argv  # no file tool, terminal, browser or computer use
+assert os.environ.get("HERMES_WRITE_SAFE_ROOT") == os.getcwd(), "runs in, and may only write to, its own task folder"
 for event in ({"type": "system", "subtype": "init", "model": "m", "session_id": ""},
               {"type": "tool_use", "name": "read_file", "input": {"path": "x"}},
               {"type": "tool_result", "name": "read_file", "output": "secret-looking output", "is_error": False},
@@ -413,6 +414,38 @@ class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("hermes_agent", default_agents())
         self.assertIn("hermes", default_agents())  # Jarvis's own local agent is still there
 
+    def test_hermes_gets_no_file_or_process_tool_and_files_reach_it_only_from_inside_the_task_scope(self):
+        import os
+        import subprocess
+        import tempfile
+
+        from jarvis.adapters.agents import HermesNousAgent, mediated_context
+
+        enabled = set(HermesNousAgent.TOOLSETS.split(","))
+        self.assertFalse(enabled & {"file", "terminal", "code_execution", "browser", "computer_use", "delegation", "cron"})
+        self.assertNotIn("--yolo", HermesNousAgent(base=["hermes"]).command())
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            project, outside = root / "proyecto", root / "fuera"
+            project.mkdir(), outside.mkdir()
+            (project / "notas.txt").write_text("dentro", encoding="utf-8")
+            (project / "claves.pem").write_text("CLAVE=1", encoding="utf-8")
+            (outside / "secreto.txt").write_text("CANARIO", encoding="utf-8")
+            # a junction needs no privilege on Windows; a symlink may, so it is tried and skipped when refused
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(project / "enlace"), str(outside)], capture_output=True, check=True)
+            names = ["notas.txt", "..\\fuera\\secreto.txt", str(outside / "secreto.txt"), "enlace\\secreto.txt", "claves.pem"]
+            try:
+                os.symlink(outside / "secreto.txt", project / "atajo.txt")
+                names.append("atajo.txt")
+            except OSError:
+                pass
+            attached, refused = mediated_context("Resume " + " y ".join(names), project)
+            self.assertIn("dentro", attached)
+            self.assertNotIn("CANARIO", attached)
+            self.assertNotIn("CLAVE", attached)
+            self.assertEqual(sorted(refused), sorted(names[1:]))
+            self.assertEqual(mediated_context("Resume notas.txt", None), ("", []))  # no project: nothing is readable
+
     async def test_a_turn_follows_the_real_stream_json_protocol(self):
         import sys
         import tempfile
@@ -423,7 +456,8 @@ class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "hermes.py"
             script.write_text(_FAKE_HERMES, encoding="utf-8")
-            agent = HermesNousAgent(["--provider", "deepseek", "-m", "deepseek-flash"], base=[sys.executable, str(script)])
+            agent = HermesNousAgent(["--provider", "deepseek", "-m", "deepseek-flash"], base=[sys.executable, str(script)],
+                                    work_root=Path(folder) / "work")
             capability = agent.probe()
             self.assertTrue(capability.available)
             self.assertIn("deepseek-flash", capability.reason)
@@ -433,6 +467,8 @@ class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(outcome.ok, outcome.error)
             self.assertEqual(outcome.text, "Hecho: HOLA")
             self.assertEqual(outcome.session_id, "local-abc")
+            # it ran in its own folder, and the only file there is the artifact Jarvis wrote
+            self.assertEqual([p.name for p in (Path(folder) / "work" / "t1").iterdir()], ["resultado.md"])
             self.assertIn("Hermes usa read_file", seen)  # the HUD sees which tool, never its output
             self.assertFalse(any("secret-looking" in line for line in seen))
             task.request = "peligro"
