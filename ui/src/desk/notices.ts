@@ -18,8 +18,9 @@ const DAY = 86400
 const ORDER: Record<NoticeLevel, number> = { action: 0, problem: 1, info: 2 }
 
 export function notices(connected: boolean, tasks: TasksSnapshot | null, records: RecordsSnapshot | null, now = Date.now() / 1000,
-  pending: ApprovalPending | null = null): Notice[] {
+  pending: ApprovalPending | null = null, halted = false): Notice[] {
   const found: Notice[] = []
+  if (halted) found.push({ id: 'halt', level: 'action', title: 'Parada de emergencia activa', detail: 'Jarvis no ejecutará nada hasta que reanude el control.', at: null, module: 'computer' })
   if (!connected) found.push({ id: 'core', level: 'problem', title: 'Jarvis Core desconectado', detail: 'Lo que se ve aquí puede estar desfasado.', at: null, module: 'overview' })
   if (pending && pending.expires_at > now) {
     found.push({ id: `approval-${pending.approval_id}`, level: 'action', title: 'Jarvis espera tu confirmación', detail: `Va a ${pending.description}.`, at: null, module: 'control' })

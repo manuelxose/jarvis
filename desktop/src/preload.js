@@ -82,6 +82,13 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
       const result = await ipcRenderer.invoke('core:approval', action, approvalId)
       return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
     },
+    plane: async (action, automationId) => {
+      const single = ['emergency.stop', 'emergency.resume', 'automations.pause', 'automations.resume'].includes(action) && automationId === undefined
+      const targeted = ['automation.pause', 'automation.resume', 'automation.run', 'automation.delete'].includes(action) && typeof automationId === 'string' && /^[0-9a-f]{12}$/.test(automationId)
+      if (!single && !targeted) return { ok: false, error: 'unsupported action' }
+      const result = await ipcRenderer.invoke('core:plane', action, automationId)
+      return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
+    },
     routingMode: async (mode) => {
       if (typeof mode !== 'string' || !/^[a-z_]{1,24}$/.test(mode)) return { ok: false, error: 'unsupported mode' }
       const result = await ipcRenderer.invoke('core:routing-mode', mode)

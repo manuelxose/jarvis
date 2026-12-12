@@ -453,6 +453,22 @@ test('routingMode: only a known mode reaches the Core', async () => {
   await core.stop();
 });
 
+test('plane: the emergency stop and automation control reach the Core only in their exact shapes', async () => {
+  const core = await createFakeCore().start();
+  const { bridge } = harness(core);
+  bridge.start();
+  await waitFor(() => bridge.getState() === 'connected', 'connected');
+  for (const bad of [['emergency.stop', '0123456789ab'], ['automation.delete'], ['automation.delete', 'nope'], ['quit'], ['automation.wipe', '0123456789ab']]) {
+    await assert.rejects(bridge.plane(...bad), { code: 'invalid-action' });
+  }
+  assert.equal(core.controlRequests.length, 0);
+  assert.deepEqual(await bridge.plane('emergency.stop'), { status: 'accepted' });
+  assert.deepEqual(await bridge.plane('automation.run', '0123456789ab'), { status: 'accepted' });
+  assert.deepEqual(core.controlRequests.map(request => JSON.parse(request.body)), [{ action: 'emergency.stop' }, { action: 'automation.run', automation_id: '0123456789ab' }]);
+  bridge.stop();
+  await core.stop();
+});
+
 test('control: 401, non-202 and timeout give typed rejections without leaking the token', async () => {
   const core = await createFakeCore().start();
   const { bridge } = harness(core);

@@ -356,8 +356,8 @@ const LEVEL: Record<NoticeLevel,{ label: string; tone: 'warning' | 'danger' | 'i
   action: { label: 'acción', tone: 'warning' }, problem: { label: 'problema', tone: 'danger' }, info: { label: 'aviso', tone: 'info' },
 }
 
-export function NoticesModule({ connected, tasks, records, pending, onOpen }: { connected: boolean; tasks: TasksSnapshot | null; records: RecordsSnapshot | null; pending: ApprovalPending | null; onOpen: (module: string) => void }) {
-  const list = notices(connected, tasks, records, undefined, pending)
+export function NoticesModule({ connected, tasks, records, pending, halted = false, onOpen }: { connected: boolean; tasks: TasksSnapshot | null; records: RecordsSnapshot | null; pending: ApprovalPending | null; halted?: boolean; onOpen: (module: string) => void }) {
+  const list = notices(connected, tasks, records, undefined, pending, halted)
   return (
     <Panel title="Notices">
       {list.length ? (

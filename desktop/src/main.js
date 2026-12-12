@@ -741,6 +741,7 @@ function startDesktop(electron, options = {}) {
     setLaunchAtLogin,
     exitDesktop: () => quit(0),
     stopCore: () => { void stopCoreWithConfirm() },
+    emergencyStop: () => { if (coreBridge) coreBridge.plane('emergency.stop').catch(() => mark('emergency-stop-failed')) },
     toggleHud,
     recover,
   }
@@ -864,6 +865,15 @@ function startDesktop(electron, options = {}) {
       if (!['approve', 'decline'].includes(action) || typeof approvalId !== 'string' || !/^[0-9a-f]{12}$/.test(approvalId)) return { ok: false, error: 'unsupported action' }
       try {
         await coreBridge.approval(action, approvalId)
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, error: typeof error?.code === 'string' ? error.code.slice(0, 32) : 'failed' }
+      }
+    })
+    ipcMain.handle('core:plane', async (event, action, automationId) => {
+      if (!owned(event) || !coreBridge) return { ok: false, error: 'denied' }
+      try {
+        await coreBridge.plane(action, automationId === null ? undefined : automationId) // the bridge validates the action and the id
         return { ok: true }
       } catch (error) {
         return { ok: false, error: typeof error?.code === 'string' ? error.code.slice(0, 32) : 'failed' }

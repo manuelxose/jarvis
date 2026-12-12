@@ -25,6 +25,7 @@ import { DesktopModule } from './DesktopModule'
 import { AuditModule, CodingAgentsModule, DevelopmentModule, MemoryModule, NoticesModule, ProcessesModule, TerminalsModule, UsageModule, WindowsModule } from './RecordsModules'
 import { RoutingModule } from './RoutingModule'
 import { TasksModule } from './TasksModule'
+import { AutomationsModule, ComputerControlModule } from './ControlPlaneModules'
 
 export type ImplementationStatus = 'FUNCTIONAL' | 'PARTIALLY_FUNCTIONAL' | 'PLANNED' | 'BLOCKED' | 'UNSUPPORTED'
 export type PresentationMode = 'embedded' | 'native' | 'widget'
@@ -47,6 +48,10 @@ export interface ModuleContext {
   approval: JarvisEventsState['approval']
   /** Commands Jarvis ran while this window listened, with their output as it came (command.output). */
   commands: JarvisEventsState['commands']
+  /** Emergency stop, tool registry, remote devices, procedures and live tool calls (control.snapshot, tool.*, emergency.*). */
+  control: JarvisEventsState['control']
+  /** Scheduled automations (automations.snapshot), or null before the Core sends one. */
+  automations: JarvisEventsState['automations']
 }
 
 export interface ModuleDefinition {
@@ -195,7 +200,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [440, 520], permissions: [],
     serviceDependencies: ['tasks.snapshot', 'records.snapshot'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
     statusNote: 'Worked out live from what the Core sends: tasks waiting for approval, failed or finished in the last day, the spend limit, Git conflicts and a lost Core. Not kept: a notice goes once its cause does. No desktop pop-ups.', roadmap: '§8.4 Notifications', nav: true,
-    render: ({ status, tasks, records, approval }) => <NoticesModule connected={status === 'connected'} tasks={tasks} records={records} pending={approval.pending} onOpen={id => show(id)} />,
+    render: ({ status, tasks, records, approval, control }) => <NoticesModule connected={status === 'connected'} tasks={tasks} records={records} pending={approval.pending} halted={control.halted} onOpen={id => show(id)} />,
   },
   {
     id: 'windows', name: 'Windows', description: 'Applications and windows open on this desktop.', icon: 'desktop', category: 'Environment',
@@ -215,8 +220,22 @@ export const MODULES: readonly ModuleDefinition[] = [
     id: 'automation', name: 'Tasks', description: 'Work delegated to Codex, Claude Code, Hermes and OpenClaw, and what each agent can do.', icon: 'agents', category: 'Operations',
     presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [480, 680], permissions: ['approve, cancel, pause and resume Core tasks'],
     serviceDependencies: ['tasks.snapshot', '/control task.*'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
-    statusNote: 'Live from the Core task scheduler (SQLite, survives restarts). Cloud agents wait for approval here; writing tasks get their own Git worktree. Missing: timed or triggered automations.', roadmap: 'R07 Agents and automation', nav: true,
+    statusNote: 'Live from the Core task scheduler (SQLite, survives restarts). Cloud agents wait for approval here; writing tasks get their own Git worktree. Timed and triggered automations live in the Automations module.', roadmap: 'R07 Agents and automation', nav: true,
     render: ({ tasks }) => <TasksModule snapshot={tasks} />,
+  },
+  {
+    id: 'computer', name: 'Computer control', description: 'Emergency stop, what Jarvis is doing on this computer, its tools, remote devices and learned procedures.', icon: 'control', category: 'Operations',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: WINDOW, preferredWindowSize: [520, 760], permissions: ['emergency stop and its release'],
+    serviceDependencies: ['control.snapshot', 'tool.*', 'computer.control_*', 'emergency.*', '/control emergency.*'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live from the Core control plane. The stop cancels tools, automations and agent tasks and blocks new actions until released; it also answers to voice, Ctrl+Alt+F12, the tray and `jarvis stop`. Remote devices are paired from the terminal only.', roadmap: 'JARVIS-C03, C08, C11', nav: true,
+    render: ({ control }) => <ComputerControlModule control={control} />,
+  },
+  {
+    id: 'schedules', name: 'Automations', description: 'Scheduled and event-triggered automations: what fires them, their last run and their controls.', icon: 'agents', category: 'Operations',
+    presentationModes: ['embedded', 'native', 'widget'], minimumWindowSize: WINDOW, preferredWindowSize: [500, 640], permissions: ['pause, resume, run and delete automations'],
+    serviceDependencies: ['automations.snapshot', 'automation.*', '/control automation.*'], implementationStatus: 'FUNCTIONAL',
+    statusNote: 'Live from the Core scheduler (SQLite, survives restarts, one run per slot). Created by voice; every step goes through the tool gateway unattended, so anything that needs a confirmation is refused when the automation is created.', roadmap: 'JARVIS-C07', nav: true,
+    render: ({ automations }) => <AutomationsModule snapshot={automations} />,
   },
   {
     id: 'openclaw', name: 'OpenClaw', description: 'OpenClaw integration.', icon: 'agents', category: 'Operations',
@@ -291,8 +310,8 @@ export function show(id: string, mode: PresentationMode = 'embedded'): void {
 
 /** Live data for whichever window renders modules: its own Core subscription plus the history the shell kept. */
 export function useModuleContext(): ModuleContext {
-  const { status, host, core, activity: live, turns, tasks, routing, records, approval, commands } = useJarvisEvents()
+  const { status, host, core, activity: live, turns, tasks, routing, records, approval, commands, control, automations } = useJarvisEvents()
   const { recent } = useDesk()
   const activity = useMemo(() => mergeActivity(recent.filter(isActivity), live), [recent, live])
-  return { core, host, status, activity, turns, tasks, routing, records, approval, commands }
+  return { core, host, status, activity, turns, tasks, routing, records, approval, commands, control, automations }
 }

@@ -1,5 +1,5 @@
 import type { ControlAction } from '../protocol/commands.ts'
-import type { TaskAction } from '../shell/jarvis-desktop'
+import type { PlaneAction, TaskAction } from '../shell/jarvis-desktop'
 import { getLaunchEndpoint, type EventEndpoint } from './endpoint.ts'
 import { sendDesktopControl } from './desktop-transport.ts'
 
@@ -38,6 +38,20 @@ export async function sendApproval(action: 'approve' | 'decline', approvalId: st
     return
   }
   return post({ action: `approval.${action}`, approval_id: approvalId }, options)
+}
+
+/** The control plane: the emergency stop and its release, and pausing, resuming, running or deleting automations. */
+export async function sendPlane(action: PlaneAction, automationId?: string, options: ControlOptions = {}): Promise<void> {
+  const single = ['emergency.stop', 'emergency.resume', 'automations.pause', 'automations.resume'].includes(action)
+  const targeted = ['automation.pause', 'automation.resume', 'automation.run', 'automation.delete'].includes(action)
+  if (!(single && automationId === undefined) && !(targeted && automationId !== undefined && TASK_ID.test(automationId))) throw new Error('Control is unavailable.')
+  const core = typeof window === 'undefined' ? undefined : window.jarvisDesktop?.core
+  if (core?.plane && options.endpoint === undefined) {
+    const result = await core.plane(action, automationId).catch(() => null)
+    if (!result || result.ok !== true) throw new Error(`Control request denied (${result && result.ok === false ? result.error : 'failed'}).`)
+    return
+  }
+  return post(automationId === undefined ? { action } : { action, automation_id: automationId }, options)
 }
 
 /** Switch the Core's model routing mode; it applies from the next turn and the Core checks the mode again. */

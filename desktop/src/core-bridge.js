@@ -13,6 +13,9 @@ const TOKEN_MAX = 256;
 const ACTIONS = ['activate', 'sleep'];
 const TASK_ACTIONS = ['approve', 'cancel', 'pause', 'resume'];
 const TASK_ID = /^[0-9a-f]{12}$/;
+// Control plane: the emergency stop and automation control (jarvis.observability.event_stream SESSION_ACTIONS / AUTOMATION_ACTIONS).
+const PLANE_ACTIONS = ['emergency.stop', 'emergency.resume', 'automations.pause', 'automations.resume'];
+const AUTOMATION_ACTIONS = ['automation.pause', 'automation.resume', 'automation.run', 'automation.delete'];
 // The Core's routing modes (jarvis.config.ROUTING_MODES); the Core checks them again.
 const ROUTING_MODES = ['automatic', 'offline', 'local_preferred', 'max_intelligence', 'min_latency', 'min_cost', 'development'];
 const STOP_COMMAND = 'quit'; // control-socket line; reachable only via stopCore()
@@ -376,6 +379,13 @@ function createCoreBridge(options = {}) {
         return Promise.reject(new BridgeError('invalid-action', 'unsupported approval action'));
       }
       return this.post({ action: `approval.${action}`, approval_id: approvalId });
+    },
+    plane(action, automationId) {
+      if (PLANE_ACTIONS.includes(action) && automationId === undefined) return this.post({ action });
+      if (AUTOMATION_ACTIONS.includes(action) && typeof automationId === 'string' && TASK_ID.test(automationId)) {
+        return this.post({ action, automation_id: automationId });
+      }
+      return Promise.reject(new BridgeError('invalid-action', 'unsupported control-plane action'));
     },
     routingMode(mode) {
       if (!ROUTING_MODES.includes(mode)) return Promise.reject(new BridgeError('invalid-action', 'unsupported routing mode'));

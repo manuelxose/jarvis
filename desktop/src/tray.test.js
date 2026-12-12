@@ -51,3 +51,15 @@ test('trayIcon loads the committed PNG with 16px and 32px representations', () =
   assert.deepEqual(sizes, [{ width: 16, height: 16 }, { width: 32, height: 32 }])
   assert.deepEqual(representation, { scaleFactor: 2, buffer: png })
 })
+
+test('emergency stop is the first tray item when the host offers it, and needs a connected Core', () => {
+  const { buildTrayMenu } = require('./tray')
+  let stopped = 0
+  const menu = buildTrayMenu({ mode: 'HIDDEN', coreState: 'connected' }, { emergencyStop: () => { stopped += 1 } })
+  assert.match(menu[0].label, /^Emergency stop/)
+  assert.equal(menu[0].enabled, true)
+  menu[0].click()
+  assert.equal(stopped, 1)
+  assert.equal(buildTrayMenu({ mode: 'HIDDEN', coreState: 'disconnected' }, { emergencyStop() {} })[0].enabled, false)
+  assert.doesNotMatch(buildTrayMenu({ mode: 'HIDDEN' }, {})[0].label, /Emergency/)
+})

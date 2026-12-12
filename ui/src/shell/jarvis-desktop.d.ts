@@ -17,7 +17,12 @@ export interface JarvisCoreBridge {
   /** Switch the model routing mode for the next turn. Optional so older fakes type-check. */
   routingMode?(mode: string): Promise<{ ok: true } | { ok: false; error: string }>
   approval?(action: 'approve' | 'decline', approvalId: string): Promise<{ ok: true } | { ok: false; error: string }>
+  /** Emergency stop and automation control; the automation id only for the per-automation actions. Optional so older fakes type-check. */
+  plane?(action: PlaneAction, automationId?: string): Promise<{ ok: true } | { ok: false; error: string }>
 }
+
+export type PlaneAction = 'emergency.stop' | 'emergency.resume' | 'automations.pause' | 'automations.resume'
+  | 'automation.pause' | 'automation.resume' | 'automation.run' | 'automation.delete'
 
 export type TaskAction = 'approve' | 'cancel' | 'pause' | 'resume'
 
