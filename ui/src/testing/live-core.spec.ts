@@ -3,20 +3,21 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { expect, test, type Page } from '@playwright/test'
+import { PYTHON } from './python.ts'
 import AxeBuilder from '@axe-core/playwright'
 
 const root = resolve(import.meta.dirname, '..', '..', '..')
 const token = 'playwright-live-core-session'
-const hasPython = spawnSync('python3', ['--version']).status === 0
+const hasPython = spawnSync(PYTHON, ['--version']).status === 0
 let server: ChildProcess
 let origin = ''
 let probe = ''
 
 test.describe.configure({ mode: 'serial' })
-test.skip(!hasPython, 'python3 is not available; the real CoreSignals producer cannot be started')
+test.skip(!hasPython, 'Python is not available; the real CoreSignals producer cannot be started')
 
 test.beforeAll(async () => {
-  server = spawn('python3', ['ui/src/testing/fixtures/core_signal_server.py'], {
+  server = spawn(PYTHON, ['ui/src/testing/fixtures/core_signal_server.py'], {
     cwd: root,
     env: { ...process.env, PYTHONPATH: resolve(root, 'src'), CORE_TEST_TOKEN: token },
     stdio: ['ignore', 'pipe', 'inherit'],
