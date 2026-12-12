@@ -197,22 +197,67 @@ class _AutomationTool(DesktopTool):
         raise NotImplementedError
 
 
+_CONDITION_HELP = ("condition (optional, all must hold when it fires): {between: ['HH:MM','HH:MM'], process_running: name, "
+                   "process_not_running: name, metric: cpu|gpu|..., above|below: number}.")
+_AUTOMATION_OPTIONS = ("description", "notify", "timeout_seconds", "retries", "condition")
+_AUTOMATION_FIELDS = {"steps": {"type": "array"}, "description": _STR, "notify": {"type": "string", "enum": ["always", "on_failure", "never"]},
+                      "timeout_seconds": {"type": "number", "min": 5, "max": 3600}, "retries": {"type": "integer", "min": 0, "max": 5},
+                      "condition": {"type": "object"}}
+
+
 class AutomationCreateTool(_AutomationTool):
     def __init__(self, engine: AutomationEngine) -> None:
         super().__init__(engine, "automation_create",
                          "Schedule tool calls to run unattended. trigger: {type: once, at: epoch} | {type: interval, seconds} | "
                          "{type: daily, time: 'HH:MM', days?: [0-6, Monday=0]} | {type: event, event: activation|process_started|"
-                         "process_stopped|file_changed|metric, ...}. steps: [{tool, arguments}].",
-                         Risk.REVERSIBLE,
-                         {"name": {"required": True, "type": "string", "max_length": 80}, "trigger": {"required": True, "type": "object"},
-                          "steps": {"type": "array"}, "description": _STR, "notify": {"type": "string", "enum": ["always", "on_failure", "never"]},
-                          "timeout_seconds": {"type": "number", "min": 5, "max": 3600}, "retries": {"type": "integer", "min": 0, "max": 5}})
+                         "process_stopped|file_changed|metric|task_completed (agent?, status?)|automation_completed (automation: name, "
+                         "status?: completed|failed), ...}. steps: [{tool, arguments}]. " + _CONDITION_HELP,
+                         Risk.REVERSIBLE, {"name": {"required": True, "type": "string", "max_length": 80},
+                                           "trigger": {"required": True, "type": "object"}, **_AUTOMATION_FIELDS})
 
     def _run(self, arguments: Mapping[str, Any]) -> ToolResult:
         automation = self.engine.create(arguments["name"], arguments["trigger"], list(arguments.get("steps") or []),
-                                        description=arguments.get("description") or "", notify=arguments.get("notify") or "on_failure",
-                                        timeout_seconds=arguments.get("timeout_seconds") or 120.0, retries=arguments.get("retries") or 0)
+                                        **{key: arguments[key] for key in _AUTOMATION_OPTIONS if arguments.get(key) is not None})
         return ToolResult(f"Programado, señor: {describe_trigger(automation.trigger)}.", automation.public())
+
+
+class AutomationUpdateTool(_AutomationTool):
+    def __init__(self, engine: AutomationEngine) -> None:
+        super().__init__(engine, "automation_update", "Edit an existing automation by name: only the fields given change "
+                         "(new_name, trigger, steps, condition, notify, timeout_seconds, retries, description). " + _CONDITION_HELP,
+                         Risk.REVERSIBLE, {"name": {"required": True, "type": "string", "max_length": 80},
+                                           "new_name": {"type": "string", "max_length": 80}, "trigger": {"type": "object"}, **_AUTOMATION_FIELDS})
+
+    def _run(self, arguments: Mapping[str, Any]) -> ToolResult:
+        changes = {key: arguments[key] for key in ("trigger", "steps", *_AUTOMATION_OPTIONS) if arguments.get(key) is not None}
+        automation = self.engine.update(arguments["name"], name=arguments.get("new_name"), **changes)
+        return ToolResult(f"{automation.name} actualizada: {describe_trigger(automation.trigger)}.", automation.public())
+
+
+class AutomationPreviewTool(_AutomationTool):
+    """Dry run: says when it would run and whether each step would be allowed unattended; executes nothing."""
+
+    def __init__(self, engine: AutomationEngine) -> None:
+        super().__init__(engine, "automation_preview", "Preview an automation without running or saving it: pass the name of an existing "
+                         "one, or a trigger and steps. Returns the next run times and whether each step would be allowed.", Risk.READ_ONLY,
+                         {"name": {"type": "string", "max_length": 80}, "trigger": {"type": "object"}, "steps": {"type": "array"},
+                          "condition": {"type": "object"}})
+
+    def _run(self, arguments: Mapping[str, Any]) -> ToolResult:
+        if arguments.get("trigger"):
+            plan = self.engine.preview(arguments["trigger"], list(arguments.get("steps") or []), arguments.get("condition"))
+        elif arguments.get("name"):
+            automation = self.engine.find(arguments["name"])
+            plan = self.engine.preview(automation.trigger, automation.steps, automation.condition)
+        else:
+            return ToolResult("¿Qué automatización quiere previsualizar?", ok=False)
+        blocked = [row for row in plan["steps"] if row["problem"]]
+        say = f"Se ejecutaría {plan['trigger_text']}, con {len(plan['steps'])} paso(s)."
+        if blocked:
+            say += f" No podría ejecutarse sola: {blocked[0]['problem']}"
+        elif not plan["condition_met_now"]:
+            say += f" Ahora mismo no se cumple su condición: {plan['condition_detail']}."
+        return ToolResult(say, plan, ok=plan["runnable"])
 
 
 class AutomationListTool(_AutomationTool):
@@ -251,7 +296,8 @@ class AutomationControlTool(_AutomationTool):
 
 
 def build_automation_tools(engine: AutomationEngine) -> list[Tool]:
-    return [AutomationCreateTool(engine), AutomationListTool(engine), AutomationControlTool(engine)]
+    return [AutomationCreateTool(engine), AutomationListTool(engine), AutomationControlTool(engine), AutomationUpdateTool(engine),
+            AutomationPreviewTool(engine)]
 
 
 # -- learned procedures --------------------------------------------------------------

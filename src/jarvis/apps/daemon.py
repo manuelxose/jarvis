@@ -241,6 +241,8 @@ class Sentinel:
                                *([AgentTaskTool(self.tasks)] if self.tasks is not None else [])]
         for tool in self._control_tools:
             gateway.register(tool)
+        if self.tasks is not None:
+            self.tasks.on_finished = self._task_finished
         self.emergency.restore()
 
     def _say(self, text: str) -> bool:
@@ -254,14 +256,27 @@ class Sentinel:
         if self.runtime is not None:
             self._spawn(self.runtime.interrupt())
 
-    def _automation_notice(self, automation: Any, status: str, detail: str) -> None:
+    def _notice(self, message: str) -> None:
+        """Tell the owner: on the Command Center always, spoken when a session is awake, else a Windows notification."""
         from jarvis.adapters.tools.control import toast  # noqa: PLC0415
 
-        message = (f"La automatización {automation.name} ha fallado: {detail}" if status != "completed"
-                   else f"{automation.name}: {detail or 'completada'}")
         hub.publish("notice.posted", message=message)
         if not self._say(message):
             self._spawn(asyncio.to_thread(toast, message))
+
+    def _automation_notice(self, automation: Any, status: str, detail: str) -> None:
+        self._notice(f"La automatización {automation.name} ha fallado: {detail}" if status != "completed"
+                     else f"{automation.name}: {detail or 'completada'}")
+
+    def _task_finished(self, task: Any) -> None:
+        """An agent task ended: say so (a cancellation the owner asked for needs no announcement) and let automations react."""
+        label = self.tasks.capability(task.agent).label
+        if task.state == "completed":
+            self._notice(f"{label} ha terminado la tarea, señor.")
+        elif task.state == "failed":
+            self._notice(f"La tarea de {label} ha fallado: {(task.error or 'sin detalle')[:160]}")
+        if self.automations is not None:
+            self.automations.emit("task_completed", agent=task.agent, status=task.state)
 
     def _automation_metrics(self) -> dict[str, float]:
         """Values a metric trigger can watch (called off the loop, only while some automation uses one)."""

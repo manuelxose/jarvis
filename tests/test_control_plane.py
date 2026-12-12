@@ -220,6 +220,49 @@ class AutomationTest(unittest.IsolatedAsyncioTestCase):
         await _settle(restarted)
         self.assertEqual(len(self.calls), 2)
 
+    async def test_conditions_dependencies_task_events_preview_and_edit(self) -> None:
+        engine = self.engine(validate=lambda tool, arguments: "run_command necesita confirmación" if tool == "run_command" else None)
+        step = lambda text: [{"tool": "echo", "arguments": {"text": text}}]  # noqa: E731
+        # a condition that does not hold skips the run: recorded, nothing executed, nobody notified
+        engine.create("nocturna", {"type": "interval", "seconds": 60}, step("noche"), condition={"between": ["00:00", "00:01"]})
+        self.now = datetime.datetime(2027, 1, 15, 12, 0).timestamp()
+        engine.find("nocturna").next_run_at = self.now - 1
+        engine.tick()
+        await asyncio.sleep(0.05)
+        await _settle(engine)
+        self.assertEqual((self.calls, engine.find("nocturna").last_status), ([], "skipped"))
+        with self.assertRaises(AutomationError):
+            engine.create("mala", {"type": "interval", "seconds": 60}, step("x"), condition={"luna": "llena"})
+        # a dependency: «después» runs when «primera» completes, and only then
+        engine.create("primera", {"type": "interval", "seconds": 3600}, step("1"))
+        engine.create("después", {"type": "event", "event": "automation_completed", "automation": "Primera"}, step("2"))
+        with self.assertRaises(AutomationError):  # a loop is refused at edit time
+            engine.update("primera", trigger={"type": "event", "event": "automation_completed", "automation": "después"})
+        with self.assertRaises(AutomationError):
+            engine.create("huérfana", {"type": "event", "event": "automation_completed", "automation": "no existe"}, step("x"))
+        engine.run_now("primera")
+        for _ in range(3):
+            await asyncio.sleep(0.02)
+            await _settle(engine)
+        self.assertEqual([arguments["text"] for _, arguments in self.calls], ["1", "2"])
+        # an agent task ending is an event; the trigger's keys filter it
+        engine.create("tras codex", {"type": "event", "event": "task_completed", "agent": "codex", "status": "completed"}, step("3"))
+        self.assertEqual(engine.emit("task_completed", agent="claude", status="completed"), 0)
+        self.assertEqual(engine.emit("task_completed", agent="codex", status="failed"), 0)
+        self.assertEqual(engine.emit("task_completed", agent="codex", status="completed"), 1)
+        await _settle(engine)
+        # preview: when, and whether each step could run unattended; nothing is created or executed
+        before = len(self.calls)
+        plan = engine.preview({"type": "daily", "time": "09:00"}, [{"tool": "run_command", "arguments": {"command": "dir"}}, *step("ok")])
+        self.assertEqual((len(plan["next_runs"]), plan["runnable"], plan["steps"][0]["problem"] is not None, plan["steps"][1]["problem"]),
+                         (3, False, True, None))
+        self.assertEqual((len(self.calls), len(engine.list())), (before, 4))
+        # edit in place: same id and history, re-validated
+        edited = engine.update("nocturna", name="diurna", condition={}, retries=2)
+        self.assertEqual((edited.name, edited.condition, edited.retries, edited.automation_id), ("diurna", {}, 2, engine.find("diurna").automation_id))
+        with self.assertRaises(AutomationError):
+            engine.update("diurna", steps=[{"tool": "run_command", "arguments": {}}])
+
     async def test_failure_is_recorded_and_notified_and_pause_stops_dispatch(self) -> None:
         notices: list[tuple[str, str]] = []
         engine = self.engine(notify=lambda automation, status, detail: notices.append((status, detail)))

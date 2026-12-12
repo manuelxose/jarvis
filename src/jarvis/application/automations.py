@@ -27,7 +27,7 @@ from typing import Any, Awaitable, Callable, Optional
 logger = logging.getLogger("jarvis.automations")
 
 TRIGGERS = ("once", "interval", "daily", "event")
-EVENTS = ("activation", "process_started", "process_stopped", "file_changed", "metric")
+EVENTS = ("activation", "process_started", "process_stopped", "file_changed", "metric", "task_completed", "automation_completed")
 NOTIFY = ("always", "on_failure", "never")
 MISFIRE_GRACE = 3600.0  # a one-time task missed by more than this while Jarvis was off is reported, not run late
 EVENT_POLL = 5.0
@@ -55,6 +55,7 @@ class Automation:
     last_detail: str = ""
     next_run_at: Optional[float] = None
     run_count: int = 0
+    condition: dict[str, Any] = field(default_factory=dict)  # what must also hold when the trigger fires; {} = always
 
     def public(self) -> dict[str, Any]:
         return {**asdict(self), "tools": [step.get("tool") for step in self.steps], "trigger_text": describe_trigger(self.trigger)}
@@ -78,6 +79,10 @@ def describe_trigger(trigger: dict[str, Any]) -> str:
         return f"cuando {'arranque' if event == 'process_started' else 'se cierre'} {trigger.get('process')}"
     if event == "file_changed":
         return f"cuando cambie {trigger.get('path')}"
+    if event == "task_completed":
+        return "cuando termine una tarea" + (f" de {trigger['agent']}" if trigger.get("agent") else "")
+    if event == "automation_completed":
+        return f"cuando {'falle' if trigger.get('status') == 'failed' else 'termine'} la automatización {trigger.get('automation')}"
     return "al activarme"
 
 
@@ -129,11 +134,43 @@ def validate_trigger(trigger: Any) -> dict[str, Any]:
             clean["path"] = str(trigger["path"])[:400]
         elif event == "metric":
             clean.update(metric=str(trigger["metric"])[:20], above=float(trigger["above"]))
+        elif event == "task_completed":  # optional filters: which agent, how it ended
+            if trigger.get("agent"):
+                clean["agent"] = str(trigger["agent"])[:40]
+            if trigger.get("status") in ("completed", "failed", "cancelled"):
+                clean["status"] = trigger["status"]
+        elif event == "automation_completed":  # a dependency: run after another automation ends
+            clean["automation"] = _fold(str(trigger["automation"]))[:80]
+            clean["status"] = "failed" if trigger.get("status") == "failed" else "completed"
         return clean
     except AutomationError:
         raise
     except (KeyError, TypeError, ValueError) as error:
         raise AutomationError("A esa automatización le falta un dato del disparador.") from error
+
+
+def validate_condition(condition: Any) -> dict[str, Any]:
+    """A guard checked when the trigger fires: a time window, a process running or not, a metric bound."""
+    if not condition:
+        return {}
+    try:
+        if set(condition) - {"between", "process_running", "process_not_running", "metric", "above", "below"}:
+            raise ValueError
+        clean: dict[str, Any] = {}
+        if condition.get("between"):
+            start, end = (f"{int(hour):02d}:{int(minute):02d}" for hour, minute in (str(part).split(":") for part in condition["between"]))
+            clean["between"] = [start, end]
+        for key in ("process_running", "process_not_running"):
+            if condition.get(key):
+                clean[key] = str(condition[key]).lower().removesuffix(".exe")[:80]
+        if condition.get("metric"):
+            clean["metric"] = str(condition["metric"])[:20]
+            clean.update({bound: float(condition[bound]) for bound in ("above", "below") if condition.get(bound) is not None})
+            if not {"above", "below"} & set(clean):
+                raise ValueError
+        return clean
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        raise AutomationError("No entiendo la condición de esa automatización.") from error
 
 
 class AutomationStore:
@@ -228,13 +265,15 @@ class AutomationEngine:
 
     # -- management ------------------------------------------------------------------
 
-    def create(self, name: str, trigger: dict[str, Any], steps: list[dict[str, Any]], *, description: str = "",
-               notify: str = "on_failure", timeout_seconds: float = 120.0, retries: int = 0) -> Automation:
+    def _validated(self, name: str, trigger: dict[str, Any], steps: list[dict[str, Any]], *, description: str = "",
+                   notify: str = "on_failure", timeout_seconds: float = 120.0, retries: int = 0, condition: Any = None,
+                   own_id: str = "") -> dict[str, Any]:
+        """The fields of a new or edited automation, checked; raises AutomationError with the sentence to say."""
         trigger = validate_trigger(trigger)
         name = " ".join(str(name).split())[:80]
         if not name:
             raise AutomationError("La automatización necesita un nombre.")
-        if any(_fold(a.name) == _fold(name) for a in self._items.values()):
+        if any(_fold(a.name) == _fold(name) and a.automation_id != own_id for a in self._items.values()):
             raise AutomationError(f"Ya tengo una automatización llamada {name}.")
         if notify not in NOTIFY:
             notify = "on_failure"
@@ -247,16 +286,82 @@ class AutomationEngine:
             clean_steps.append({"tool": tool, "arguments": arguments})
         if not clean_steps and notify == "never":
             raise AutomationError("Esa automatización no haría nada.")
-        now = self._clock()
-        if trigger["type"] == "once" and trigger["at"] <= now:
+        if trigger["type"] == "once" and trigger["at"] <= self._clock():
             raise AutomationError("Esa hora ya ha pasado, señor.")
-        automation = Automation(uuid.uuid4().hex[:12], name, trigger, clean_steps, description=description[:300], notify=notify,
-                                timeout_seconds=min(max(float(timeout_seconds), 5.0), 3600.0), retries=min(max(int(retries), 0), 5),
-                                created_at=now, next_run_at=next_run(trigger, now))
+        seen, current = {_fold(name)}, trigger  # a dependency chain must end somewhere
+        while current.get("event") == "automation_completed":
+            parent = next((a for a in self._items.values() if _fold(a.name) == current["automation"]), None)
+            if current["automation"] in seen:
+                raise AutomationError("Esa dependencia cerraría un bucle entre automatizaciones.")
+            if parent is None:
+                raise AutomationError(f"No existe ninguna automatización llamada {current['automation']}.")
+            seen.add(current["automation"])
+            current = parent.trigger
+        return {"name": name, "trigger": trigger, "steps": clean_steps, "description": str(description)[:300], "notify": notify,
+                "timeout_seconds": min(max(float(timeout_seconds), 5.0), 3600.0), "retries": min(max(int(retries), 0), 5),
+                "condition": validate_condition(condition)}
+
+    def create(self, name: str, trigger: dict[str, Any], steps: list[dict[str, Any]], **options: Any) -> Automation:
+        fields = self._validated(name, trigger, steps, **options)
+        now = self._clock()
+        automation = Automation(uuid.uuid4().hex[:12], created_at=now, next_run_at=next_run(fields["trigger"], now), **fields)
         self._items[automation.automation_id] = automation
         self.store.save(automation)
         self._changed()
         return automation
+
+    def update(self, reference: str, **changes: Any) -> Automation:
+        """Edit an automation in place (same id, same history); only the given fields change, all of them re-validated."""
+        automation = self.find(reference)
+        if automation.automation_id in self._running:
+            raise AutomationError(f"{automation.name} está ejecutándose; espere a que termine para editarla.")
+        current = {key: getattr(automation, key) for key in ("name", "trigger", "steps", "description", "notify", "timeout_seconds",
+                                                             "retries", "condition")}
+        fields = self._validated(**{**current, **{k: v for k, v in changes.items() if v is not None}}, own_id=automation.automation_id)
+        for key, value in fields.items():
+            setattr(automation, key, value)
+        if automation.enabled:
+            automation.next_run_at = next_run(automation.trigger, self._clock())
+        self.store.save(automation)
+        self._changed()
+        return automation
+
+    def preview(self, trigger: dict[str, Any], steps: list[dict[str, Any]], condition: Any = None) -> dict[str, Any]:
+        """What an automation would do and whether it could, without creating or running anything."""
+        trigger, condition = validate_trigger(trigger), validate_condition(condition)
+        runs: list[float] = []
+        for _ in range(3):
+            at = next_run(trigger, runs[-1] if runs else self._clock())
+            if at is None or at in runs:
+                break
+            runs.append(at)
+        rows = [{"tool": str(step.get("tool", "")), "arguments": dict(step.get("arguments") or {}),
+                 "problem": self._validate(str(step.get("tool", "")), dict(step.get("arguments") or {})) if self._validate else None}
+                for step in steps or []]
+        unmet = self._unmet(condition)
+        return {"trigger_text": describe_trigger(trigger), "next_runs": runs, "steps": rows, "condition": condition,
+                "condition_met_now": not unmet, "condition_detail": unmet, "runnable": all(not row["problem"] for row in rows)}
+
+    def _unmet(self, condition: dict[str, Any]) -> str:
+        """Why the condition does not hold right now, or '' when it does (or there is none)."""
+        if condition.get("between"):
+            start, end = condition["between"]
+            now = datetime.datetime.fromtimestamp(self._clock()).strftime("%H:%M")
+            if not (start <= now < end if start <= end else now >= start or now < end):  # a window may cross midnight
+                return f"son las {now}, fuera de {start}-{end}"
+        if condition.get("process_running") or condition.get("process_not_running"):
+            names = _process_names()
+            if condition.get("process_running") and condition["process_running"] not in names:
+                return f"{condition['process_running']} no está en marcha"
+            if condition.get("process_not_running") in names:
+                return f"{condition['process_not_running']} está en marcha"
+        if condition.get("metric"):
+            value = (self._metrics() if self._metrics is not None else {}).get(condition["metric"])
+            if value is None:
+                return f"no puedo medir {condition['metric']}"
+            if ("above" in condition and not value > condition["above"]) or ("below" in condition and not value < condition["below"]):
+                return f"{condition['metric']} está en {value:.0f}"
+        return ""
 
     def find(self, reference: str) -> Automation:
         wanted = _fold(reference)
@@ -314,11 +419,16 @@ class AutomationEngine:
     # -- dispatch --------------------------------------------------------------------
 
     def emit(self, event: str, **details: Any) -> int:
-        """An application event (e.g. ``activation``); returns how many automations it started."""
+        """An application event (``activation``, ``task_completed``...); returns how many automations it started.
+
+        A trigger's extra keys are filters: each must equal the event's detail of that name."""
         started = 0
         for automation in list(self._items.values()):
             trigger = automation.trigger
-            if trigger.get("type") == "event" and trigger.get("event") == event and all(trigger.get(k) == v for k, v in details.items()):
+            if not automation.enabled:
+                continue
+            if trigger.get("type") == "event" and trigger.get("event") == event and all(
+                    details.get(key) == value for key, value in trigger.items() if key not in ("type", "event")):
                 started += self._fire(automation, f"{event}:{self._clock():.0f}")
         return started
 
@@ -382,6 +492,13 @@ class AutomationEngine:
         return 1
 
     async def _run(self, automation: Automation, run_id: str, detail: str) -> None:
+        unmet = await asyncio.to_thread(self._unmet, automation.condition)
+        if unmet:  # recorded, not a failure: nothing ran and nobody is notified
+            automation.last_run_at, automation.last_status, automation.last_detail = self._clock(), "skipped", f"condición no cumplida: {unmet}"[:300]
+            self.store.finish(run_id, "skipped", automation.last_detail)
+            self.store.save(automation)
+            self._changed()
+            return
         self._event("automation.triggered", automation, run_id)
         status = "failed"
         try:
@@ -412,6 +529,8 @@ class AutomationEngine:
                     self._notify(automation, status, detail)
                 except Exception:  # noqa: BLE001 - a notification never fails a run
                     logger.debug("automation notification failed", exc_info=True)
+            if status in ("completed", "failed"):  # whatever depends on this one
+                self.emit("automation_completed", automation=_fold(automation.name), status=status)
 
     async def _steps(self, automation: Automation) -> str:
         said = ""

@@ -24,7 +24,7 @@ from jarvis.application.remote_contract import MAX_SKEW, ContractError, sign
 # What each scope may call. Everything else is unreachable remotely, whatever its risk class.
 SCOPES: dict[str, frozenset[str]] = {
     "read": frozenset({"system_stats", "system_info", "process_list", "gpu_processes", "network_stats", "disk_usage", "windows_list",
-                       "monitors_list", "services_list", "time", "date", "volume_get", "automation_list", "repos_status", "project_list",
+                       "monitors_list", "services_list", "time", "date", "volume_get", "automation_list", "automation_preview", "repos_status", "project_list",
                        "apps_installed", "audio_devices", "startup_apps", "event_log", "network_connections",
                        "network_status", "battery_status", "hardware_health"}),
     # Each of these still passes the unattended gateway: an action it rates MEDIUM or higher (sleep, restart, radio

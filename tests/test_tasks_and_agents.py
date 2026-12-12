@@ -65,6 +65,8 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
 
         s = self.scheduler(FakeAgent("hermes"), FakeAgent("codex", cloud=True, writes=True))
         tool, loop = AgentTaskTool(s), asyncio.ensure_future(s.run_forever())
+        finished = []
+        s.on_finished = lambda task: finished.append((task.agent, task.state))  # what the daemon announces and automations react to
 
         async def call(**arguments):
             return await tool.execute(arguments, TurnContext.fresh("t"))
@@ -82,6 +84,7 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await call(action="submit", request="x", agent="desconocido")).ok)
         self.assertEqual(len((await call(action="list")).data["tasks"]), 2)
         self.assertEqual(SCOPES["tasks"], {"agent_task"})
+        self.assertEqual(finished, [("hermes", T.COMPLETED), ("codex", T.CANCELLED)])  # each end reported exactly once
         loop.cancel()
 
     async def test_local_task_runs_and_persists(self):
