@@ -344,7 +344,9 @@ class HermesNousAgent:
             if event is None:
                 return
             kind = event.get("type")
-            if kind == "text":
+            if kind == "system" and event.get("model"):
+                final["model"] = str(event["model"])
+            elif kind == "text":
                 parts.append(str(event.get("text", "")))
                 progress("".join(parts)[-200:])
             elif kind == "tool_use":
@@ -367,7 +369,8 @@ class HermesNousAgent:
                                else str(final.get("error") or err or f"código {code}"))
         if ok:
             (work / self.ARTIFACT).write_text(text, encoding="utf-8")  # Jarvis writes the artifact; Hermes writes nothing
-        usage = {key: final[key] for key in ("usage", "total_cost_usd", "num_turns", "duration_ms") if key in final}
+        # Hermes reports tokens and duration, not money: the cost is not invented here.
+        usage = {key: final[key] for key in ("tokens", "duration_ms", "model") if key in final}
         return Outcome(ok=ok, text=text, error=error, session_id=str(final.get("session_id") or ""),
                        usage={**usage, "artifact": str(work / self.ARTIFACT)} if ok else usage)
 

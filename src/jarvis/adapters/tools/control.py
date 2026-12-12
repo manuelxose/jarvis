@@ -341,6 +341,53 @@ class RemoteAccessTool(DesktopTool):
         return ToolResult(f"El acceso remoto está {'activado' if state['enabled'] else 'desactivado'}, con {len(live)} dispositivo(s) emparejado(s).", state)
 
 
+# -- agent tasks ---------------------------------------------------------------------
+
+class AgentTaskTool(DesktopTool):
+    """Agent tasks through the gateway, so an automation or a paired device can ask for work and follow it.
+
+    Always the read-only scope and never an approval: a cloud agent's task still waits for the owner's «sí» at
+    the machine, whoever asked for it.
+    """
+
+    category = "agents"
+
+    def __init__(self, tasks: Any) -> None:
+        super().__init__("agent_task", "Agent tasks: submit a read-only request to an agent (codex, claude, hermes, hermes_agent, openclaw), "
+                         "list recent tasks, read one task's status and result, or cancel it.", Risk.REVERSIBLE,
+                         {"action": {"required": True, "type": "string", "enum": ["submit", "status", "list", "cancel"]},
+                          "request": {"type": "string", "max_length": 4000}, "agent": {"type": "string", "max_length": 40},
+                          "task_id": {"type": "string", "max_length": 20}})
+        self.tasks = tasks
+
+    def risk_for(self, arguments: Mapping[str, Any]) -> Risk:
+        return Risk.READ_ONLY if arguments.get("action") in ("status", "list") else Risk.REVERSIBLE
+
+    async def execute(self, arguments: Mapping[str, Any], context: TurnContext) -> Any:
+        from jarvis.application.tasks import WAITING_APPROVAL, TaskError  # noqa: PLC0415
+
+        action, task_id = arguments["action"], arguments.get("task_id") or ""
+        try:
+            if action == "submit":
+                if not arguments.get("request") or not arguments.get("agent"):
+                    return ToolResult("Necesito la petición y el agente.", ok=False)
+                task = self.tasks.submit(arguments["request"], arguments["agent"], None)
+                waiting = task.state == WAITING_APPROVAL
+                return ToolResult(f"Tarea {task.task_id} creada para {task.agent}. "
+                                  + ("Espera la aprobación del operador en el equipo." if waiting else "En cola."), task.public())
+            if action == "list":
+                rows = [task.public() for task in self.tasks.store.recent(10)]
+                return ToolResult(f"{len(rows)} tarea(s) recientes." if rows else "No hay tareas.", {"tasks": rows})
+            task = self.tasks.cancel(task_id) if action == "cancel" else self.tasks.store.get(task_id)
+            if task is None:
+                return ToolResult("Esa tarea no existe.", ok=False)
+            detail = task.error or task.result or task.progress
+            return ToolResult(f"Tarea {task.task_id}: {'cancelación pedida' if action == 'cancel' else task.state}."
+                              + (f" {detail[:300]}" if detail else ""), task.public())
+        except TaskError as error:
+            return ToolResult(str(error), ok=False)
+
+
 # -- repositories --------------------------------------------------------------------
 
 class ReposStatusTool(DesktopTool):

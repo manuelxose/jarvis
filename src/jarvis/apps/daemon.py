@@ -217,7 +217,7 @@ class Sentinel:
 
     def _build_control(self) -> None:
         from jarvis.adapters.tools.control import (  # noqa: PLC0415
-            EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, RemoteAccessTool, build_automation_tools)
+            AgentTaskTool, EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, RemoteAccessTool, build_automation_tools)
         from jarvis.application.automations import AutomationEngine, AutomationStore  # noqa: PLC0415
         from jarvis.application.remote_access import RemoteAccess  # noqa: PLC0415
         from jarvis.application.runtime import build_background_tools  # noqa: PLC0415
@@ -237,7 +237,8 @@ class Sentinel:
                                           interrupt=self._interrupt_speech)
         self.remote = RemoteAccess(_data_dir() / "remote-devices.json", execute=runner("remote"), publish=hub.publish, audit=gateway._audit)
         self._control_tools = [NotifyTool(self._say, hub.publish), EmergencyStopTool(self.emergency), EmergencyResumeTool(self.emergency),
-                               RemoteAccessTool(self.remote), *build_automation_tools(self.automations)]
+                               RemoteAccessTool(self.remote), *build_automation_tools(self.automations),
+                               *([AgentTaskTool(self.tasks)] if self.tasks is not None else [])]
         for tool in self._control_tools:
             gateway.register(tool)
         self.emergency.restore()

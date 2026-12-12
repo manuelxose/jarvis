@@ -25,13 +25,18 @@ from jarvis.application.remote_contract import MAX_SKEW, ContractError, sign
 SCOPES: dict[str, frozenset[str]] = {
     "read": frozenset({"system_stats", "system_info", "process_list", "gpu_processes", "network_stats", "disk_usage", "windows_list",
                        "monitors_list", "services_list", "time", "date", "volume_get", "automation_list", "repos_status", "project_list",
-                       "apps_installed", "audio_devices", "startup_apps", "event_log", "network_connections"}),
+                       "apps_installed", "audio_devices", "startup_apps", "event_log", "network_connections",
+                       "network_status", "battery_status", "hardware_health"}),
+    # Each of these still passes the unattended gateway: an action it rates MEDIUM or higher (sleep, restart, radio
+    # off, a display mode change...) is refused there, because nobody far away can give the owner's «sí».
     "control": frozenset({"volume_up", "volume_down", "volume_set", "mute", "unmute", "media_play_pause", "media_next", "media_previous",
                           "open_application", "window_manage", "window_focus", "window_move", "window_layout", "workspace",
-                          "automation_control", "notify"}),
+                          "automation_control", "notify", "brightness", "power_plan", "power_action", "radio", "audio_app_volume"}),
     "files": frozenset({"file_read", "file_search", "file_info", "file_duplicates"}),
     "computer": frozenset({"ui_inspect", "ui_read", "ui_click", "ui_type", "ui_keys", "ui_scroll", "browser_open", "browser_read",
-                           "browser_click", "browser_fill", "browser_tabs"}),
+                           "browser_click", "browser_fill", "browser_tabs", "screen_observe", "screen_click", "screen_type", "screen_wait"}),
+    # Ask an agent for read-only work, follow it, cancel it. Approving a task is never remote.
+    "tasks": frozenset({"agent_task"}),
 }
 ALWAYS = frozenset({"emergency_stop"})  # any paired device may stop Jarvis; none may resume it
 RATE_PER_MINUTE = 30

@@ -396,7 +396,8 @@ for event in ({"type": "system", "subtype": "init", "model": "m", "session_id": 
               {"type": "tool_use", "name": "read_file", "input": {"path": "x"}},
               {"type": "tool_result", "name": "read_file", "output": "secret-looking output", "is_error": False},
               {"type": "text", "text": "Hecho: "}, {"type": "text", "text": request.upper()},
-              {"type": "result", "session_id": "local-abc", "exit_code": 0, "text": "Hecho: " + request.upper()}):
+              {"type": "result", "session_id": "local-abc", "exit_code": 0, "text": "Hecho: " + request.upper(),
+               "tokens": {"input": 120, "output": 30, "total": 150}, "duration_ms": 900}):
     print(json.dumps(event), flush=True)
 sys.exit(3 if "peligro" in request else 0)
 """
@@ -467,6 +468,7 @@ class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(outcome.ok, outcome.error)
             self.assertEqual(outcome.text, "Hecho: HOLA")
             self.assertEqual(outcome.session_id, "local-abc")
+            self.assertEqual((outcome.usage["tokens"]["total"], outcome.usage["model"]), (150, "m"))  # what Hermes reports; no invented cost
             # it ran in its own folder, and the only file there is the artifact Jarvis wrote
             self.assertEqual([p.name for p in (Path(folder) / "work" / "t1").iterdir()], ["resultado.md"])
             self.assertIn("Hermes usa read_file", seen)  # the HUD sees which tool, never its output
