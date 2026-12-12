@@ -60,6 +60,7 @@ from jarvis.adapters.tools.desktop import (
 from jarvis.adapters.tools.browser import build_browser_tools, shared_session
 from jarvis.adapters.tools.control import EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, ProcedureTool, ReposStatusTool
 from jarvis.adapters.tools.gateway import HALT, AuditLog, ToolGateway
+from jarvis.adapters.tools.power import build_power_tools
 from jarvis.adapters.tools.system import build_system_tools
 from jarvis.adapters.tools.uia import build_ui_tools
 from jarvis.adapters.tools.windows import build_windows_tools, register_apps
@@ -638,6 +639,7 @@ def _register_desktop_tools(
     emergency = EmergencyControl(publish=hub.publish, audit=tools._audit)  # the daemon replaces it with one that also stops agents
     for tool in (
         *build_system_tools(files={"scopes": tools.scopes, "backup_dir": data / "backups", "memory": desktop}, data_dir=data),
+        *build_power_tools(data),
         *build_ui_tools(),
         *build_browser_tools(shared_session(data / "browser-profile")),
         NotifyTool(publish=hub.publish), ReposStatusTool(tools.scopes),
