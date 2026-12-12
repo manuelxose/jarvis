@@ -212,7 +212,7 @@ class HermesAgent:
         if not _listening(host, int(port or 11434)):
             return Capability(self.name, "Hermes (local)", False, "Ollama no responde", "unavailable", False, False, False, False)
         return Capability(self.name, "Hermes (local)", True,
-                          f"Agente local de Jarvis con {self._env.get('JARVIS_OLLAMA_MODEL', 'Ollama')}; Hermes Agent de Nous no está instalado",
+                          f"Agente local de Jarvis con {self._env.get('JARVIS_OLLAMA_MODEL', 'Ollama')} (distinto de Hermes Agent de Nous)",
                           "local", False, False, False, False)
 
     async def run(self, task: Task, cwd: Path, *, resume: bool, progress: Callable[[str], None]) -> Outcome:

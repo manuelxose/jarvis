@@ -47,6 +47,11 @@ const INDICATOR: Record<VisualState, AssistantState> = {
   SUCCESS: 'idle', ERROR: 'error', DISCONNECTED: 'offline', STARTING: 'processing', STOPPING: 'idle',
 }
 
+const RUNTIME_OVERRIDE: Record<string, [AssistantState, string]> = {
+  EMERGENCY_STOP: ['error', 'Emergency stop'], DEGRADED: ['error', 'Degraded'], RECOVERING: ['processing', 'Recovering'],
+  PAUSED: ['idle', 'Automations paused'], SHUTTING_DOWN: ['idle', 'Shutting down'],
+}
+
 const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
   connected: 'Connected',
   connecting: 'Connecting…',
@@ -88,7 +93,10 @@ export function CommandCenter() {
   // The section in view is shared state: a detached window, the tray or a workspace can change it too.
   const setActiveWorkspace = (id: string) => desk.act({ type: 'layout', module: id })
   const snapshot = useSyncExternalStore(core.subscribe, core.getSnapshot)
-  const assistantState = INDICATOR[snapshot.state]
+  // The supervisor outranks the voice session: «idle» must never be what the header says during an emergency stop.
+  const override = RUNTIME_OVERRIDE[context.control.runtime?.state ?? '']
+  const assistantState = override?.[0] ?? INDICATOR[snapshot.state]
+  const stateLabel = override?.[1] ?? snapshot.label
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [desktopMode, setDesktopMode] = useState<DesktopMode | null>(null)
   const [desktopMessage, setDesktopMessage] = useState('')
@@ -238,7 +246,7 @@ export function CommandCenter() {
           <TopBar
             title="Jarvis Command Center"
             state={assistantState}
-            stateLabel={snapshot.label}
+            stateLabel={stateLabel}
             actions={
               <>
                 <ConnectionIndicator status={status} />
@@ -280,7 +288,7 @@ export function CommandCenter() {
         {controlMessage && <p className={controlStyles.result} role="status">{controlMessage}</p>}
         {activeWorkspace !== 'overview' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', marginBottom: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--state-warning)' }}>
-            <StatusIndicator state={assistantState} label={snapshot.label} />
+            <StatusIndicator state={assistantState} label={stateLabel} />
             {/* Anything that is not fully real says so where the user is looking. */}
             <span style={{ flex: 1 }}>{activeModule.implementationStatus !== 'FUNCTIONAL' && activeModule.statusNote}</span>
             {desk.native && canShow(activeModule, 'native') && (

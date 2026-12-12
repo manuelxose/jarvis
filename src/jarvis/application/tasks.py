@@ -201,14 +201,15 @@ class TaskScheduler:
 
     # -- capabilities --------------------------------------------------
     def probe(self) -> list[Capability]:
-        self._caps = {}
+        caps: dict[str, Capability] = {}
         for name, agent in self._agents.items():
             try:
-                self._caps[name] = agent.probe()
+                caps[name] = agent.probe()
             except Exception as error:  # noqa: BLE001 - one broken probe never hides the others
-                self._caps[name] = Capability(name, name, False, f"probe failed: {type(error).__name__}", "unavailable",
-                                              False, False, False, False)
-        return list(self._caps.values())
+                caps[name] = Capability(name, name, False, f"probe failed: {type(error).__name__}", "unavailable",
+                                        False, False, False, False)
+        self._caps = caps  # swapped whole: a reader during a slow probe sees the previous list, never half of the new one
+        return list(caps.values())
 
     def capability(self, agent: str) -> Capability:
         if agent not in self._caps:
