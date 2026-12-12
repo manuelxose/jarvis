@@ -63,6 +63,7 @@ from jarvis.adapters.tools.gateway import HALT, AuditLog, ToolGateway
 from jarvis.adapters.tools.power import build_power_tools
 from jarvis.adapters.tools.system import build_system_tools
 from jarvis.adapters.tools.uia import build_ui_tools
+from jarvis.adapters.tools.vision import build_vision_tools
 from jarvis.adapters.tools.windows import build_windows_tools, register_apps
 from jarvis.config import RuntimeConfig
 from jarvis.core.contracts import (
@@ -641,6 +642,7 @@ def _register_desktop_tools(
         *build_system_tools(files={"scopes": tools.scopes, "backup_dir": data / "backups", "memory": desktop}, data_dir=data),
         *build_power_tools(data),
         *build_ui_tools(),
+        *build_vision_tools(),
         *build_browser_tools(shared_session(data / "browser-profile")),
         NotifyTool(publish=hub.publish), ReposStatusTool(tools.scopes),
         ProcedureTool(procedures, functools.partial(tools.execute, origin="procedure")),

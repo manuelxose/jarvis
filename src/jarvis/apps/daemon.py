@@ -57,7 +57,8 @@ def _skip_high_rate(sink):
 
     def write(event: dict) -> None:
         name = event.get("name")
-        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot", "routing.state", "records.snapshot", "approval.pending", "command.output") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
+        if name in ("core.snapshot", "system.metrics", "conversation.turn", "tasks.snapshot", "routing.state", "records.snapshot", "approval.pending", "command.output",
+                    "vision.observation") or (name == "core.signal" and event.get("kind") in ("output", "microphone")):
             return
         sink(event)
 

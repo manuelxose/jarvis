@@ -374,6 +374,20 @@ export interface ComputerControlReleased extends JarvisEventEnvelope {
   readonly action: string
 }
 
+/** One look at a window by the visual tier: a thumbnail, the text boxes found and the box it aimed at (window pixels). */
+export interface VisionObservation extends JarvisEventEnvelope {
+  readonly name: 'vision.observation'
+  readonly observation_id: string
+  readonly window: string
+  readonly action: string
+  readonly mechanism: string
+  readonly outcome: string
+  readonly size: readonly number[]
+  readonly target: readonly number[] | null
+  readonly elements: readonly (readonly number[])[]
+  readonly image: string
+}
+
 export interface AutomationTriggered extends JarvisEventEnvelope {
   readonly name: 'automation.triggered'
   readonly automation_id: string
@@ -544,6 +558,7 @@ export type JarvisEvent =
   | ToolFailed
   | ComputerControlStarted
   | ComputerControlReleased
+  | VisionObservation
   | AutomationTriggered
   | AutomationCompleted
   | AutomationFailed
@@ -590,6 +605,7 @@ export const JARVIS_EVENT_NAMES = [
   'tool.failed',
   'computer.control_started',
   'computer.control_released',
+  'vision.observation',
   'automation.triggered',
   'automation.completed',
   'automation.failed',

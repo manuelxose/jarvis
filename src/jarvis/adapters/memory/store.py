@@ -30,6 +30,9 @@ _SECRET_PATTERNS = (
                r"\s*[:=]\s*\S+"),
     # Spoken form: "recuerda que mi contraseña es hunter2" has no ':' or '='.
     re.compile(r"(?i)\b(?:password|contraseña|contrasena|pin|api\s*key)\s+(?:es|is|son)\s+\S+"),
+    # A bare token with no label: the well-known prefixes (OpenAI/Anthropic, GitHub, AWS, Slack) and JWTs.
+    re.compile(r"\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}"
+               r"|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,})"),
 )
 
 
