@@ -1,0 +1,98 @@
+# Setup, onboarding and the Configuration Center
+
+One state machine decides what Jarvis asks, installs and enables. The guided
+setup, the voice answers and the permanent Configuration Center are three
+views of it; none of them holds logic of its own.
+
+## Pieces
+
+| Piece | Where | Role |
+| --- | --- | --- |
+| Engine | `src/jarvis/setup/` (stdlib only) | Stages, hardware discovery, model catalogue and recommendation, capability registry, install plan with checkpoints, calibration, profiles. |
+| Service | `python -m jarvis.setup.service` | JSON lines on stdio. A closed list of named operations (`OPS`); long jobs report `<name>.done` events. |
+| Bridge | `desktop/src/setup-bridge.js` | Spawns the service and forwards operations. Started on first use; restarted on the next call if it dies. |
+| Screen | `ui/src/desk/setup/` (module `setup`) | Renders whatever stage the engine returns. Guide while setup is unfinished, Configuration Center afterwards. |
+| Installer | `desktop/package.json` → `build`, `desktop/scripts/stage-runtime.cjs` | Per-user NSIS installer with Electron, the UI, the Python sources, CPython 3.11 and `uv`. |
+
+On a normal run the shell asks the service for `state`; when `finished` is
+false it opens the Setup panel. The same panel is in the module list
+afterwards.
+
+## Trust boundary
+
+- The renderer sends an operation **name** and a plain JSON object. It never
+  sends a command, an executable or a path to run. The bridge checks the name
+  against the list the service announced (`ready.ops`) and caps the payload at
+  256 KB; the service validates every argument again.
+- `setup:call` is refused to the overlay and to any frame the shell does not
+  own (`owned(event)` in `main.js`).
+- Secrets go to Windows Credential Manager (`secret.set`); they are never
+  written to `settings.json`, to an exported profile or to a log.
+- Destructive operations need a word typed by the owner (`BORRAR`,
+  `RESTABLECER`), checked by the service, not by the screen.
+- Cloning a voice needs the consent checkbox; the service refuses without it.
+- Only local models can be measured from the screen. Measuring a cloud model
+  costs money and is refused by the service.
+- Model output never reaches the install plan: the plan is built from the
+  owner's stored decisions and the pinned lines of `requirements.txt`.
+- Microphone and camera permissions stay denied in the renderer. The
+  microphone test and voice answers run in the service with the Windows
+  recognizer, on this computer.
+
+## Data
+
+`JARVIS_DATA_DIR`, or `%LOCALAPPDATA%\jarvis`:
+
+- `settings.json` — decisions, versioned, written atomically, with `.bak`.
+- `config/config.json`, `persona.json` — generated from the decisions.
+- `runtime/venv` — the runtime's own Python environment, built by `uv`.
+
+## Building the installer
+
+```powershell
+cd desktop
+npm install
+npm run dist
+```
+
+`npm run dist` builds the UI, stages CPython 3.11 and `uv` into
+`desktop/build/python` (uv downloads a relocatable CPython and verifies its
+checksum) and writes `desktop/release/Jarvis-Setup-<version>.exe`.
+
+Installed layout (`resources/`): `app.asar` (shell), `ui/dist`, `src/jarvis`,
+`scripts/jarvis_daemon.pyw`, `requirements*.txt`, `python/` (CPython 3.11 and
+`uv.exe`). The setup service runs on the bundled Python, and the runtime venv
+is created from it, so the first run needs no Python on the computer. The
+packages of the runtime and the models are still downloaded during setup.
+
+Known limits:
+
+- The installer is **not code-signed**: Windows SmartScreen warns on first
+  run. Signing needs a certificate the project does not have.
+- It has not been run on a clean virtual machine.
+- `Jarvis.exe` keeps Electron's version metadata unless `rcedit` runs, which
+  needs symlink privilege on the build machine.
+
+## What a clean installation found (2026-12-12)
+
+Two installs into an empty data folder, through the real service, on the
+development computer (RTX 3070 Laptop 8 GB, 16 GB RAM):
+
+1. `faster-whisper` 1.0.3 imports `requests` without declaring it: listening
+   failed after a clean install. `requests` is now pinned.
+2. `pycaw` and `playwright` were used by the code and missing from
+   `requirements.txt`.
+3. A runtime that works with reduced function was reported as failed.
+4. The clean test borrowed the developer's venv; with `JARVIS_DATA_DIR` set,
+   only that folder's runtime counts.
+
+After the fixes: install in about one minute (models already on disk), 0
+failed checks, 3 degraded (agents off, network not probed), 4 left to the
+owner (claps, wake word, emergency key, live microphone).
+
+## Not built
+
+- Voice commands that change settings while Jarvis runs ("Jarvis, cambia tu
+  voz"): the Configuration Center is the only way to reconfigure.
+- Clap, wake-word and persona tests inside the screen: the owner runs them.
+- Automatic application updates of the desktop shell.

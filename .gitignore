@@ -118,3 +118,7 @@ desktop/.electron-cache/
 .venv
 .uat-event-stream.pid
 intruder-*.bmp
+
+# Windows installer output and its staged Python runtime
+desktop/release/
+desktop/build/

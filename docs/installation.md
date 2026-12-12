@@ -3,6 +3,9 @@
 Paso a paso para instalar, configurar y arrancar Jarvis en un PC con Windows desde cero.
 Tiempo aproximado: 20–40 minutos (la mayor parte, descargas).
 
+> **Alternativa guiada.** La aplicación de escritorio incluye una puesta en marcha paso a paso y un Centro de
+> configuración (módulo *Setup*), y puede distribuirse como instalador de Windows. Ver [setup.md](setup.md).
+
 ## 0. Qué necesitas
 
 | Requisito | Para qué | Obligatorio |

@@ -57,6 +57,10 @@ def pins() -> dict[str, str]:
     return lines
 
 
+# The installed app ships its own Python 3.11 and the service runs on it: the runtime is built from that one, with no download.
+_BASE_PYTHON = sys.executable if sys.version_info[:2] == (3, 11) else "3.11"
+
+
 def uv() -> Optional[str]:
     bundled = os.environ.get("JARVIS_UV")
     return bundled if bundled and Path(bundled).is_file() else shutil.which("uv")
@@ -202,7 +206,7 @@ class Runner:
             raise RuntimeError("Falta el instalador de paquetes (uv).")
         target, partial = runtime_dir(), runtime_dir().with_name("venv.partial")
         shutil.rmtree(partial, ignore_errors=True)  # a half-made environment from an interrupted run is never reused
-        self._exec([tool, "venv", str(partial), "--python", "3.11"])
+        self._exec([tool, "venv", str(partial), "--python", _BASE_PYTHON])
         partial.rename(target)
         return target / "Scripts" / "python.exe"
 
@@ -221,7 +225,7 @@ class Runner:
                 raise RuntimeError("Falta el instalador de paquetes (uv).")
             python = venv / "Scripts" / "python.exe"
             if not python.is_file():
-                self._exec([tool, "venv", str(venv), "--python", "3.11"])
+                self._exec([tool, "venv", str(venv), "--python", _BASE_PYTHON])
             self._exec([tool, "pip", "install", "--python", str(python), "-r", str(home() / "requirements-tts.txt"), "--index-strategy", "unsafe-best-match",
                         "--extra-index-url", "https://download.pytorch.org/whl/cu118"])
             self._exec([str(python), "-c", "import torch; assert torch.cuda.is_available(), 'CUDA no disponible'"])
