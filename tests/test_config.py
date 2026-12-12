@@ -419,9 +419,12 @@ class ConfigTests(unittest.TestCase):
         config = load_config(self.path, {"DEEPSEEK_API_KEY": sentinel})
 
         # Cloud-before-Ollama merge contract from the committed documents.
-        self.assertEqual(["deepseek", "ollama"], [p.name for p in config.models.providers])
+        self.assertEqual(["deepseek", "deepseek-pro", "ollama"], [p.name for p in config.models.providers])
         self.assertEqual("openai_compat", config.models.providers[0].kind)
-        self.assertEqual("ollama", config.models.providers[1].kind)
+        self.assertEqual("reasoning", config.models.providers[1].role)
+        self.assertEqual("ollama", config.models.providers[2].kind)
+        self.assertEqual(sentinel, config.models.providers[1].api_key)
+        self.assertNotIn(sentinel, json.dumps(config.public_dict()))  # the reasoning tier's key is redacted too
         # The key resolves onto the runtime object ...
         self.assertEqual(sentinel, config.models.providers[0].api_key)
         # ... but never appears in public serialization or repr.

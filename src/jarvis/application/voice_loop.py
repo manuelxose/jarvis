@@ -79,7 +79,7 @@ class VoiceLoop:
         # Jarvis's own voice must not be heard as the user's next utterance.
         self.echo_tail_frames = echo_tail_frames
         # A pending spoken confirmation (high-risk tool) takes the next utterance.
-        self._confirmer = confirmer
+        self.confirmer = confirmer
         self.frames_per_second = 10  # MicCapture reads sample_rate // 10 per frame
         self._stop_event = asyncio.Event()
         self._frames: AsyncIterator[bytes] | None = None
@@ -239,9 +239,9 @@ class VoiceLoop:
                 if self._stop_event.is_set():
                     await self._turn_manager.interrupt()
                     break
-                if self._confirmer is not None and self._confirmer.waiting:
+                if self.confirmer is not None and self.confirmer.waiting:
                     reply = await self._capture_utterance(context)
-                    self._confirmer.answer(reply or "")
+                    self.confirmer.answer(reply or "")
                     loud_frames = 0
                     self._phase = "thinking"
                     continue

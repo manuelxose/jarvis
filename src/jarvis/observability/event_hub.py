@@ -46,6 +46,45 @@ SCHEMAS: dict[str, dict[str, tuple[type, ...]]] = {
     "agent.completed": {"trace_id": (str,), "route": (str,), "ok": (bool,), "elapsed_ms": _NUM},
     "command.executed": {"trace_id": (str,), "tool": (str,), "ok": (bool,), "elapsed_ms": _NUM},
     "turn.cost": {"trace_id": (str,), "route": (str,), "entries": (list,), "total_usd": _NUM},
+    # what was said and answered, for the desktop; kept out of the JSONL log (apps/daemon.py)
+    "conversation.turn": {"trace_id": (str,), "route": (str,), "said": (str,), "reply": (str,), "provider": (str,)},
+    # agent tasks and what each agent can do; requests are user text, so kept out of the JSONL log too
+    "tasks.snapshot": {"agents": (list,), "tasks": (list,)},
+    # a risky tool waiting for the owner's yes (voice or the Command Center); the description names paths and
+    # commands, so kept out of the JSONL log
+    "approval.pending": {"approval_id": (str,), "tool": (str,), "description": (str,), "expires_at": _NUM},
+    "approval.resolved": {"approval_id": (str,), "approved": (bool,), "via": (str,)},
+    # a run_command's output while it runs, in batches; exit_code is set once done (null if killed). Output: kept
+    # out of the JSONL log
+    "command.output": {"run_id": (str,), "command": (str,), "cwd": (str,), "lines": (list,), "done": (bool,),
+                       "exit_code": (int, type(None))},
+    "model.route": {"trace_id": (str,), "mode": (str,), "tier": (str,), "order": (list,), "reason": (str,)},
+    "routing.state": {"mode": (str,), "modes": (list,), "roles": (dict,), "last": (dict, type(None))},
+    # Command Center records: spend, tool audit, remembered facts, processes, window titles and repositories
+    # (user text and titles: kept out of the JSONL log)
+    "records.snapshot": {"usage": (dict,), "audit": (dict,), "memory": (dict,), "processes": (dict,),
+                         "windows": (dict,), "development": (dict,)},
+    # tool gateway: one started and one completed/failed per call, joined by execution_id (also in the audit line).
+    # Tool name and risk only, never arguments.
+    "tool.started": {"execution_id": (str,), "tool": (str,), "risk_level": (int,), "origin": (str,)},
+    "tool.completed": {"execution_id": (str,), "tool": (str,), "status": (str,), "ms": _NUM},
+    "tool.failed": {"execution_id": (str,), "tool": (str,), "status": (str,), "ms": _NUM},
+    # Jarvis holds the interactive mouse/keyboard between these two (window titles: kept out of the JSONL log)
+    "computer.control_started": {"app": (str,), "action": (str,)},
+    "computer.control_released": {"app": (str,), "action": (str,)},
+    # automations: a run starting and how it ended; the snapshot lists every automation with its last/next run
+    "automation.triggered": {"automation_id": (str,), "automation": (str,), "run_id": (str,)},
+    "automation.completed": {"automation_id": (str,), "automation": (str,), "run_id": (str,), "detail": (str,)},
+    "automation.failed": {"automation_id": (str,), "automation": (str,), "run_id": (str,), "detail": (str,)},
+    "automations.snapshot": {"automations": (list,), "paused": (bool,)},
+    # emergency stop: what was cancelled and what could not be interrupted
+    "emergency.stop": {"reason": (str,), "source": (str,), "cancelled": (dict,), "uninterruptible": (list,)},
+    "emergency.released": {"source": (str,)},
+    # capability registry, monitors, halt state, remote devices and learned procedures for the Command Center
+    "control.snapshot": {"halt": (dict,), "tools": (list,), "computer": (dict,), "remote": (dict,), "procedures": (list,)},
+    # a remote request and what the gateway decided (device name and tool only)
+    "remote.request": {"device": (str,), "tool": (str,), "decision": (str,)},
+    "notice.posted": {"message": (str,)},
     # visual core (session-sequenced; kind-specific fields ride along unvalidated)
     "core.signal": {"session": (str,), "generation": (int,), "seq": (int,), "age_ms": _NUM, "kind": (str,)},
     "core.snapshot": {"session": (str,), "generation": (int,), "watermark": (int,), "age_ms": _NUM, "facts": (dict,), "fences": (dict,)},

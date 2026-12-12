@@ -15,7 +15,10 @@ import time
 import urllib.error
 import urllib.request
 
-SYSTEM_PROMPT = "Eres Jarvis, asistente en español."
+try:  # the shared identity (stdlib only); a child launched outside the package keeps a short stand-in
+    from jarvis.identity import AGENT_PERSONA as SYSTEM_PROMPT
+except ImportError:  # pragma: no cover - depends on how the supervisor launches the child
+    SYSTEM_PROMPT = "Eres J.A.R.V.I.S.: sereno, preciso, de ironía seca; tratas de usted al señor y respondes en español."
 
 
 def emit(request_id: str, turn_id: str, event_type: str, payload: dict | None = None) -> None:

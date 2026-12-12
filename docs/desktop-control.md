@@ -35,7 +35,13 @@ referent is missing, the planner asks one targeted question.
 |---|---|---|
 | LOW (read-only / reversible) | runs immediately | window focus/manage, list windows, open app/URL, VS Code, terminal, file search/read, system and GPU stats, screenshot, volume, web search, read-only commands (`git status`, `nvidia-smi`) |
 | MEDIUM | runs automatically when every path it touches is inside `desktop.authorized_scopes` (or the tool is in `desktop.trusted_operations`); otherwise asks | `file_write` (backup first), `file_move`, `file_delete` (to the Recycle Bin), `run_command` for known dev programs (git, npm, pytest, python, docker…), `workspace`, `service_restart` |
-| HIGH | spoken confirmation immediately before **every** execution; never cached or pre-authorised | permanent delete, move with overwrite, killing a process, credential files (`.env`, keys, `config.local.json`), `workspace stop --force`, destructive or unknown commands (`rm`, `git push --force`, `reset --hard`, shells…) |
+| HIGH | spoken confirmation immediately before **every** execution; never cached or pre-authorised | permanent delete, move with overwrite, killing a process, credential files (`.env`, keys, `config.local.json`), `workspace stop --force`, destructive or unknown commands (`rm`, `git push --force`, `reset --hard`, shells…), commands that leave the machine or run code that is not the project's own (`git push`, `python -c`, `node -e`, `npx`, `pip install`) |
+
+The question is «Atención: voy a … ¿Lo confirma? Diga «confirmo» o «no».». Only a short explicit yes runs it;
+«no», anything ambiguous («sí, pero espera») or silence until `tools.confirmation_timeout_seconds` does not,
+and the refusal is said once as the answer. On Windows, `run_command` runs `npm`, `npx`, `yarn` or `tsc`
+through their `.cmd` shims and refuses arguments containing characters `cmd.exe` would interpret
+(`& | < > ^ % ! "`).
 
 Confirmation: Jarvis says what will happen and waits for your next utterance; only
 a short explicit "confirmo" counts, and 20 s of silence means no. Requests that

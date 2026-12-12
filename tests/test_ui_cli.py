@@ -9,8 +9,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from jarvis.apps.cli import main
+from committed_config import load_committed_config  # noqa: E402
+from jarvis.apps.cli import main  # noqa: E402
 
 TOKEN = "s3cret-token"
 APP_URL = f"http://127.0.0.1:8765/#token={TOKEN}"
@@ -20,7 +22,8 @@ REPLY = {"ok": True, "url": "http://127.0.0.1:8765/events", "token": TOKEN, "app
 def run_ui(*flags: str, reply=REPLY, edge="C:/Edge/msedge.exe", send_error=None):
     out, err = io.StringIO(), io.StringIO()
     send = patch("jarvis.apps.daemon.send_command", side_effect=send_error) if send_error else patch("jarvis.apps.daemon.send_command", return_value=reply)
-    with send, \
+    # The versioned config only: a developer's config.local.json may need secrets this test removes from the env.
+    with send, patch("jarvis.apps.cli.load_config", return_value=load_committed_config()), \
             patch("jarvis.apps.commands.shutil.which", return_value=edge), \
             patch("jarvis.apps.commands.os.environ", {}), \
             patch("jarvis.apps.commands.subprocess.Popen") as popen, \

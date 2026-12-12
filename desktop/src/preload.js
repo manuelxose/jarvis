@@ -72,6 +72,28 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
       const result = await ipcRenderer.invoke('core:control', action)
       return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
     },
+    task: async (action, taskId) => {
+      if (!['approve', 'cancel', 'pause', 'resume'].includes(action) || typeof taskId !== 'string' || !/^[0-9a-f]{12}$/.test(taskId)) return { ok: false, error: 'unsupported action' }
+      const result = await ipcRenderer.invoke('core:task', action, taskId)
+      return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
+    },
+    approval: async (action, approvalId) => {
+      if (!['approve', 'decline'].includes(action) || typeof approvalId !== 'string' || !/^[0-9a-f]{12}$/.test(approvalId)) return { ok: false, error: 'unsupported action' }
+      const result = await ipcRenderer.invoke('core:approval', action, approvalId)
+      return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
+    },
+    plane: async (action, automationId) => {
+      const single = ['emergency.stop', 'emergency.resume', 'automations.pause', 'automations.resume'].includes(action) && automationId === undefined
+      const targeted = ['automation.pause', 'automation.resume', 'automation.run', 'automation.delete'].includes(action) && typeof automationId === 'string' && /^[0-9a-f]{12}$/.test(automationId)
+      if (!single && !targeted) return { ok: false, error: 'unsupported action' }
+      const result = await ipcRenderer.invoke('core:plane', action, automationId)
+      return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
+    },
+    routingMode: async (mode) => {
+      if (typeof mode !== 'string' || !/^[a-z_]{1,24}$/.test(mode)) return { ok: false, error: 'unsupported mode' }
+      const result = await ipcRenderer.invoke('core:routing-mode', mode)
+      return result && result.ok === true ? { ok: true } : { ok: false, error: typeof result?.error === 'string' ? result.error.slice(0, 64) : 'failed' }
+    },
   },
   // The desktop environment: one state snapshot, one typed action channel. Every action is validated
   // again in the main process (desktop/src/desk.js); nothing here reaches the OS directly.
@@ -85,6 +107,7 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
     onPalette: callback => subscribe('desk:palette', value => value === undefined, callback),
   },
   setOverlayInteractive: (interactive) => { if (typeof interactive === 'boolean') ipcRenderer.send('overlay:set-interactive', interactive) },
+  dragOverlay: (phase) => { if (phase === 'start' || phase === 'end') ipcRenderer.send('overlay:drag', phase) },
   moveOverlayTo: (x, y) => {
     if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) <= 100000 && Math.abs(y) <= 100000) ipcRenderer.send('overlay:move-to', { x, y })
   },

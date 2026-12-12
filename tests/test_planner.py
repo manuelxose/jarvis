@@ -13,6 +13,7 @@ from jarvis.adapters.tools.gateway import Risk, Tool, ToolGateway, ToolResult
 from jarvis.application import planner as planner_module
 from jarvis.application.planner import DesktopPlanner, _ground_steps, VoiceConfirmer, is_affirmative, parse_plan
 from jarvis.application.routing import FastCommandClassifier, Router
+from jarvis.core.errors import ToolDeclined
 from jarvis.core.turn import TurnContext
 
 
@@ -226,11 +227,41 @@ class ConfirmationTests(unittest.IsolatedAsyncioTestCase):
             spoken.append(text)
 
         confirmer.speak = speak
-        self.assertFalse(await confirmer("x", {}, TurnContext.fresh("t")))
-        self.assertIn("No he oído confirmación", spoken[-1])
+        with self.assertRaisesRegex(ToolDeclined, "No he oído confirmación"):
+            await confirmer("x", {}, TurnContext.fresh("t"))
+        self.assertEqual(len(spoken), 1)  # only the question: the refusal is the turn's answer, said once
+        self.assertIn("¿Lo confirma?", spoken[0])
+
+    async def test_the_command_center_answers_the_pending_question_only_by_its_id(self):
+        events = []
+        confirmer = VoiceConfirmer(lambda n, a: "ejecutar git push", publish=lambda name, **f: events.append((name, f)))
+
+        async def speak(text, context):
+            pass
+
+        confirmer.speak = speak
+        task = asyncio.create_task(confirmer("run_command", {}, TurnContext.fresh("t")))
+        await asyncio.sleep(0.01)
+        name, pending = events[0]
+        self.assertEqual((name, pending["tool"], pending["description"]), ("approval.pending", "run_command", "ejecutar git push"))
+        with self.assertRaises(ToolDeclined):
+            confirmer.decide("000000000000", True)  # a stale id never answers
+        self.assertTrue(confirmer.waiting)
+        confirmer.decide(pending["approval_id"], True)
+        self.assertTrue(await task)
+        self.assertEqual(events[1], ("approval.resolved", {"approval_id": pending["approval_id"], "approved": True, "via": "window"}))
+        with self.assertRaises(ToolDeclined):
+            confirmer.decide(pending["approval_id"], True)  # one use
+
+        task = asyncio.create_task(confirmer("run_command", {}, TurnContext.fresh("t")))
+        await asyncio.sleep(0.01)
+        confirmer.answer("no")
+        self.assertFalse(await task)
+        self.assertEqual(events[-1][1]["via"], "voice")
 
     async def test_without_speaker_nothing_is_confirmed(self):
-        self.assertFalse(await VoiceConfirmer(lambda n, a: "x")("x", {}, TurnContext.fresh("t")))
+        with self.assertRaises(ToolDeclined):
+            await VoiceConfirmer(lambda n, a: "x")("x", {}, TurnContext.fresh("t"))
 
 
 class RoutingTests(unittest.IsolatedAsyncioTestCase):
@@ -324,10 +355,15 @@ class RoutingTests(unittest.IsolatedAsyncioTestCase):
             "abre el proyecto en el que estaba trabajando",
             "cierra todo lo relacionado con ese proyecto",
             "borra el archivo jarvis-uat-delete.txt de la carpeta temporal",
+            "ejecuta git status en el proyecto jarvis",
+            "lanza los tests de jarvis",
+            "corre npm install en krypt",
+            "abre una terminal y después sube el volumen",
         ):
             with self.subTest(text=text):
                 self.assertEqual((await router.route(text, TurnContext.fresh("t"))).route, "desktop")
         self.assertEqual((await router.route("abre spotify", TurnContext.fresh("t"))).route, "fast_command")
+        self.assertNotEqual((await router.route("¿qué opinas de git?", TurnContext.fresh("t"))).route, "desktop")
         self.assertEqual((await router.route("mira este error y arréglalo", TurnContext.fresh("t"))).route, "hermes")
 
 

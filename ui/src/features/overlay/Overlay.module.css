@@ -72,10 +72,12 @@
   -webkit-app-region: no-drag;
 }
 
+/* Moved by the shell from pointer events (overlay:drag), not by -webkit-app-region: a drag region cannot move a
+   window that toggles setIgnoreMouseEvents on Windows, and it swallows the double-click and the context menu. */
 .dragHandle {
-  -webkit-app-region: drag;
   user-select: none;
-  cursor: move;
+  touch-action: none;
+  cursor: grab;
   font-size: var(--text-xs);
   padding: 2px 8px;
 }
@@ -162,11 +164,6 @@
   gap: 6px;
 }
 
-.nativeCard[data-mode='compact-idle'] .nativeControls button {
-  min-height: 0;
-  padding: 2px 8px;
-  font-size: var(--text-xs);
-}
 
 .nativeCard .compact {
   width: auto;
@@ -188,4 +185,85 @@
 .nativeCard button,
 .nativeCard [tabindex] {
   -webkit-app-region: no-drag;
+}
+
+.dragHandle:active {
+  cursor: grabbing;
+}
+
+/* Discreet controls: invisible until the companion is hovered or focused from the keyboard. */
+.nativeControls {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.nativeCard:hover .nativeControls,
+.nativeCard:focus-within .nativeControls {
+  opacity: 1;
+}
+
+.hoverControl,
+.radialItem {
+  inline-size: 22px;
+  block-size: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font: 500 13px/1 var(--font-mono, monospace);
+  color: var(--accent-primary);
+  background: var(--surface-panel-glass);
+  border: var(--border-width-hairline) solid var(--border-strong);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.hoverControl:hover,
+.radialItem:hover,
+.hoverControl:focus-visible,
+.radialItem:focus-visible {
+  border-color: var(--accent-primary);
+  outline: none;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-primary) 45%, transparent);
+}
+
+.radial {
+  position: fixed;
+  inline-size: 0;
+  block-size: 0;
+  z-index: 10;
+}
+
+.radial::before {
+  content: '';
+  position: absolute;
+  inset: -84px;
+  border: var(--border-width-hairline) dashed color-mix(in srgb, var(--accent-primary) 40%, transparent);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.radialItem {
+  position: absolute;
+  inset-inline-start: -14px;
+  inset-block-start: -14px;
+  inline-size: 28px;
+  block-size: 28px;
+  animation: radial-in 140ms ease-out both;
+}
+
+@keyframes radial-in {
+  from { opacity: 0; scale: 0.6; }
+}
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nativeControls,
+  .radialItem { transition: none; animation: none; }
 }

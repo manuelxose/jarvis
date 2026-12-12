@@ -208,10 +208,11 @@ for (const variant of VARIANTS) {
           expect(svgWrites).toBe(0)
           expect(p1.rafOutstanding).toBe(0)
         } else {
-          expect(rendererRaf, 'full mode must actually animate').toBeGreaterThan(100)
-          // Idle is paced at 15 fps in the always-on overlay and 30 fps for the large reactor; unpaced rAF would be ~60/s here and 200+/s in the GPU-less shell.
-          if (scenario === 'idle') expect(rendererRaf, 'idle must not run at display rate').toBeLessThan(variant === 'compact-overlay' ? 200 : 350)
-          expect(svgWrites).toBeGreaterThan(100)
+          // Idle rests at 8 fps in the always-on overlay and 15 fps for the large reactor; unpaced rAF would be ~60/s here and 200+/s in the GPU-less shell.
+          const idleSmall = scenario === 'idle' && variant === 'compact-overlay'
+          expect(rendererRaf, 'full mode must actually animate').toBeGreaterThan(idleSmall ? 50 : 100)
+          if (scenario === 'idle') expect(rendererRaf, 'idle must not run at display rate').toBeLessThan(idleSmall ? 100 : 200)
+          expect(svgWrites).toBeGreaterThan(idleSmall ? 50 : 100)
           expect(p1.rafOutstanding).toBeLessThanOrEqual(1) // between paced frames the pending handle is the timer
         }
         await expect(core(page)).toHaveAttribute('data-state', scenario === 'startup' ? 'STARTING' : state)

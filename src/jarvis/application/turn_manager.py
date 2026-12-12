@@ -24,15 +24,22 @@ from jarvis.core.contracts import (
     TextToSpeech,
     TurnContext,
 )
+from jarvis.adapters.memory.store import looks_secret
 from jarvis.adapters.tts.ack_cache import AckAudioCache, bytes_to_stream, join_wavs
 from jarvis.observability.event_hub import hub
-from jarvis.core.errors import ToolError
+from jarvis.core.errors import MemoryError as JarvisMemoryError, ToolError
 from jarvis.core.state import RuntimeState
 from jarvis.core.turn import TurnCancelled
 from jarvis.observability.cost import ProviderRate, UsageRecord, build_turn_cost
 from jarvis.observability.tracing import InteractionTrace
 
+from .model_routing import MODES
 from .routing import RouteDecision, Router
+from .tasks import READ_ONLY, WAITING_APPROVAL, WORKSPACE_WRITE, TaskError, workspace_root
+
+_PROJECT = re.compile(r"\ben\s+el\s+(?:proyecto|repositorio|repo)\s+([\w.-]+)", re.IGNORECASE)
+# A request that changes files gets a worktree and the operator's approval; anything else only reads.
+_WRITES = re.compile(r"\b(?:arregl|corrig|implement|a[ñn]ad|modific|cambi|refactori|cre[ae]|escrib|actualiz|elimin|borr|fix|add|refactor|write|update|delete)", re.IGNORECASE)
 
 logger = logging.getLogger("jarvis.turn_manager")
 
@@ -191,8 +198,10 @@ class TurnManager:
         agent_tools: Optional[Callable[[str, dict[str, Any], TurnContext], Any]] = None,
         pricing: Optional[Mapping[str, ProviderRate]] = None,
         signals: Any = None,
+        tasks: Any = None,
     ) -> None:
         self._signals = signals
+        self._tasks = tasks  # the process-owned TaskScheduler, or None when agents are off
         self._router = router
         self._tools = tools
         self._model = model
@@ -262,8 +271,11 @@ class TurnManager:
             trace.mark("total_request_ms")
             ok = True
             cost_dict = self._build_turn_cost(context, route, model_before, tts_before)
-            if response.strip():
-                self._history.append((text, response.strip()[:HISTORY_REPLY_CHARS]))
+            # A credential said aloud is answered, but never repeated to a model or shown in a window.
+            if response.strip() and not looks_secret(text):
+                reply = response.strip()[:HISTORY_REPLY_CHARS]
+                self._history.append((text, reply))
+                self._keep_turn(text, reply, route, context)
             return TurnResult(
                 transcript=text,
                 response=response,
@@ -368,6 +380,19 @@ class TurnManager:
         self, decision: RouteDecision, text: str, context: TurnContext
     ) -> str:
         assert decision.command is not None
+        if decision.command.name == "delegate":
+            arguments = decision.command.arguments
+            response = self._delegate(str(arguments.get("agent", "")), str(arguments.get("request", "")))
+            await self._speak_text(response, context)
+            return response
+        if decision.command.name == "routing_mode":
+            response = self._routing_mode(str(decision.command.arguments.get("mode", "")))
+            await self._speak_text(response, context)
+            return response
+        if decision.command.name == "remember":
+            response = self._remember_fact(str(decision.command.arguments.get("fact", "")))
+            await self._speak_text(response, context)
+            return response
         started = time.monotonic()
         result = None
         try:
@@ -443,6 +468,59 @@ class TurnManager:
             except (OSError, ValueError):
                 pass  # the cache is an optimisation, never a failure
 
+    def _delegate(self, agent: str, request: str) -> str:
+        """Turn «encarga a codex que …» into a persistent task; cloud agents wait for approval in the HUD."""
+        if self._tasks is None:
+            return "El sistema de tareas no está activo, señor."
+        if looks_secret(request):
+            return "Eso parece una credencial, señor. No se la paso a ningún agente."
+        named = _PROJECT.search(request)
+        project = workspace_root() / named.group(1) if named else None
+        if project is not None and not project.is_dir():
+            return f"No encuentro el proyecto {named.group(1)} en {workspace_root()}."
+        if project is None and agent in ("codex", "claude"):
+            return "¿En qué proyecto, señor? Dígamelo como «… en el proyecto nombre»."
+        scope = WORKSPACE_WRITE if _WRITES.search(request) else READ_ONLY
+        try:
+            task = self._tasks.submit(request, agent, project, scope)
+        except TaskError as error:
+            return str(error)
+        label = self._tasks.capability(agent).label
+        if task.state == WAITING_APPROVAL:
+            return f"Tarea preparada para {label}. Espera su aprobación en el centro de mando, señor."
+        return f"Encargado a {label}. Puede seguirlo en el centro de mando."
+
+    def _routing_mode(self, mode: str) -> str:
+        """«modo máxima inteligencia» switches for the next turn; an empty mode reports the current one."""
+        set_mode = getattr(self._model, "set_mode", None)
+        if set_mode is None:
+            return "No tengo modos de enrutado configurados, señor."
+        if not mode:
+            return f"Estoy en modo {MODES[self._model.mode][0]}, señor."
+        return f"Modo {set_mode(mode)} activado, señor."
+
+    def _remember_fact(self, fact: str) -> str:
+        if self._memory is None or not hasattr(self._memory, "remember"):
+            return "No tengo memoria persistente disponible ahora mismo, señor."
+        if len(fact) < 3:
+            return "¿Qué quiere que recuerde, señor?"
+        try:
+            self._memory.remember(fact, tier="long_term", category="user_fact", source="user", confidence=1.0)
+        except JarvisMemoryError:
+            return "Eso parece una credencial, señor. Prefiero no guardarla."
+        return "Anotado, señor."
+
+    def _keep_turn(self, said: str, reply: str, route: str, context: TurnContext) -> None:
+        """Show the exchange in the desktop and keep conversations, not commands, in episodic memory."""
+        provider = getattr(self._model, "last_selected_provider", None) if route == "fast_model" else None
+        hub.publish("conversation.turn", trace_id=context.trace_id, route=route, said=said, reply=reply, provider=provider or route)
+        if route == "fast_command" or self._memory is None or not hasattr(self._memory, "record_turn"):
+            return
+        try:
+            self._memory.record_turn("exchange", f"El señor: {said}\nJarvis: {reply}")
+        except JarvisMemoryError:
+            pass  # a turn that looks like a secret is simply not kept
+
     def _command_response(self, name: str, result: Any) -> str:
         if isinstance(result, str):
             return result
@@ -454,7 +532,9 @@ class TurnManager:
 
     async def _handle_model(self, text: str, context: TurnContext, trace: InteractionTrace) -> str:
         prompt = await self._build_prompt(text, context)
-        return await self._speak_stream(self._model.generate(prompt, context), context, trace)
+        for_turn = getattr(self._model, "for_turn", None)  # RoutedModel: tier and mode decide the chain
+        model = for_turn(text, context) if for_turn is not None else self._model
+        return await self._speak_stream(model.generate(prompt, context), context, trace)
 
     async def _speak_stream(
         self, tokens: AsyncIterator[str], context: TurnContext, trace: InteractionTrace
@@ -566,7 +646,7 @@ class TurnManager:
             memories = []
         if not memories:
             return text
-        return text + "\n\nRelevant context:\n" + "\n".join(f"- {item}" for item in memories)
+        return text + "\n\n(Recuerdos relacionados de conversaciones anteriores:\n" + "\n".join(f"- {item}" for item in memories) + ")"
 
     def _set_state(self, state: RuntimeState) -> None:
         if self._state_setter is not None:

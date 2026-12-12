@@ -18,8 +18,11 @@ import logging
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Mapping
+from pathlib import Path
+from typing import Any, Mapping
 
+from jarvis.adapters.tools.calculator import parse_arithmetic
+from jarvis.application.automations import parse_automation
 from jarvis.core.contracts import IntentClassifier, TurnContext
 
 logger = logging.getLogger(__name__)
@@ -43,11 +46,87 @@ _FILE_COMMAND = re.compile(
 )
 
 
+_REMEMBER = re.compile(r"^(?:jarvis\s+)?recuerda\s+que\s+(.{3,300})$")
+_DELEGATE = re.compile(r"^(?:jarvis\s+)?(?:encargale|encarga|pidele|pide|dile|mandale|manda)\s+a\s+(codex|claude(?:\s+code)?|hermes\s+agent|hermes|open\s?claw)\s+que\s+\S")
+
+# Spoken names (normalized) -> mode.
+SPOKEN_MODES = {
+    "automatico": "automatic", "normal": "automatic",
+    "offline": "offline", "sin conexion": "offline", "sin red": "offline", "sin internet": "offline", "desconectado": "offline",
+    "local": "local_preferred", "local preferido": "local_preferred",
+    "maxima inteligencia": "max_intelligence", "inteligente": "max_intelligence", "maximo": "max_intelligence",
+    "minima latencia": "min_latency", "rapido": "min_latency", "maxima velocidad": "min_latency",
+    "minimo coste": "min_cost", "bajo coste": "min_cost", "ahorro": "min_cost", "economico": "min_cost",
+    "desarrollo": "development", "programacion": "development",
+}
+_ROUTING_MODE = re.compile(
+    r"^(?:jarvis\s+)?(?:(?:pon(?:te)?|cambia|activa|usa|pasa)\s+(?:a\s+|al\s+|en\s+|el\s+)?)?modo\s+("
+    + "|".join(sorted(SPOKEN_MODES, key=len, reverse=True)) + r")\s*$"
+    r"|^(?:jarvis\s+)?(?:en\s+)?que\s+modo\s+(?:estas|tienes|usas|llevas)\b"
+)
+
+
+_BROWSE = re.compile(r"^\W*(?:jarvis\W+)?navega\s+(?:a|hasta)\s+((?:https?://)?[\w.-]+\.[a-z]{2,}\S*)\s*$", re.IGNORECASE)
+# Spoken values that a tool needs in another form.
+_SPOKEN_VALUES: dict[str, dict[str, Any]] = {
+    "monitor": {"1": 1, "uno": 1, "primer": 1, "principal": 1, "2": 2, "dos": 2, "segundo": 2, "secundario": 2, "secundaria": 2,
+                "3": 3, "tres": 3, "tercer": 3},
+    "path": {"descargas": str(Path.home() / "Downloads"), "documentos": str(Path.home() / "Documents"),
+             "escritorio": str(Path.home() / "Desktop"), "imagenes": str(Path.home() / "Pictures")},
+}
+
 # Ordered (pattern, tool, argument extractor, confidence[, defaults]). First match
 # wins. The optional 5th element is a constant-arguments dict merged into the
 # match before the captured group, so `action` can be injected deterministically.
 _ENTORNO = r"(?:mi|el|nuestro)\s+entorno(?:\s+de\s+(?:desarrollo|trabajo))?"
 _COMMAND_PATTERNS: tuple[tuple, ...] = (
+    # Emergency stop and its release (before anything that also says "para", "cancela" or "reanuda")
+    (re.compile(r"^\s*(?:jarvis\s+)?(?:parada\s+de\s+emergencia|para(?:lo)?\s+todo|deten(?:lo)?\s+todo|cancela(?:lo)?\s+todo|suelta\s+el\s+(?:control|raton|teclado)"
+                r"|emergency\s+stop|stop\s+everything)(?:\s+(?:ya|ahora|inmediatamente))?\s*$"), "emergency_stop", "", 0.98),
+    (re.compile(r"^\s*(?:reanuda\s+el\s+control|recupera\s+el\s+control|levanta\s+la\s+parada(?:\s+de\s+emergencia)?|fin\s+de\s+la\s+emergencia)\s*$"),
+     "emergency_resume", "", 0.97),
+    # Automations
+    (re.compile(r"\b(?:que|cuales)\s+automatizaciones\s+(?:tengo|hay)\b|\blista\s+(?:las|mis)\s+automatizaciones\b|\bque\s+tienes\s+programado\b"), "automation_list", "", 0.94),
+    (re.compile(r"\b(?:pausa|deten|para)\s+(?:todas\s+)?las\s+automatizaciones\b"), "automation_control", "", 0.95, {"action": "pause_all"}),
+    (re.compile(r"\breanuda\s+(?:todas\s+)?las\s+automatizaciones\b"), "automation_control", "", 0.95, {"action": "resume_all"}),
+    (re.compile(r"\b(?:elimina|borra|quita)\s+la\s+automatizacion\s+(?:de\s+|llamada\s+)?(.+)$"), "automation_control", "name", 0.94, {"action": "delete"}),
+    (re.compile(r"\b(?:pausa|deten)\s+la\s+automatizacion\s+(?:de\s+|llamada\s+)?(.+)$"), "automation_control", "name", 0.94, {"action": "pause"}),
+    (re.compile(r"\breanuda\s+la\s+automatizacion\s+(?:de\s+|llamada\s+)?(.+)$"), "automation_control", "name", 0.94, {"action": "resume"}),
+    (re.compile(r"\b(?:ejecuta|lanza)\s+(?:ahora\s+)?la\s+automatizacion\s+(?:de\s+|llamada\s+)?(.+)$"), "automation_control", "name", 0.94, {"action": "run"}),
+    # Learned procedures
+    (re.compile(r"^\s*(?:aprende|graba|memoriza)\s+(?:un\s+|el\s+)?procedimiento\s+(?:llamado\s+|para\s+|de\s+)?(.+)$"), "procedure", "name", 0.95, {"action": "learn"}),
+    (re.compile(r"^\s*(?:fin|final|termina|acaba)\s+(?:del?\s+|el\s+)?procedimiento\s*$|^\s*procedimiento\s+terminado\s*$"), "procedure", "", 0.96, {"action": "finish"}),
+    (re.compile(r"^\s*(?:descarta|cancela)\s+el\s+procedimiento\s*$"), "procedure", "", 0.96, {"action": "cancel"}),
+    (re.compile(r"^\s*(?:ejecuta|lanza|haz|repite)\s+el\s+procedimiento\s+(?:de\s+|llamado\s+)?(.+)$"), "procedure", "name", 0.95, {"action": "run"}),
+    (re.compile(r"\bque\s+procedimientos\s+(?:conoces|sabes|tienes)\b|\blista\s+(?:los|mis)\s+procedimientos\b"), "procedure", "", 0.94, {"action": "list"}),
+    (re.compile(r"^\s*(?:olvida|elimina|borra)\s+el\s+procedimiento\s+(?:de\s+|llamado\s+)?(.+)$"), "procedure", "name", 0.94, {"action": "delete"}),
+    # Remote access: the kill switch is one sentence away
+    (re.compile(r"\b(?:desactiva|apaga|corta|bloquea)\s+el\s+acceso\s+remoto\b"), "remote_access", "", 0.96, {"action": "disable"}),
+    (re.compile(r"\bactiva\s+el\s+acceso\s+remoto\b"), "remote_access", "", 0.94, {"action": "enable"}),
+    (re.compile(r"\bestado\s+del\s+acceso\s+remoto\b|\bque\s+dispositivos\s+(?:hay\s+|tengo\s+)?(?:emparejados|conectados)\b"), "remote_access", "", 0.94, {"action": "status"}),
+    (re.compile(r"\brevoca\s+(?:el\s+dispositivo\s+|el\s+acceso\s+de\s+)?(.+)$"), "remote_access", "name", 0.93, {"action": "revoke"}),
+    # System, windows and files (native APIs, no model)
+    (re.compile(r"\b(?:que|cuantos)\s+monitores\s+(?:tengo|hay)\b|\blista\s+(?:los|mis)\s+monitores\b"), "monitors_list", "", 0.94),
+    (re.compile(r"\b(?:mueve|manda|envia|pasa|lleva)\s+(?:la\s+ventana\s+de\s+|el\s+|la\s+)?(\w[\w\s]{0,30}?)\s+al?\s+(?:(?:monitor|pantalla)\s+(\d|uno|dos|tres|principal|secundari[oa])"
+                r"|(primer|segundo|tercer)\s+monitor)\b"), "window_move", "target,monitor,monitor", 0.93),
+    (re.compile(r"\bguarda\s+(?:la\s+|esta\s+)?(?:disposicion|distribucion)(?:\s+de\s+(?:las\s+)?ventanas)?(?:\s+(?:como|llamada)\s+(\w[\w\s]{0,30}))?$"), "window_layout", "name", 0.93, {"action": "save"}),
+    (re.compile(r"\b(?:restaura|recupera|carga)\s+(?:la\s+|mi\s+)?(?:disposicion|distribucion)(?:\s+de\s+(?:las\s+)?ventanas)?(?:\s+(?:llamada\s+)?(\w[\w\s]{0,30}))?$"), "window_layout", "name", 0.93, {"action": "restore"}),
+    (re.compile(r"\bque\s+(?:aplicaciones|programas)\s+(?:tengo\s+)?instalad[ao]s\b|\blista\s+(?:las\s+)?aplicaciones\s+instaladas\b"), "apps_installed", "", 0.93),
+    (re.compile(r"\bque\s+servicios\s+(?:estan|hay)\s+(?:activos|en\s+marcha|corriendo|ejecutandose)\b|\blista\s+los\s+servicios\b"), "services_list", "", 0.93, {"status": "running"}),
+    (re.compile(r"\bque\s+(?:programas|aplicaciones)\s+(?:arrancan|se\s+inician|inician)\s+con\s+windows\b|\bprogramas\s+de\s+inicio\b"), "startup_apps", "", 0.93),
+    (re.compile(r"\berrores\s+(?:recientes\s+)?del\s+sistema\b|\bregistro\s+de\s+eventos\b|\bque\s+errores\s+(?:hay|ha\s+habido)\b"), "event_log", "", 0.92),
+    (re.compile(r"\bespacio\s+(?:libre\s+)?en\s+(?:el\s+|los\s+)?discos?\b|\bcuanto\s+(?:espacio|disco)\s+(?:me\s+)?queda\b|\buso\s+del?\s+disco\b"), "disk_usage", "", 0.93),
+    (re.compile(r"\b(?:que|cuales)\s+(?:programas|procesos)\s+(?:usan|estan\s+usando)\s+(?:la\s+red|internet)\b|\bconexiones\s+de\s+red\b"), "network_connections", "", 0.93),
+    (re.compile(r"\bdispositivos\s+de\s+(?:audio|sonido)\b|\bque\s+(?:altavoces|microfonos)\s+(?:tengo|hay)\b"), "audio_devices", "", 0.93),
+    (re.compile(r"\b(?:que|cuales)\s+(?:repositorios|repos|proyectos)\s+tienen\s+cambios\b|\bestado\s+de\s+(?:mis|los)\s+(?:repositorios|repos)\b"), "repos_status", "", 0.94),
+    (re.compile(r"\b(?:deshaz|revierte)\s+(?:la\s+)?(?:organizacion|ordenacion)\s+de\s+(?:la\s+carpeta\s+(?:de\s+)?)?(descargas|documentos|escritorio|imagenes)\b"), "directory_organize", "path", 0.93, {"undo": True}),
+    (re.compile(r"\b(?:ordena|organiza)\s+(?:la\s+carpeta\s+(?:de\s+)?|mis\s+|las\s+)?(descargas|documentos|escritorio|imagenes)\b"), "directory_organize", "path", 0.93),
+    # Computer use and browser by structure (anything richer goes to the planner)
+    (re.compile(r"^\s*(?:que\s+(?:botones|controles)\s+(?:hay|tiene)\s+(?:en\s+)?|inspecciona\s+(?:la\s+ventana\s+de\s+)?)(\w[\w\s]{0,40})$"), "ui_inspect", "target", 0.92),
+    (re.compile(r"^\s*(?:pulsa|haz\s+clic\s+en|clica(?:\s+en)?|presiona)\s+(?:el\s+boton\s+)?(.+?)\s+en\s+(?:la\s+ventana\s+de\s+)?(\w[\w\s]{0,40})$"), "ui_click", "name,target", 0.92),
+    (re.compile(r"^\s*(?:lee(?:me)?|que\s+pone\s+en)\s+la\s+ventana\s+de\s+(\w[\w\s]{0,40})$"), "ui_read", "target", 0.92),
+    (re.compile(r"^\s*(?:lee(?:me)?|resume)\s+(?:la\s+)?pagina(?:\s+actual|\s+web)?\s*$|^\s*que\s+pone\s+en\s+la\s+pagina\s*$"), "browser_read", "", 0.93, {"what": "text"}),
+    (re.compile(r"\bque\s+pestanas\s+(?:hay|tengo)\b|\blista\s+las\s+pestanas\b"), "browser_tabs", "", 0.93, {"action": "list"}),
     # Workspace / system control (before the generic "abre X")
     (re.compile(r"\b(?:arranca|inicia|prepara|levanta|enciende|pon en marcha|start)\s+" + _ENTORNO), "workspace", "", 0.95, {"action": "start"}),
     (re.compile(r"\b(?:apaga|cierra|para|deten|detén|shut down)\s+" + _ENTORNO), "workspace", "", 0.95, {"action": "stop"}),
@@ -198,6 +277,25 @@ class FastCommandClassifier:
 
     def match(self, text: str) -> FastCommandMatch | None:
         raw = (text or "").strip()
+        delegated = _DELEGATE.match(normalize(raw))
+        if delegated is not None:  # first: the request itself may mention files, URLs or numbers
+            cue = re.search(r"\bque\s+", raw, flags=re.IGNORECASE)
+            return FastCommandMatch(
+                name="delegate",
+                arguments={"agent": delegated.group(1).replace(" code", "").replace("hermes agent", "hermes_agent").replace(" ", ""),
+                           "request": raw[cue.end():].strip() if cue else raw},
+                confidence=0.95,
+                reason="matched deterministic pattern for delegate",
+            )
+        mode = _ROUTING_MODE.match(normalize(raw))
+        if mode is not None:
+            spoken = (mode.group(1) or "").strip()
+            return FastCommandMatch(
+                name="routing_mode",
+                arguments={"mode": SPOKEN_MODES.get(spoken, "")},
+                confidence=0.95,
+                reason="matched deterministic pattern for routing_mode",
+            )
         url = _URL_COMMAND.search(raw)
         if url is not None:
             return FastCommandMatch(
@@ -214,19 +312,55 @@ class FastCommandClassifier:
                 confidence=0.92,
                 reason="matched deterministic pattern for file",
             )
+        # Arithmetic is read from the raw text (normalize drops "%") and only when the whole
+        # utterance is a calculation, so a model never has to produce a number.
+        if parse_arithmetic(raw) is not None:
+            return FastCommandMatch(
+                name="calculate",
+                arguments={"expression": raw},
+                confidence=0.97,
+                reason="matched deterministic pattern for calculate",
+            )
+        remembered = _REMEMBER.match(normalize(raw))
+        if remembered is not None:
+            # The fact keeps the speaker's own spelling; only the cue is matched on folded text.
+            fact = re.sub(r"^\W*(?:jarvis\W+)?recuerda\s+que\s+", "", raw, flags=re.IGNORECASE).strip()
+            return FastCommandMatch(
+                name="remember",
+                arguments={"fact": fact or remembered.group(1)},
+                confidence=0.95,
+                reason="matched deterministic pattern for remember",
+            )
+        browse = _BROWSE.match(raw)
+        if browse is not None:
+            url = browse.group(1).rstrip(".,")
+            return FastCommandMatch(name="browser_open", arguments={"url": url if "://" in url else f"https://{url}"},
+                                    confidence=0.93, reason="matched deterministic pattern for browser_open")
         normalized = normalize(raw)
         if not normalized:
             return None
+        # A schedule in front of an order Jarvis already knows («cada día a las 9 abre spotify») becomes an automation.
+        scheduled = parse_automation(raw, lambda order: self._pattern(order, anchored=True))
+        if scheduled is not None:
+            return FastCommandMatch(name="automation_create", arguments=scheduled, confidence=0.93,
+                                    reason="matched deterministic pattern for automation_create")
+        return self._pattern(normalized)
+
+    def _pattern(self, normalized: str, *, anchored: bool = False) -> FastCommandMatch | None:
+        """First entry of ``_COMMAND_PATTERNS`` that matches; *anchored* demands the order starts the text."""
         for pattern, tool, argument_key, confidence, *rest in _COMMAND_PATTERNS:
-            match = pattern.search(normalized)
+            match = pattern.match(normalized) if anchored else pattern.search(normalized)
             if match is None:
                 continue
-            arguments: dict[str, str] = dict(rest[0]) if rest else {}
-            if argument_key:
-                arguments[argument_key] = (match.group(1) or "").strip() if match.groups() else ""
+            arguments: dict[str, Any] = dict(rest[0]) if rest else {}
+            # "a,b" names one argument per capture group; a repeated name takes whichever group matched.
+            for index, key in enumerate(argument_key.split(",") if argument_key else [], 1):
+                value = (match.group(index) or "").strip() if index <= len(match.groups()) else ""
+                if value or key not in arguments:
+                    arguments[key] = _SPOKEN_VALUES.get(key, {}).get(value, value)
             return FastCommandMatch(
                 name=tool,
-                arguments=arguments,
+                arguments={key: value for key, value in arguments.items() if value != ""} if "," in argument_key else arguments,
                 confidence=confidence,
                 reason=f"matched deterministic pattern for {tool}",
             )
@@ -257,8 +391,8 @@ class Router:
     # Multi-action or referential desktop requests go to the desktop planner
     # (the TurnManager falls back to the model when no planner is wired).
     DESKTOP_MULTI = re.compile(
-        r"\b(?:abre|abrir|cierra|arranca|inicia|reinicia|ejecuta|lanza|mueve|borra|crea|busca|minimiza|maximiza|pon)\b"
-        r".*\sy\s+(?:luego\s+|despues\s+)?(?:abre|abrir|cierra|arranca|inicia|reinicia|ejecuta|lanza|mueve|borra|crea|busca|minimiza|maximiza|pon)\b"
+        r"\b(?:abre|abrir|cierra|arranca|inicia|reinicia|ejecuta|lanza|mueve|borra|crea|busca|minimiza|maximiza|pon|sube|baja)\b"
+        r".*\sy\s+(?:luego\s+|despues\s+)?(?:abre|abrir|cierra|arranca|inicia|reinicia|ejecuta|lanza|mueve|borra|crea|busca|minimiza|maximiza|pon|sube|baja)\b"
     )
     DESKTOP_REFERENCE = re.compile(
         r"\b(?:abre|cierra|reinicia)\b.*\b(?:proyecto|carpeta)\b.*\b(?:estaba|trabajando|ultimo|ese|eso|anterior)\b"
@@ -271,12 +405,21 @@ class Router:
         r"\b(?:borra|borrar|elimina|eliminar|suprime)\b.*\b(?:archivo|fichero|carpeta|directorio|proyecto)\b"
     )
 
+    # «ejecuta git status en jarvis» alone reached the chat model, which can only say it cannot; the planner
+    # owns run_command and its risk gate.
+    DESKTOP_RUN = re.compile(
+        r"\b(?:ejecuta|ejecutar|lanza|lanzar|corre|correr|run)\s+(?:el\s+comando\s+)?"
+        r"(?:git|npm|pnpm|yarn|npx|node|python|py|pytest|pip|uv|dotnet|cargo|make|docker|ollama|tsc|ruff|mypy"
+        r"|(?:los\s+|las\s+)?(?:tests|test|pruebas))\b"
+    )
+
     async def route(self, text: str, context: TurnContext) -> RouteDecision:
         normalized_text = normalize(text)
         if (
             self.DESKTOP_MULTI.search(normalized_text)
             or self.DESKTOP_REFERENCE.search(normalized_text)
             or self.DESKTOP_DESTRUCTIVE.search(normalized_text)
+            or self.DESKTOP_RUN.search(normalized_text)
         ):
             return RouteDecision(route="desktop", confidence=0.8, reason="multi-step or referential desktop request")
         command = self._classifier.match(text)

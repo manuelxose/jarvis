@@ -1,0 +1,206 @@
+{
+ "date": "2026-12-11",
+ "runs": 2,
+ "candidates": {
+  "qwen3.5-2b-gpu": {
+   "model": "qwen3.5:2b",
+   "ttft_p50_ms": 143.5,
+   "results": {
+    "charla": {
+     "ttft_ms": [
+      209,
+      69
+     ],
+     "total_ms": [
+      1167,
+      2007
+     ],
+     "answer": "Todo sigue funcionando como antes de la tormenta. La casa tiene vida propia ahora y, si hay algo que se les antoja, yo tengo las herramientas para adaptarme a él sin importar lo difícil sea. Todo parece estar bajo control; incluso si alguien quiere ir más rápido o se siente incomodo, siempre habrá una forma de hacerlo. ¿Cuál es su intención hoy?"
+    },
+    "razonamiento": {
+     "ttft_ms": [
+      271,
+      78
+     ],
+     "total_ms": [
+      1794,
+      1324
+     ],
+     "answer": "Siempre, señor. 8:30 AM, no más ni menos. Tengo otra reunión del día para las 6:30 PM y un viaje de negocios por el 12:30."
+    },
+    "ingenio": {
+     "ttft_ms": [
+      358,
+      68
+     ],
+     "total_ms": [
+      1076,
+      773
+     ],
+     "answer": "Una decisión audaz, señor. Le sugeriría guardar una copia antes, por si la audacia no bastara."
+    },
+    "contexto": {
+     "ttft_ms": [
+      347,
+      75
+     ],
+     "total_ms": [
+      2300,
+      1785
+     ],
+     "answer": "Analizo el código, veo los parámetros de entrada del bot, calculo la probabilidad de sobreajuste y reviso las métricas de rendimiento en tiempo real mientras opera para detectar anomalías antes que cualquier error humano pueda causar daño. La seguridad es mi prioridad absoluta, señor."
+    }
+   }
+  },
+  "qwen3.5-4b-gpu": {
+   "model": "qwen3.5:4b",
+   "ttft_p50_ms": 321.0,
+   "results": {
+    "charla": {
+     "ttft_ms": [
+      508,
+      134
+     ],
+     "total_ms": [
+      1251,
+      2354
+     ],
+     "answer": "Todo está en perfectas condiciones, señor; el sistema es estable y silencioso. Solo le ruego que no subestime la complejidad de lo que parece sencillo, usted tiene una tendencia a simplificar demasiado los planes."
+    },
+    "razonamiento": {
+     "ttft_ms": [
+      715,
+      116
+     ],
+     "total_ms": [
+      2179,
+      2754
+     ],
+     "answer": "Termina a las once en punto. Son dos horas y media consecutivas; una carga considerable para el ritmo, pero suelta un respiro digno si le da tiempo a beber algo frío antes de la tercera cita."
+    },
+    "ingenio": {
+     "ttft_ms": [
+      895,
+      120
+     ],
+     "total_ms": [
+      3756,
+      1709
+     ],
+     "answer": "Una decisión audaz que merece una copia de seguridad antes de proceder, por si la velocidad del cambio no es suficiente para evitar errores."
+    },
+    "contexto": {
+     "ttft_ms": [
+      900,
+      130
+     ],
+     "total_ms": [
+      5813,
+      5082
+     ],
+     "answer": "Krypt presenta un riesgo técnico inicial considerable, estimado en la probabilidad de fallos de sincronización entre nodos críticos del mercado global. Mi sugerencia sería implementar una capa de validación criptográfica que compare cada transacción contra registros históricos de latencia extrema para evitar decisiones basadas en retardo de datos."
+    }
+   }
+  },
+  "qwen3.5-4b-cpu": {
+   "model": "qwen3.5:4b",
+   "ttft_p50_ms": 5034.0,
+   "results": {
+    "charla": {
+     "ttft_ms": [
+      9857,
+      208
+     ],
+     "total_ms": [
+      15684,
+      2976
+     ],
+     "answer": "Todo es estable y en orden, señor.\nEl reloj avanza sin detenerse y las alarmas duermen tranquilas."
+    },
+    "razonamiento": {
+     "ttft_ms": [
+      9983,
+      205
+     ],
+     "total_ms": [
+      12232,
+      3085
+     ],
+     "answer": "Termina exactamente a las once en quince, señor. Tres cuartos de horas más allá de la novena hora treinta y cinco."
+    },
+    "ingenio": {
+     "ttft_ms": [
+      9895,
+      211
+     ],
+     "total_ms": [
+      15935,
+      6116
+     ],
+     "answer": "Una decisión temeraria para un sábado por la tarde, señor. Un cambio tan radical merece una copia intacta antes de que el fin de semana se convierta en un desastre; si su sistema falla cuando más lo necesita, la audacia no bastará para repararlo."
+    },
+    "contexto": {
+     "ttft_ms": [
+      9950,
+      204
+     ],
+     "total_ms": [
+      15530,
+      7406
+     ],
+     "answer": "La latencia y la integridad del canal de conexión a los mercados serán su primera preocupación técnica, señor. Una retraso de milésimas de segundo en las órdenes o una interrupción en el flujo de datos podría costarle más dinero de lo que invierte en sus servidores, y eso es algo que nunca subestimaríamos."
+    }
+   }
+  },
+  "gemma3-4b-gpu": {
+   "model": "gemma3:4b",
+   "ttft_p50_ms": 342.5,
+   "results": {
+    "charla": {
+     "ttft_ms": [
+      398,
+      177
+     ],
+     "total_ms": [
+      841,
+      673
+     ],
+     "answer": "Todo está en orden, señor."
+    },
+    "razonamiento": {
+     "ttft_ms": [
+      710,
+      157
+     ],
+     "total_ms": [
+      1351,
+      775
+     ],
+     "answer": "La primera reunión finalizará a las 10:15, señor."
+    },
+    "ingenio": {
+     "ttft_ms": [
+      584,
+      287
+     ],
+     "total_ms": [
+      3204,
+      1911
+     ],
+     "answer": "«Una decisión audaz, señor. Le sugeriría guardar una copia antes, por si la audacia no bastara.»"
+    },
+    "contexto": {
+     "ttft_ms": [
+      1107,
+      184
+     ],
+     "total_ms": [
+      4782,
+      3247
+     ],
+     "answer": "«La volatilidad del mercado financiero presenta riesgos inherentes, señor. Vigilaría inicialmente las posibles vulnerabilidades en la gestión de riesgos, especialmente en la ejecución de órdenes y la gestión de errores.»"
+    }
+   }
+  }
+ }
+}

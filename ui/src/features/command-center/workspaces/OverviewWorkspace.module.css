@@ -211,3 +211,6 @@
 @media (prefers-reduced-motion: reduce) {
   .bus i::after { display: none; }
 }
+
+/* Standby: the bus holds still (each step redraws the whole window). */
+:global(:root[data-standby]) .bus i::after { animation-play-state: paused; }

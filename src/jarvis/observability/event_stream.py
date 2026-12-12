@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from jarvis.config import ROUTING_MODES
 from jarvis.observability.event_hub import VERSION, EventHub, hub, validate
 
 logger = logging.getLogger("jarvis.events.stream")
@@ -38,6 +39,12 @@ MAX_REQUEST_BYTES = 8192
 REQUEST_TIMEOUT_SECONDS = 5.0
 MAX_CONTROL_BODY_BYTES = 128
 MAX_CLIENTS = 64
+TASK_ACTIONS = ("task.approve", "task.cancel", "task.pause", "task.resume")
+SESSION_ACTIONS = ("activate", "sleep", "emergency.stop", "emergency.resume", "automations.pause", "automations.resume")
+AUTOMATION_ACTIONS = ("automation.pause", "automation.resume", "automation.run", "automation.delete")
+MAX_REMOTE_BODY_BYTES = 16384
+APPROVAL_ACTIONS = ("approval.approve", "approval.decline")  # answer a pending confirmation, by its one-use id
+_TASK_ID = re.compile(r"[0-9a-f]{12}")  # task ids and approval ids alike
 _ORIGIN_ALLOWED = re.compile(r"^http://(localhost|127\.0\.0\.1)(:\d{1,5})?$")
 _REASONS = {400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed", 503: "Service Unavailable"}
 
@@ -149,8 +156,9 @@ async def serve_events(
     keepalive_seconds: float = 15.0,
     queue_size: int = 256,
     static_dir: Optional[Path] = None,
-    on_action: Optional[Callable[[str], Awaitable[None]]] = None,
+    on_action: Optional[Callable[..., Awaitable[None]]] = None,
     snapshot: Optional[Callable[[], Optional[dict[str, Any]]]] = None,
+    on_remote: Optional[Callable[[Any], Awaitable[dict[str, Any]]]] = None,
 ) -> asyncio.AbstractServer:
     """Start the SSE server. Read the bound port from ``server.sockets[0].getsockname()[1]``.
 
@@ -162,6 +170,27 @@ async def serve_events(
     expected = token.encode("utf-8")
     bound_port = port
     clients = asyncio.Semaphore(MAX_CLIENTS)
+
+    async def remote(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, headers: dict[str, str]) -> None:
+        """POST /remote: a paired device's signed tool call. No UI token: the signature in the body is the credential."""
+        length = headers.get("content-length", "")
+        if (on_remote is None or headers.get("content-type") != "application/json" or "transfer-encoding" in headers
+                or not length.isascii() or not length.isdecimal() or not 0 < int(length) <= MAX_REMOTE_BODY_BYTES):
+            await _respond(writer, 400 if on_remote is not None else 404)
+            return
+        try:
+            request = json.loads((await asyncio.wait_for(reader.readexactly(int(length)), REQUEST_TIMEOUT_SECONDS)).decode("utf-8"))
+            reply = await asyncio.wait_for(on_remote(request), 60)
+        except (asyncio.TimeoutError, asyncio.IncompleteReadError, UnicodeError, ValueError):
+            await _respond(writer, 400)
+            return
+        body = json.dumps(reply, ensure_ascii=False, default=str).encode("utf-8")
+        head = f"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        try:
+            writer.write(head.encode("ascii") + body)
+            await asyncio.wait_for(writer.drain(), REQUEST_TIMEOUT_SECONDS)
+        except (ConnectionError, asyncio.TimeoutError):
+            pass
 
     async def control(reader: asyncio.StreamReader, writer: asyncio.StreamWriter, target: str, headers: dict[str, str]) -> None:
         def deny(reason: str) -> None:
@@ -207,13 +236,24 @@ async def serve_events(
             deny("invalid json")
             await _respond_control(writer, 400, "invalid request")
             return
-        if not isinstance(data, dict) or set(data) != {"action"} or data["action"] not in ("activate", "sleep"):
+        session_action = isinstance(data, dict) and set(data) == {"action"} and data["action"] in SESSION_ACTIONS
+        automation_action = (isinstance(data, dict) and set(data) == {"action", "automation_id"} and data["action"] in AUTOMATION_ACTIONS
+                             and isinstance(data["automation_id"], str) and _TASK_ID.fullmatch(data["automation_id"]) is not None)
+        task_action = (isinstance(data, dict) and set(data) == {"action", "task_id"} and data["action"] in TASK_ACTIONS
+                       and isinstance(data["task_id"], str) and _TASK_ID.fullmatch(data["task_id"]) is not None)
+        mode_action = (isinstance(data, dict) and set(data) == {"action", "mode"} and data["action"] == "routing.mode"
+                       and isinstance(data["mode"], str) and data["mode"] in ROUTING_MODES)
+        approval_action = (isinstance(data, dict) and set(data) == {"action", "approval_id"} and data["action"] in APPROVAL_ACTIONS
+                           and isinstance(data["approval_id"], str) and _TASK_ID.fullmatch(data["approval_id"]) is not None)
+        if not (session_action or task_action or mode_action or approval_action or automation_action):
             deny("unsupported action")
             await _respond_control(writer, 400, "invalid request")
             return
         action = data["action"]
         try:
-            await asyncio.wait_for(on_action(action), REQUEST_TIMEOUT_SECONDS)
+            argument = (data["task_id"] if task_action else data["mode"] if mode_action
+                        else data["approval_id"] if approval_action else data["automation_id"] if automation_action else None)
+            await asyncio.wait_for(on_action(action) if argument is None else on_action(action, argument), REQUEST_TIMEOUT_SECONDS)
         except asyncio.TimeoutError:
             deny("dispatch timeout")
             await _respond_control(writer, 504, "dispatch timeout")
@@ -319,6 +359,12 @@ async def serve_events(
             if target.split("?", 1)[0] == "/control":
                 if method == "POST":
                     await control(reader, writer, target, headers)
+                else:
+                    await _respond(writer, 405)
+                return
+            if target == "/remote":
+                if method == "POST":
+                    await remote(reader, writer, headers)
                 else:
                     await _respond(writer, 405)
                 return

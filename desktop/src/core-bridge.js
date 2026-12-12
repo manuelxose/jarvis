@@ -11,6 +11,13 @@ const DISCOVERY_MAX_BYTES = 4096;
 const FRAME_MAX_BYTES = 64 * 1024;
 const TOKEN_MAX = 256;
 const ACTIONS = ['activate', 'sleep'];
+const TASK_ACTIONS = ['approve', 'cancel', 'pause', 'resume'];
+const TASK_ID = /^[0-9a-f]{12}$/;
+// Control plane: the emergency stop and automation control (jarvis.observability.event_stream SESSION_ACTIONS / AUTOMATION_ACTIONS).
+const PLANE_ACTIONS = ['emergency.stop', 'emergency.resume', 'automations.pause', 'automations.resume'];
+const AUTOMATION_ACTIONS = ['automation.pause', 'automation.resume', 'automation.run', 'automation.delete'];
+// The Core's routing modes (jarvis.config.ROUTING_MODES); the Core checks them again.
+const ROUTING_MODES = ['automatic', 'offline', 'local_preferred', 'max_intelligence', 'min_latency', 'min_cost', 'development'];
 const STOP_COMMAND = 'quit'; // control-socket line; reachable only via stopCore()
 const RETAIN_MAX = 512;
 const URL_RE = /^http:\/\/127\.0\.0\.1:(\d{1,5})\/events$/;
@@ -359,9 +366,35 @@ function createCoreBridge(options = {}) {
     },
     control(action) {
       if (typeof action !== 'string' || !ACTIONS.includes(action)) return Promise.reject(new BridgeError('invalid-action', 'unsupported control action'));
+      return this.post({ action });
+    },
+    task(action, taskId) {
+      if (!TASK_ACTIONS.includes(action) || typeof taskId !== 'string' || !TASK_ID.test(taskId)) {
+        return Promise.reject(new BridgeError('invalid-action', 'unsupported task action'));
+      }
+      return this.post({ action: `task.${action}`, task_id: taskId });
+    },
+    approval(action, approvalId) {
+      if (!['approve', 'decline'].includes(action) || typeof approvalId !== 'string' || !TASK_ID.test(approvalId)) {
+        return Promise.reject(new BridgeError('invalid-action', 'unsupported approval action'));
+      }
+      return this.post({ action: `approval.${action}`, approval_id: approvalId });
+    },
+    plane(action, automationId) {
+      if (PLANE_ACTIONS.includes(action) && automationId === undefined) return this.post({ action });
+      if (AUTOMATION_ACTIONS.includes(action) && typeof automationId === 'string' && TASK_ID.test(automationId)) {
+        return this.post({ action, automation_id: automationId });
+      }
+      return Promise.reject(new BridgeError('invalid-action', 'unsupported control-plane action'));
+    },
+    routingMode(mode) {
+      if (!ROUTING_MODES.includes(mode)) return Promise.reject(new BridgeError('invalid-action', 'unsupported routing mode'));
+      return this.post({ action: 'routing.mode', mode });
+    },
+    post(payload) {
       if (stopped || state !== 'connected' || !info) return Promise.reject(new BridgeError('not-connected', 'Jarvis Core is not connected'));
       const target = info;
-      const body = JSON.stringify({ action });
+      const body = JSON.stringify(payload);
       return new Promise((resolve, reject) => {
         let settled = false;
         const finish = (fn, value) => {
@@ -406,4 +439,4 @@ function createCoreBridge(options = {}) {
   };
 }
 
-module.exports = { createCoreBridge, BridgeError, PROTOCOL };
+module.exports = { createCoreBridge, BridgeError, PROTOCOL, ROUTING_MODES };

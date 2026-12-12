@@ -132,5 +132,6 @@ test('sleep confirmation dispatches once; disconnected stream disables controls'
   await expect(page.getByTestId('connection-status')).toContainText('Disconnected — Jarvis Core not running', { timeout: 10000 })
   await expect(page.getByRole('button', { name: 'Activate', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Sleep', exact: true })).toBeDisabled()
-  expect(consoleErrors.filter(message => !message.includes('Failed to load resource: net::ERR_CONNECTION_REFUSED'))).toEqual([])
+  // The killed server refuses (Linux) or resets (Windows) the connection: both mean it is gone.
+  expect(consoleErrors.filter(message => !/Failed to load resource: net::ERR_CONNECTION_(REFUSED|RESET)/.test(message))).toEqual([])
 })

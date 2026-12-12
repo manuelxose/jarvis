@@ -39,6 +39,9 @@ export function useAssemble(ref: RefObject<HTMLElement | null>, selector = '[dat
   }, [ref, selector, key])
 }
 
+// Standby (useJarvisEvents): a readout that changes every sample is written at once, so GSAP's ticker can sleep.
+const standby = () => document.documentElement.hasAttribute('data-standby')
+
 /** Writes a readout as if it were being decoded. The element's text belongs to this function, not to React. */
 export function decode(el: HTMLElement | null, text: string) {
   if (!el) return
@@ -46,7 +49,7 @@ export function decode(el: HTMLElement | null, text: string) {
   gsap.killTweensOf(el)
   // A number that only ticks is just written: decoding every sample kept the window repainting.
   const shape = (s: string) => s.replace(/\d/g, '0')
-  if (off || shape(el.textContent ?? '') === shape(text)) { el.textContent = text; return }
+  if (off || standby() || shape(el.textContent ?? '') === shape(text)) { el.textContent = text; return }
   gsap.to(el, { duration: 0.7 / speed, ease: 'none', scrambleText: { text, chars: 'upperCase', speed: 0.5 } })
 }
 
@@ -55,7 +58,7 @@ export function sweep(el: Element | null, attribute: string, value: number) {
   if (!el) return
   const { off, speed } = motion()
   gsap.killTweensOf(el)
-  if (off) el.setAttribute(attribute, String(value))
+  if (off || standby()) el.setAttribute(attribute, String(value))
   else gsap.to(el, { attr: { [attribute]: value }, duration: 1 / speed, ease: 'steps(12)' })
 }
 

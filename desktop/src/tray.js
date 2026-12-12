@@ -2,6 +2,7 @@
 
 const path = require('node:path')
 
+// The reactor at 32 px (scripts/build-icons.mjs), so the tray shows the same core as the taskbar.
 const TRAY_ICON = path.join(__dirname, '..', 'assets', 'tray.png')
 const ACTION_LABELS = { toggleOverlay: 'Toggle overlay', toggleCommandCenter: 'Toggle Command Center', toggleHud: 'Toggle ambient HUD', commandPalette: 'Command palette', recover: 'Recover interface' }
 
@@ -13,6 +14,8 @@ function buildTrayMenu({ mode, launchAtLogin, shortcuts = {}, shortcutStatus = {
     enabled: false,
   }))
   return [
+    // First, so it is one click away: cancels what Jarvis is doing and blocks new actions (present when the host passes it).
+    ...(actions.emergencyStop ? [{ label: 'Emergency stop (para todo)', enabled: coreState === 'connected', click: () => actions.emergencyStop() }, { type: 'separator' }] : []),
     { label: 'Open Command Center', click: () => actions.openCommandCenter() },
     { label: overlayVisible ? 'Hide overlay' : 'Show overlay', click: () => actions.toggleOverlay() },
     // Present only when the host passes the desktop-environment actions (older callers and probes do not).

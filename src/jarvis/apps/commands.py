@@ -13,7 +13,8 @@ import webbrowser
 from pathlib import Path
 from typing import Any, TextIO
 
-COMMANDS = ("daemon", "activate", "sleep", "status", "quit", "restart", "claps", "workspace", "autostart", "tools", "welcome", "startup", "ui")
+COMMANDS = ("daemon", "activate", "sleep", "status", "quit", "restart", "claps", "workspace", "autostart", "tools", "welcome", "startup", "ui",
+            "stop", "resume", "remote")
 
 
 def run(command: str, args: Any, config: Any, out: TextIO, err: TextIO) -> int:
@@ -125,6 +126,42 @@ def _activate(args: Any, config: Any, out: TextIO, err: TextIO) -> int:
 
 def _sleep(args: Any, config: Any, out: TextIO, err: TextIO) -> int:
     return _control("sleep", config, out, err)
+
+
+def _stop(args: Any, config: Any, out: TextIO, err: TextIO) -> int:
+    """Emergency stop: cancel everything Jarvis is doing and block new actions until `jarvis resume`."""
+    return _control("stop", config, out, err)
+
+
+def _resume(args: Any, config: Any, out: TextIO, err: TextIO) -> int:
+    return _control("resume", config, out, err)
+
+
+def _remote(args: Any, config: Any, out: TextIO, err: TextIO) -> int:
+    """jarvis remote status | enable | disable | pair NAME [SCOPE...] | revoke NAME. The key of a new device is printed once."""
+    from jarvis.application.remote_access import SCOPES, RemoteAccess  # noqa: PLC0415
+    from jarvis.application.runtime import _data_dir  # noqa: PLC0415
+
+    remote = RemoteAccess(_data_dir() / "remote-devices.json")  # the daemon re-reads this file on every request
+    action, *rest = args.args or ["status"]
+    try:
+        if action == "pair" and rest:
+            _emit(out, {**remote.pair(rest[0], rest[1:] or ["read"]), "scopes": rest[1:] or ["read"],
+                        "note": "store this key on the device now; it is not shown again"})
+        elif action == "revoke" and rest:
+            _emit(out, {"revoked": remote.revoke(rest[0])})
+        elif action in ("enable", "disable"):
+            remote.set_enabled(action == "enable")
+            _emit(out, remote.snapshot())
+        elif action == "status":
+            _emit(out, remote.snapshot())
+        else:
+            err.write(f"usage: jarvis remote status | enable | disable | pair NAME [{' '.join(sorted(SCOPES))}] | revoke NAME\n")
+            return 2
+    except (ValueError, LookupError) as error:
+        err.write(f"error: {error}\n")
+        return 1
+    return 0
 
 
 def _status(args: Any, config: Any, out: TextIO, err: TextIO) -> int:

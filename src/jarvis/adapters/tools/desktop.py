@@ -12,9 +12,12 @@ validation, risk classification and file operations are tested on any OS.
 from __future__ import annotations
 
 import asyncio
+import codecs
+import collections
 import datetime
 import fnmatch
 import json
+import logging
 import os
 import re
 import shlex
@@ -32,7 +35,9 @@ from jarvis.core.contracts import TurnContext
 
 from .gateway import Risk, Tool, ToolResult
 
+logger = logging.getLogger("jarvis.tools.desktop")
 _IS_WINDOWS = sys.platform == "win32"
+COMMAND_HISTORY = 10  # run_command results kept in the desktop context for the Command Center
 _NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if _IS_WINDOWS else {}
 
 # Files whose contents are credentials: reading or writing them is HIGH risk.
@@ -167,6 +172,19 @@ def _process_names() -> dict[int, str]:
     return {p.pid: (p.info.get("name") or "") for p in psutil.process_iter(["name"])}
 
 
+def _window_process_names(windows: list[tuple[int, str, int]]) -> dict[int, str]:
+    """Executable names of the processes that own *windows* only: ~10 ms instead of a full process scan (~1 s)."""
+    import psutil  # noqa: PLC0415
+
+    names: dict[int, str] = {}
+    for pid in {pid for _, _, pid in windows}:
+        try:
+            names[pid] = psutil.Process(pid).name()
+        except psutil.Error:
+            names[pid] = ""
+    return names
+
+
 _WINDOW_ALIASES = {"vs code": "visual studio code", "vscode": "visual studio code", "visual": "visual studio code"}
 
 
@@ -176,10 +194,11 @@ def find_windows(target: str) -> list[tuple[int, str, int]]:
     wanted = _WINDOW_ALIASES.get(wanted, wanted)
     if not wanted:
         return []
-    names = _process_names()
+    windows = _windows()
+    names = _window_process_names(windows)
     return [
         (hwnd, title, pid)
-        for hwnd, title, pid in _windows()
+        for hwnd, title, pid in windows
         if wanted in _norm(title) or wanted in _norm(names.get(pid, "")).removesuffix(".exe")
     ]
 
@@ -304,8 +323,9 @@ def describe_desktop() -> ToolResult:
     """Foreground window and open applications, as a spoken summary plus raw data."""
     import win32gui  # noqa: PLC0415
 
-    names = _process_names()
-    windows = [{"title": t, "process": names.get(pid, ""), "pid": pid} for _, t, pid in _windows()]
+    open_windows = _windows()
+    names = _window_process_names(open_windows)
+    windows = [{"title": t, "process": names.get(pid, ""), "pid": pid} for _, t, pid in open_windows]
     foreground = win32gui.GetWindowText(win32gui.GetForegroundWindow())
     apps = sorted({w["process"].removesuffix(".exe") for w in windows if w["process"]})
     return ToolResult(f"En primer plano: {foreground or 'nada'}. Abiertas: {', '.join(apps[:8])}.", {"foreground": foreground, "windows": windows})
@@ -607,6 +627,8 @@ _DESTRUCTIVE = re.compile(
     r"invoke-expression|\biex\b|curl .*\|\s*(sh|bash|iex)|runas|sudo)",
     re.IGNORECASE,
 )
+# Leaves the machine, or runs code that is not the project's own: inline code, npx, installs by name (HIGH).
+_OUTSIDE_PROJECT = re.compile(r"^(git (\S+ )*push\b|(python|py|node) (-c|-e|--eval|-p)\b|npx\b|pip install\b)", re.IGNORECASE)
 
 
 def command_risk(argv: list[str]) -> Risk:
@@ -622,6 +644,8 @@ def command_risk(argv: list[str]) -> Risk:
     if program not in _DEV_PROGRAMS:
         return Risk.HIGH_RISK
     normalized = " ".join([program, *argv[1:]])
+    if _OUTSIDE_PROJECT.match(normalized):
+        return Risk.HIGH_RISK
     return Risk.READ_ONLY if _READ_ONLY.match(normalized) else Risk.MEDIUM
 
 
@@ -659,33 +683,116 @@ class RunCommandTool(_FileTool):
         argv, cwd = _argv(arguments["command"]), self._cwd(arguments)
         if not cwd.is_dir():
             return ToolResult(f"No existe la carpeta {cwd}.", ok=False)
-        resolved = shutil.which(argv[0]) or argv[0]
+        resolved = _program(argv[0])
+        # A .cmd shim (npm, npx, yarn, tsc) runs through cmd.exe, which would interpret these in an argument.
+        if resolved.lower().endswith((".cmd", ".bat")) and any(re.search(r'[&|<>^%!"\r\n]', a) for a in argv[1:]):
+            return ToolResult("Ese comando lleva caracteres que la consola de Windows interpretaría; no lo ejecuto.", ok=False)
         process = await asyncio.create_subprocess_exec(
             resolved, *argv[1:], cwd=str(cwd), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT, **_NO_WINDOW
         )
         timeout = float(arguments.get("timeout_seconds") or 300)
+        live = _LiveOutput(" ".join(argv), str(cwd))
         try:
-            output, _ = await asyncio.wait_for(self._communicate(process, context), timeout)
+            lines = await asyncio.wait_for(self._read(process, context, live), timeout)
         except (asyncio.TimeoutError, asyncio.CancelledError):
             await asyncio.to_thread(_kill_tree, process.pid)
+            live.finish(None)
             raise
-        text = output.decode("utf-8", errors="replace")
-        tail = "\n".join(text.strip().splitlines()[-40:])
+        live.finish(process.returncode)
+        tail = "\n".join("\n".join(lines).strip().splitlines()[-40:])
         record = {"argv": argv, "cwd": str(cwd), "exit_code": process.returncode, "tail": tail[-4000:]}
-        self.memory.remember(last_command=record, last_project=str(cwd))
+        history = [{**record, "at": round(time.time(), 3)}, *(self.memory.get("commands") or [])][:COMMAND_HISTORY]
+        self.memory.remember(last_command=record, commands=history, last_project=str(cwd))
         ok = process.returncode == 0
         say = "Comando completado." if ok else f"El comando ha fallado con código {process.returncode}."
         return ToolResult(say, record, ok=ok)
 
     @staticmethod
-    async def _communicate(process: asyncio.subprocess.Process, context: TurnContext) -> tuple[bytes, bytes]:
-        task = asyncio.ensure_future(process.communicate())
-        while not task.done():
+    async def _read(process: asyncio.subprocess.Process, context: TurnContext, live: "_LiveOutput") -> list[str]:
+        """Read the output as it comes, handing lines to *live*; only the last lines are kept (it can be huge)."""
+        assert process.stdout is not None
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        kept: collections.deque[str] = collections.deque(maxlen=200)
+        partial = ""
+        while True:
             if context.cancellation.cancelled:  # explicit "cancel the operation"
-                task.cancel()
                 raise asyncio.CancelledError
-            await asyncio.wait({task}, timeout=0.2)
-        return task.result()
+            try:  # a timed-out read consumes nothing: the bytes wait in the stream buffer
+                chunk = await asyncio.wait_for(process.stdout.read(65536), 0.2)
+            except asyncio.TimeoutError:
+                live.flush_if_due()
+                continue
+            if not chunk:
+                break
+            *complete, partial = (partial + decoder.decode(chunk)).replace("\r\n", "\n").split("\n")
+            kept.extend(complete)
+            live.add(complete)
+        rest = partial + decoder.decode(b"", final=True)
+        if rest:
+            kept.append(rest)
+            live.add([rest])
+        await process.wait()
+        return list(kept)
+
+
+class _LiveOutput:
+    """Publishes a running command's output for the Command Center (command.output), in batches.
+
+    Lines that look like a credential are hidden before they leave the tool; long lines are cut. The event stays out
+    of the JSONL log (apps/daemon.py).
+    """
+
+    BATCH_SECONDS = 0.5
+    BATCH_LINES = 50
+    LINE_CHARS = 400
+
+    def __init__(self, command: str, cwd: str) -> None:
+        from jarvis.adapters.memory.store import looks_secret  # noqa: PLC0415
+        from jarvis.observability.event_hub import hub  # noqa: PLC0415
+
+        self._looks_secret, self._publish = looks_secret, hub.publish
+        self.run_id = os.urandom(6).hex()
+        self._fields = {"run_id": self.run_id, "command": command[:300], "cwd": cwd[:300]}
+        self._batch: list[str] = []
+        self._sent_at = time.monotonic()
+        self._send([], done=False, exit_code=None)
+
+    def add(self, lines: list[str]) -> None:
+        for line in lines:
+            line = "[oculto: parece una credencial]" if self._looks_secret(line) else line
+            self._batch.append(line if len(line) <= self.LINE_CHARS else line[: self.LINE_CHARS - 1] + "…")
+            if len(self._batch) >= self.BATCH_LINES:
+                self._flush()
+        self.flush_if_due()
+
+    def flush_if_due(self) -> None:
+        if self._batch and time.monotonic() - self._sent_at >= self.BATCH_SECONDS:
+            self._flush()
+
+    def finish(self, exit_code: Optional[int]) -> None:
+        batch, self._batch = self._batch, []
+        self._send(batch, done=True, exit_code=exit_code)
+
+    def _flush(self) -> None:
+        batch, self._batch = self._batch, []
+        self._send(batch, done=False, exit_code=None)
+
+    def _send(self, lines: list[str], *, done: bool, exit_code: Optional[int]) -> None:
+        self._sent_at = time.monotonic()
+        try:
+            self._publish("command.output", **self._fields, lines=lines, done=done, exit_code=exit_code)
+        except Exception:  # noqa: BLE001 - the window is optional; the command is not
+            logger.debug("command.output not published", exc_info=True)
+
+
+def _program(name: str) -> str:
+    """Windows: prefer npm.cmd/git.exe over an extensionless shell script of the same name (WinError 193)."""
+    if _IS_WINDOWS and not Path(name).suffix:
+        for suffix in (".exe", ".cmd", ".bat"):
+            found = shutil.which(name + suffix)
+            if found:
+                return found
+    return shutil.which(name) or name
 
 
 def _kill_tree(pid: int) -> None:

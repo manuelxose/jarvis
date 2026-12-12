@@ -410,6 +410,65 @@ test('control: allowlist, requires connected, token header, body, never touches 
   await core.stop();
 });
 
+test('task: only the four task actions with a 12-hex id reach the Core', async () => {
+  const core = await createFakeCore().start();
+  const { bridge } = harness(core);
+  bridge.start();
+  await waitFor(() => bridge.getState() === 'connected', 'connected');
+  for (const [action, id] of [['delete', '0123456789ab'], ['approve', '../x'], ['approve', '0123456789AB'], ['approve', 7], ['activate', '0123456789ab']]) {
+    await assert.rejects(bridge.task(action, id), { code: 'invalid-action' });
+  }
+  assert.equal(core.controlRequests.length, 0);
+  assert.deepEqual(await bridge.task('approve', '0123456789ab'), { status: 'accepted' });
+  assert.deepEqual(JSON.parse(core.controlRequests[0].body), { action: 'task.approve', task_id: '0123456789ab' });
+  bridge.stop();
+  await core.stop();
+});
+
+test('approval: only approve or decline with a 12-hex id reaches the Core', async () => {
+  const core = await createFakeCore().start();
+  const { bridge } = harness(core);
+  bridge.start();
+  await waitFor(() => bridge.getState() === 'connected', 'connected');
+  for (const [action, id] of [['approve-all', '0123456789ab'], ['approve', 'x'], ['decline', '0123456789AB'], ['approve', 7]]) {
+    await assert.rejects(bridge.approval(action, id), { code: 'invalid-action' });
+  }
+  assert.equal(core.controlRequests.length, 0);
+  assert.deepEqual(await bridge.approval('decline', '0123456789ab'), { status: 'accepted' });
+  assert.deepEqual(JSON.parse(core.controlRequests[0].body), { action: 'approval.decline', approval_id: '0123456789ab' });
+  bridge.stop();
+  await core.stop();
+});
+
+test('routingMode: only a known mode reaches the Core', async () => {
+  const core = await createFakeCore().start();
+  const { bridge } = harness(core);
+  bridge.start();
+  await waitFor(() => bridge.getState() === 'connected', 'connected');
+  for (const mode of ['turbo', '', 7, 'OFFLINE']) await assert.rejects(bridge.routingMode(mode), { code: 'invalid-action' });
+  assert.equal(core.controlRequests.length, 0);
+  assert.deepEqual(await bridge.routingMode('offline'), { status: 'accepted' });
+  assert.deepEqual(JSON.parse(core.controlRequests[0].body), { action: 'routing.mode', mode: 'offline' });
+  bridge.stop();
+  await core.stop();
+});
+
+test('plane: the emergency stop and automation control reach the Core only in their exact shapes', async () => {
+  const core = await createFakeCore().start();
+  const { bridge } = harness(core);
+  bridge.start();
+  await waitFor(() => bridge.getState() === 'connected', 'connected');
+  for (const bad of [['emergency.stop', '0123456789ab'], ['automation.delete'], ['automation.delete', 'nope'], ['quit'], ['automation.wipe', '0123456789ab']]) {
+    await assert.rejects(bridge.plane(...bad), { code: 'invalid-action' });
+  }
+  assert.equal(core.controlRequests.length, 0);
+  assert.deepEqual(await bridge.plane('emergency.stop'), { status: 'accepted' });
+  assert.deepEqual(await bridge.plane('automation.run', '0123456789ab'), { status: 'accepted' });
+  assert.deepEqual(core.controlRequests.map(request => JSON.parse(request.body)), [{ action: 'emergency.stop' }, { action: 'automation.run', automation_id: '0123456789ab' }]);
+  bridge.stop();
+  await core.stop();
+});
+
 test('control: 401, non-202 and timeout give typed rejections without leaking the token', async () => {
   const core = await createFakeCore().start();
   const { bridge } = harness(core);

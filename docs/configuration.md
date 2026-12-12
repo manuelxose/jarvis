@@ -27,7 +27,7 @@ from the environment variable `NAME` at load time, and secrets never appear in
 | `stt` | `provider` (`whisper` \| `sapi` \| `alibaba_qwen`), `model`, `language` (`es`), `device` (`cpu` \| `cuda`), `api_key`. |
 | `tts` | `provider` (`qwen_clone` \| `sapi` \| `alibaba_qwen` \| `local` = Coqui XTTS), `voice`, `language`, `api_key`; for `qwen_clone`: `worker_python`, `profile_dir`, `model`, `chunk_size` (4), `warmup_wait_seconds` (0: how long a reply waits for a still-loading clone before using SAPI, counted from the start of the reply; the model prepares the answer meanwhile); `profile` (`auto` \| `fast` \| `cheap` \| `quality`, default `auto`) and `routing_evidence` (operator-supplied per-provider measurements used to reorder fallback candidates — see [Operator-gated TTS routing](alibaba-qwen.md#operator-gated-tts-routing-no-measured-winner-yet) for the schema and an example; one evidence row's `usd_per_character` also feeds the cost telemetry pricing table for that provider). |
 | `alibaba` | `region` (`singapore` \| `beijing`), `workspace_id`, `stt_model`, `tts_model`. See [alibaba-qwen.md](alibaba-qwen.md). |
-| `models` | `providers`: ordered list, the first is primary; `max_daily_usd` (1.0): cloud spend cap per day. |
+| `models` | `providers`: ordered list, the first is primary, each with an optional `role`; `mode` (`automatic`): routing mode; `max_daily_usd` (1.0): cloud spend cap per day. |
 | `hermes` | `command` (default: bundled Ollama agent child), `timeout_seconds` (300), `restart_max` (3). |
 | `tools` | `allowlist` (empty = all tools), `confirmation_timeout_seconds` (30). |
 
@@ -53,6 +53,25 @@ the cost telemetry and the daily cap; without them the cap cannot count spend
 (`priced: false` in `doctor --json`). `extra_body` adds top-level request fields;
 the DeepSeek template disables reasoning, which otherwise spends the token budget
 thinking and delays the first spoken word.
+
+### Routing tiers and modes
+
+`role` puts a provider in a tier: `conversation` (default for cloud providers),
+`reasoning` (default: none) or `local` (default for `ollama`). In `automatic` mode
+a turn goes to `reasoning` only when it needs it — analysis or planning words,
+a calculation over figures said in this turn or the previous one, or a long
+request — and otherwise to `conversation`; every tier falls back to the next.
+The example config adds `deepseek-v4-pro` (thinking disabled: it answered 18 of
+20 multi-step questions against Flash's 13, with 0.2 s more to the first token).
+
+`models.mode` is the starting mode: `automatic`, `offline` (local only),
+`local_preferred`, `max_intelligence` (reasoning first for every turn),
+`min_latency`, `min_cost` or `development` (engineering questions count as
+complex). Saying «modo máxima inteligencia», «modo sin conexión»… or choosing it in
+the Command Center switches it for the next turn, without a restart; the chosen
+mode is kept in `%LOCALAPPDATA%\jarvis\routing_mode.json` and wins over the
+config. «¿En qué modo estás?» answers with the current one. Each decision is
+published as `model.route` (mode, tier, provider order, reason — never the words).
 
 ## Daemon and desktop sections
 
@@ -114,7 +133,9 @@ Run `jarvis startup` to play the whole sequence once and print its timings; see 
 a silent session), `min_free_vram_mb_for_ollama` (5000: skip the Ollama preload
 when VRAM is tight), `metrics_interval_seconds` (2: how often the interface receives CPU, memory, disk,
 network and GPU load while it is open; the GPU is read every 10 s and not on battery;
-0 = off), `events_log` (true).
+0 = off), `events_log` (true), `control_plane` (true: the unattended gateway, the automation
+scheduler, the emergency stop and remote access; see [computer-control.md](computer-control.md)),
+`emergency_hotkey` (`ctrl+alt+f12`: global emergency stop; empty = none).
 
 ### `desktop`
 
@@ -162,6 +183,7 @@ above instead.
 | `JARVIS_OLLAMA_OPTIONS` | unset | `adapters/hermes/agent_child.py` | JSON object of Ollama `options` (e.g. `{"num_gpu": 0}` for a CPU-only model) for the Hermes child; the runtime sets it from the Ollama provider's `extra_body.options` (`application/runtime.py::_hermes_env`). Malformed values are ignored. |
 | `JARVIS_TTS_VENV` | `%LOCALAPPDATA%\jarvis\venv-tts` | `scripts/setup_tts_worker.bat` | Where the isolated cloned-voice worker venv is created. Setup-time only; the runtime resolves the worker interpreter from `tts.worker_python` or the same default path via `LOCALAPPDATA` (`adapters/tts/qwen_clone.py::default_worker_python`), not from this variable. |
 | `JARVIS_VOICE_PROFILE` | `""` | `adapters/tts/qwen_worker.py` (`--profile-dir` default) | Default voice profile directory when the worker script is invoked directly rather than through `tts.profile_dir`. |
+| `JARVIS_WORKSPACE_ROOT` | `~/Documents/workspace` | `application/tasks.py::workspace_root` | Folder where «encarga a Codex que … en el proyecto X» looks for `X` when delegating a task. |
 | `JARVIS_WSL_DISTRO` | `Ubuntu` | `adapters/tools/desktop.py` | WSL distribution name used to translate WSL paths for desktop tools. |
 
 ## Diagnostics

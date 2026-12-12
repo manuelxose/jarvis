@@ -12,7 +12,19 @@ export interface JarvisCoreBridge {
   onEvent(callback: (event: JarvisEvent) => void): () => void
   /** Resolves with ok:false and a short error code; never throws. The Core token never reaches the renderer. */
   control(action: 'activate' | 'sleep'): Promise<{ ok: true } | { ok: false; error: string }>
+  /** Operator control of one Core task; the Core refuses what the agent cannot do. Optional so older fakes type-check. */
+  task?(action: TaskAction, taskId: string): Promise<{ ok: true } | { ok: false; error: string }>
+  /** Switch the model routing mode for the next turn. Optional so older fakes type-check. */
+  routingMode?(mode: string): Promise<{ ok: true } | { ok: false; error: string }>
+  approval?(action: 'approve' | 'decline', approvalId: string): Promise<{ ok: true } | { ok: false; error: string }>
+  /** Emergency stop and automation control; the automation id only for the per-automation actions. Optional so older fakes type-check. */
+  plane?(action: PlaneAction, automationId?: string): Promise<{ ok: true } | { ok: false; error: string }>
 }
+
+export type PlaneAction = 'emergency.stop' | 'emergency.resume' | 'automations.pause' | 'automations.resume'
+  | 'automation.pause' | 'automation.resume' | 'automation.run' | 'automation.delete'
+
+export type TaskAction = 'approve' | 'cancel' | 'pause' | 'resume'
 
 export interface DesktopSettings {
   launchAtLogin: boolean
@@ -44,6 +56,8 @@ export interface JarvisDesktopBridge {
   onModeChanged(callback: (mode: DesktopMode) => void): () => void
   setOverlayInteractive(interactive: boolean): void
   moveOverlayTo(x: number, y: number): void
+  /** The shell moves the companion with the cursor between 'start' and 'end'. */
+  dragOverlay?(phase: 'start' | 'end'): void
   /** Optional so older harness fakes without a Core bridge still type-check. */
   core?: JarvisCoreBridge
   /** Optional so older harness fakes still type-check. */

@@ -23,6 +23,7 @@ from jarvis.adapters.audio import EnergyVAD
 from jarvis.adapters.audio.activation import ActivationManager
 from jarvis.adapters.audio.input import MicCapture
 from jarvis.observability.core_signals import CoreSignals
+from jarvis.observability.event_hub import hub
 from jarvis.adapters.audio.output import AudioOutputQueue, make_sounddevice_render
 from jarvis.adapters.fakes import (
     EchoTTS,
@@ -56,7 +57,11 @@ from jarvis.adapters.tools.desktop import (
     gpu_free_mb,
     windows_path_for,
 )
+from jarvis.adapters.tools.browser import build_browser_tools, shared_session
+from jarvis.adapters.tools.control import EmergencyControl, EmergencyResumeTool, EmergencyStopTool, NotifyTool, ProcedureTool, ReposStatusTool
 from jarvis.adapters.tools.gateway import AuditLog, ToolGateway
+from jarvis.adapters.tools.system import build_system_tools
+from jarvis.adapters.tools.uia import build_ui_tools
 from jarvis.adapters.tools.windows import build_windows_tools, register_apps
 from jarvis.config import RuntimeConfig
 from jarvis.core.contracts import (
@@ -71,6 +76,8 @@ from jarvis.core.lifecycle import Supervisor
 from jarvis.core.state import RuntimeState
 from jarvis.observability.metrics import LatencyMetrics
 
+from .model_routing import RoutedModel
+from .procedures import ProcedureStore
 from .planner import DesktopPlanner, VoiceConfirmer
 from .routing import Router
 from .turn_manager import TurnManager, TurnResult
@@ -204,6 +211,8 @@ def build_runtime(
     fake_stt: Any = None,
     voice_clone: Any = None,
     signals: Optional[CoreSignals] = None,
+    tasks: Any = None,
+    model: Any = None,
 ) -> JarvisRuntime:
     """Compose the runtime. ``use_fakes=True`` yields a fully-healthy offline runtime.
 
@@ -216,13 +225,15 @@ def build_runtime(
     """
     if use_fakes:
         return _build_fake_runtime(config, stt=fake_stt, signals=signals)
-    return _build_real_runtime(config, voice_clone=voice_clone, signals=signals)
+    return _build_real_runtime(config, voice_clone=voice_clone, signals=signals, tasks=tasks, model=model)
 
 
-def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals: Optional[CoreSignals] = None) -> JarvisRuntime:
-    """``voice_clone``: a shared, externally managed QwenCloneTTS (daemon) or None."""
+def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals: Optional[CoreSignals] = None,
+                        tasks: Any = None, model: Any = None) -> JarvisRuntime:
+    """``voice_clone``: a shared, externally managed QwenCloneTTS (daemon) or None. ``model``: the daemon's
+    RoutedModel, so a routing mode and warm provider connections outlive a sleep; built here when omitted."""
     memory = _build_memory(config)
-    model = _build_model_chain(config)
+    model = model or _build_routed_model(config)
     hermes = HermesChildAdapter(
         list(config.hermes.command) if config.hermes.command else None,
         timeout_seconds=config.hermes.timeout_seconds,
@@ -231,7 +242,8 @@ def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals:
     )
     desktop = DesktopContext(_data_dir() / "desktop_context.json")
     workspace = build_workspace(config)
-    confirmer = VoiceConfirmer(lambda name, args: tools.describe(name, args), timeout_seconds=config.tools.confirmation_timeout_seconds)
+    confirmer = VoiceConfirmer(lambda name, args: tools.describe(name, args), timeout_seconds=config.tools.confirmation_timeout_seconds,
+                               publish=hub.publish)
     tools = _build_tools(config, confirmer=confirmer)
     _register_desktop_tools(config, tools, desktop, workspace, hermes)
     # Chunks are written in short slices, so a long SAPI sentence needs a
@@ -263,6 +275,7 @@ def _build_real_runtime(config: RuntimeConfig, voice_clone: Any = None, signals:
         agent_tools=functools.partial(tools.execute, origin="agent"),
         pricing=_model_pricing(config),
         signals=signals,
+        tasks=tasks,
     )
     turn_manager.planner = DesktopPlanner(
         model=model,
@@ -429,6 +442,17 @@ def _build_model_chain(config: RuntimeConfig) -> ModelProvider:
     return ProviderChain(providers)
 
 
+def _build_routed_model(config: RuntimeConfig, *, persist: bool = True) -> RoutedModel:
+    """The same providers as _build_model_chain, grouped by routing tier and ordered per turn by the mode.
+    ``persist=False`` (benchmarks): the config's mode only, nothing read from or written to the data dir, no events."""
+    from jarvis.observability.event_hub import hub  # noqa: PLC0415
+
+    chain = _build_model_chain(config)
+    roles = [spec.role or ("local" if spec.kind == "ollama" else "conversation") for spec in config.models.providers]
+    return RoutedModel(zip(roles, chain.providers), mode=config.models.mode,
+                       store=_data_dir() / "routing_mode.json" if persist else None, publish=hub.publish if persist else None)
+
+
 def _ollama_options(spec: Any) -> dict[str, Any]:
     options = (spec.extra_body or {}).get("options")
     return dict(options) if isinstance(options, dict) else {}
@@ -500,7 +524,7 @@ def _model_diagnostics(
     Ollama probe so ``jarvis doctor`` reports truthfully without probing any
     cloud endpoint (D014).
     """
-    if not isinstance(model, ProviderChain):
+    if not isinstance(model, (ProviderChain, RoutedModel)):
         return {
             "provider_order": [],
             "providers": [],
@@ -550,7 +574,7 @@ def _model_diagnostics(
 
 
 # Tools the fake runtime runs for real; any other one could act on the owner's PC.
-_OFFLINE_TOOLS = frozenset({"time", "date", "system_info", "file", "stop", "repeat"})
+_OFFLINE_TOOLS = frozenset({"calculate", "time", "date", "system_info", "file", "stop", "repeat"})
 
 
 def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False) -> ToolGateway:
@@ -558,7 +582,7 @@ def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False
     tools = build_windows_tools()
     if offline:
         tools = [tool if tool.name in _OFFLINE_TOOLS else SimulatedTool(tool) for tool in tools]
-    return ToolGateway(
+    gateway = ToolGateway(
         tools,
         allowlist=config.tools.allowlist if config.tools.allowlist else None,
         confirmer=confirmer,
@@ -567,6 +591,17 @@ def _build_tools(config: RuntimeConfig, confirmer: Any, *, offline: bool = False
         trusted=config.desktop.get("trusted_operations", []),
         audit=AuditLog(None if offline else _data_dir() / "audit.jsonl"),
     )
+    if not offline:
+        gateway.observers.append(lambda kind, record, _arguments: hub.publish(kind, **record))  # tool.started/completed/failed
+    return gateway
+
+
+def build_background_tools(config: RuntimeConfig) -> ToolGateway:
+    """The daemon's gateway for unattended work (automations, remote devices): the same tools and policy but no
+    confirmer, so a call that needs the owner's «sí» is refused instead of asked."""
+    tools = _build_tools(config, confirmer=None)
+    _register_desktop_tools(config, tools, DesktopContext(None), build_workspace(config), None)
+    return tools
 
 
 def build_workspace(config: RuntimeConfig) -> Optional[WorkspaceManager]:
@@ -592,7 +627,20 @@ def _register_desktop_tools(
         cancel_operations=tools.cancel_operations,
         workspace=workspace,
         default_profile=default_profile,
-        restarters={"hermes": restart_hermes},
+        restarters={"hermes": restart_hermes} if hermes is not None else {},
+    ):
+        tools.register(tool)
+    data = _data_dir()
+    procedures = ProcedureStore(data / "procedures.json")
+    tools.observers.append(procedures.observe)
+    emergency = EmergencyControl(publish=hub.publish, audit=tools._audit)  # the daemon replaces it with one that also stops agents
+    for tool in (
+        *build_system_tools(files={"scopes": tools.scopes, "backup_dir": data / "backups", "memory": desktop}, data_dir=data),
+        *build_ui_tools(),
+        *build_browser_tools(shared_session(data / "browser-profile")),
+        NotifyTool(publish=hub.publish), ReposStatusTool(tools.scopes),
+        ProcedureTool(procedures, functools.partial(tools.execute, origin="procedure")),
+        EmergencyStopTool(emergency), EmergencyResumeTool(emergency),
     ):
         tools.register(tool)
 
@@ -715,7 +763,7 @@ def _real_health_components(
     audio_output: AudioOutputQueue,
 ) -> list[ManagedComponent]:
     def _model_report() -> HealthReport:
-        chain = model if isinstance(model, ProviderChain) else None
+        chain = model if isinstance(model, (ProviderChain, RoutedModel)) else None
         count = len(chain.providers) if chain else 0
         if not count:
             return HealthReport("fast model", HealthStatus.DEGRADED, "no model providers configured", required=False)
