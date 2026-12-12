@@ -515,8 +515,12 @@ class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
             (project / "claves.pem").write_text("CLAVE=1", encoding="utf-8")
             (outside / "secreto.txt").write_text("CANARIO", encoding="utf-8")
             # a junction needs no privilege on Windows; a symlink may, so it is tried and skipped when refused
-            subprocess.run(["cmd", "/c", "mklink", "/J", str(project / "enlace"), str(outside)], capture_output=True, check=True)
-            names = ["notas.txt", "..\\fuera\\secreto.txt", str(outside / "secreto.txt"), "enlace\\secreto.txt", "claves.pem"]
+            if os.name == "nt":
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(project / "enlace"), str(outside)], capture_output=True, check=True)
+            else:
+                os.symlink(outside, project / "enlace", target_is_directory=True)
+            names = ["notas.txt", os.path.join("..", "fuera", "secreto.txt"), str(outside / "secreto.txt"),
+                     os.path.join("enlace", "secreto.txt"), "claves.pem"]
             try:
                 os.symlink(outside / "secreto.txt", project / "atajo.txt")
                 names.append("atajo.txt")

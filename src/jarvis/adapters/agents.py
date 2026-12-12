@@ -249,7 +249,7 @@ def _hermes_base() -> Optional[list[str]]:
     return [exe] if exe else None
 
 
-_PATH_IN_TEXT = re.compile(r"(?:[A-Za-z]:[\\/]|\.{1,2}[\\/])?[\w.\-]+(?:[\\/][\w.\-]+)*\.[A-Za-z0-9]{1,8}")
+_PATH_IN_TEXT = re.compile(r"(?:[A-Za-z]:[\\/]|\.{1,2}[\\/]|/)?[\w.\-]+(?:[\\/][\w.\-]+)*\.[A-Za-z0-9]{1,8}")
 ATTACH_LIMIT, ATTACH_TOTAL = 60_000, 200_000
 
 

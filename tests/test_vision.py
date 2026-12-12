@@ -2,7 +2,10 @@
 
 import unittest
 
-from PIL import Image, ImageDraw
+try:  # Pillow is a Windows-tier dependency: without it only the capture comparison is skipped
+    from PIL import Image, ImageDraw
+except ImportError:
+    Image = None
 
 from jarvis.adapters.tools.gateway import Risk
 from jarvis.adapters.tools.vision import ScreenClickTool, ScreenTypeTool, _excluded, change_ratio, locate
@@ -22,6 +25,7 @@ class VisionLogicTest(unittest.TestCase):
         self.assertEqual(locate(lines, "Eliminar"), [])
         self.assertEqual(locate(lines, ""), [])
 
+    @unittest.skipIf(Image is None, "Pillow is not installed")
     def test_change_ratio_separates_noise_from_a_real_change(self) -> None:
         before = Image.new("RGB", (200, 100), "white")
         after = before.copy()
