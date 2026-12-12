@@ -1,35 +1,35 @@
 {
- "generated_at": "2026-12-12 03:35:09",
+ "generated_at": "2026-12-12 12:14:14",
  "environment": {
   "os": "Windows-10-10.0.26300-SP0",
   "python": "3.11.9",
   "machine": "AMD64",
   "tools_registered": 79,
   "data_dir": "temporary",
-  "foreground_window_restored": true
+  "foreground_window_restored": false
  },
  "counts": {
-  "PASS": 18,
+  "PASS": 20,
   "PARTIAL": 3,
-  "BLOCKED": 3,
+  "BLOCKED": 1,
   "NOT RUN": 1,
   "FAIL": 0
  },
  "latency": {
   "deterministic_dispatch": {
-   "p50_ms": 0.17,
-   "p95_ms": 0.34,
+   "p50_ms": 0.09,
+   "p95_ms": 0.17,
    "n": 420,
    "target_ms": 100
   },
   "simple_native_tool": {
-   "p50_ms": 3.63,
-   "p95_ms": 108.29,
+   "p50_ms": 1.88,
+   "p95_ms": 57.22,
    "n": 60,
    "target_ms": 500
   },
-  "cancel_ack_ms": 3.58,
-  "emergency_stop_ms": 125.0,
+  "cancel_ack_ms": 1.63,
+  "emergency_stop_ms": 93.0,
   "cancel_target_ms": 250
  },
  "results": [
@@ -47,7 +47,7 @@
    "status": "PARTIAL",
    "expected": "interface authenticates against the Core; audible startup plays",
    "actual": "event stream up on :47899; /control 202 with the launch token, 401 without; the audible startup was not played (no session started)",
-   "seconds": 0.05
+   "seconds": 0.0
   },
   {
    "id": "E2E-03",
@@ -55,15 +55,15 @@
    "status": "PASS",
    "expected": "Calculator opens and is closed again",
    "actual": "open: Abriendo calculadora, señor.; seen in window list: True; close: Cerrando: Calculadora.",
-   "seconds": 2.69
+   "seconds": 2.64
   },
   {
    "id": "E2E-04",
    "scenario": "Enumerate and organize windows",
    "status": "PASS",
    "expected": "fixture window moved (verified), layout saved and restored",
-   "actual": "He colocado JARVIS UI Fixture. | Disposición prueba e2e guardada con 9 ventanas. | He restaurado 8 de 9 ventanas de prueba e2e. | Hay 1 monitor(es). 1: 1920 por 1080 principal.",
-   "seconds": 0.08,
+   "actual": "He colocado JARVIS UI Fixture. | Disposición prueba e2e guardada con 12 ventanas. | He restaurado 11 de 12 ventanas de prueba e2e. | Hay 1 monitor(es). 1: 1920 por 1080 principal.",
+   "seconds": 0.06,
    "evidence": {
     "rect_after_move": {
      "rect": [
@@ -100,15 +100,15 @@
    "status": "PASS",
    "expected": "file created, appended and read back; a write outside the authorized folders is refused unattended",
    "actual": "He guardado nota.txt.; on disk: 'línea uno\\nlínea dos\\n'; read: 'línea uno\\nlínea dos\\n'; outside scope: refused=True",
-   "seconds": 0.05
+   "seconds": 0.24
   },
   {
    "id": "E2E-06",
    "scenario": "Inspect actual system resources",
    "status": "PASS",
    "expected": "real CPU/RAM/GPU, disk and process figures",
-   "actual": "CPU al 2 por ciento, memoria al 80 por ciento, GPU al 0 por ciento con 0.7 de 8 gigas y 92 grados. | C:\\ al 87 por ciento, 123 gigas libres. | Más consumo: MemCompression 2251 MB, vmmemWSL 1508 MB, claude.exe 709 MB, MsMpEng.exe 392 ",
-   "seconds": 3.73
+   "actual": "CPU al 46 por ciento, memoria al 70 por ciento, GPU al 0 por ciento con 0.0 de 8 gigas y 72 grados. | C:\\ al 87 por ciento, 124 gigas libres. | Más consumo: MemCompression 812 MB, claude.exe 658 MB, chrome.exe 600 MB, MsMpEng.exe 448 ",
+   "seconds": 3.47
   },
   {
    "id": "E2E-07",
@@ -116,7 +116,7 @@
    "status": "PASS",
    "expected": "controls found by accessibility, button activated, effect read back",
    "actual": "JARVIS UI Fixture: 6 controles interactivos de 9. edit «», button «Cerrar», button «Aplicar», menuitem «Sistema», button «Minimizar», button «Maximizar». | Hecho: Aplicar. | window text: \"{'window': 'JARVIS UI Fixture', 'text': 'Hola señor, 42 €\\\\nOK: Hola señor, 42 €'\"",
-   "seconds": 0.94,
+   "seconds": 0.64,
    "evidence": {
     "provider": "uia",
     "mode": {
@@ -142,7 +142,7 @@
    "status": "PASS",
    "expected": "text entered and verified by reading the field back",
    "actual": "Texto introducido en JARVIS UI Fixture.; verification={'read_back': True}; stole focus=False",
-   "seconds": 0.94
+   "seconds": 0.64
   },
   {
    "id": "E2E-09",
@@ -150,31 +150,31 @@
    "status": "PASS",
    "expected": "page read by structure, marked untrusted; form filled; password field refused",
    "actual": "Abierto: Prueba E2E. | untrusted=True | fill=True | password refused=True | title after click in tabs=True",
-   "seconds": 4.31
+   "seconds": 4.44
   },
   {
    "id": "E2E-10",
    "scenario": "Multi-step Hermes task",
-   "status": "BLOCKED",
-   "expected": "Hermes Agent runs a supervised multi-step task",
-   "actual": "Hermes Agent (Nous): No está instalado en este equipo (instalador oficial de Nous Research)",
-   "seconds": 2.0
+   "status": "PASS",
+   "expected": "Hermes Agent, approved by the owner, creates a file, reads it back and answers",
+   "actual": "Hermes Agent v1.0.2 (2026.9.24) · stable · local 750c82d8c6e, con deepseek-flash; waited for approval=True; state=completed; file lines=['alpha', 'beta', 'gamma']; answer='3'; error=''",
+   "seconds": 41.16
   },
   {
    "id": "E2E-11",
    "scenario": "Stream Hermes events to the interface",
-   "status": "BLOCKED",
-   "expected": "Hermes progress reaches the HUD as task events",
-   "actual": "depends on E2E-10: No está instalado en este equipo (instalador oficial de Nous Research)",
-   "seconds": 2.0
+   "status": "PASS",
+   "expected": "the task's states and Hermes's tool use reach the interface as tasks.snapshot events",
+   "actual": "21 snapshots; states=['waiting_approval', 'queued', 'preparing', 'running', 'completed']; progress=['Aprobada por el operador.', 'Preparando el espacio de trabajo.', 'El agente está trabajando.', 'I', \"I'll\", \"I'll create\"]",
+   "seconds": 41.16
   },
   {
    "id": "E2E-12",
    "scenario": "Inspect a local Git repository",
    "status": "PASS",
    "expected": "this repository's real status",
-   "actual": "1 de 1 repositorios tienen cambios. jarvis: 37 archivo(s). | jarvis: {'changed': 25, 'untracked': 12, 'ahead': 0}",
-   "seconds": 0.45
+   "actual": "1 de 1 repositorios tienen cambios. jarvis: 6 archivo(s), 4 commit(s) sin subir. | jarvis: {'changed': 4, 'untracked': 2, 'ahead': 4}",
+   "seconds": 0.23
   },
   {
    "id": "E2E-13",
@@ -189,7 +189,7 @@
    "scenario": "Create and execute a persistent automation",
    "status": "PASS",
    "expected": "spoken schedule becomes an automation, runs once on time; a critical step is refused at creation",
-   "actual": "Programado, señor: una vez, el 12/12 a las 03:34. -> last_status=completed runs=1 detail='Son las 03:34.'; critical step: No puedo dejar programado «terminar el proceso con pid 99999»: necesita su confirmación cada vez.",
+   "actual": "Programado, señor: una vez, el 12/12 a las 12:13. -> last_status=completed runs=1 detail='Son las 12:13.'; critical step: No puedo dejar programado «terminar el proceso con pid 99999»: necesita su confirmación cada vez.",
    "seconds": 4.02
   },
   {
@@ -198,17 +198,17 @@
    "status": "PASS",
    "expected": "after a restart the finished automation is not re-run and the pending one fires once",
    "actual": "restored 2 automations; finished one runs=1; pending one ran after restart: runs=1 status=completed",
-   "seconds": 7.03
+   "seconds": 7.01
   },
   {
    "id": "E2E-16",
    "scenario": "Cancel an active task",
    "status": "PASS",
    "expected": "the running operation stops and nothing is left running",
-   "actual": "He cancelado la operación en curso.; acknowledged in 3.58 ms; operation ended as CancelledError; still running=0",
+   "actual": "He cancelado la operación en curso.; acknowledged in 1.63 ms; operation ended as CancelledError; still running=0",
    "seconds": 0.31,
    "evidence": {
-    "cancel_ack_ms": 3.58
+    "cancel_ack_ms": 1.63
    }
   },
   {
@@ -216,10 +216,10 @@
    "scenario": "Trigger emergency stop",
    "status": "PASS",
    "expected": "from the interface: running work cancelled, new actions refused, nothing reported as still running, then released",
-   "actual": "stop HTTP 202 in 125 ms; cancelled={'operations': 1, 'automations': 0, 'tasks': 0}; uninterruptible=[]; while stopped: 'Parada de emergencia activa, señor. Diga «reanuda el control» para devolvérmelo.'; after release (202): Son las 03:34.",
-   "seconds": 0.45,
+   "actual": "stop HTTP 202 in 93 ms; cancelled={'operations': 1, 'automations': 0, 'tasks': 0}; uninterruptible=[]; while stopped: 'Parada de emergencia activa, señor. Diga «reanuda el control» para devolvérmelo.'; after release (202): Son las 12:13.",
+   "seconds": 0.41,
    "evidence": {
-    "emergency_stop_ms": 125.0
+    "emergency_stop_ms": 93.0
    }
   },
   {
@@ -228,23 +228,24 @@
    "status": "PASS",
    "expected": "killing a process is never run unattended, asks the owner, and a «no» leaves the process alive",
    "actual": "unattended: refused=True; with the owner: asked=['process_kill'], declined='Entendido, no lo hago.'; test process still alive=True",
-   "seconds": 0.03
+   "seconds": 0.02
   },
   {
    "id": "E2E-19",
    "scenario": "Graceful operation when Hermes is unavailable",
    "status": "PASS",
    "expected": "a task for Hermes is refused with a clear reason and everything else keeps working",
-   "actual": "submit -> TaskError: Hermes Agent (Nous) no está disponible: No está instalado en este equipo (instalador oficial de Nous Research); other orders: Son las 03:34.",
-   "seconds": 0.0
+   "actual": "submit -> TaskError: Hermes Agent (Nous) no está disponible: No está instalado en este equipo (instalador oficial de Nous Research); other orders: Son las 12:13.",
+   "seconds": 0.0,
+   "limitations": "Hermes is installed; its launcher was hidden from the scheduler inside this process"
   },
   {
    "id": "E2E-20",
    "scenario": "Graceful operation when Computer Use is unavailable",
    "status": "PASS",
    "expected": "computer-use tools say why they cannot act, the registry marks them unavailable, native tools still work",
-   "actual": "Control de interfaces no disponible: proveedor de accesibilidad desactivado para la prueba. | registry ui_click available=False (proveedor de accesibilidad desactivado para la prueba) | native: CPU al 3 por ciento, memoria al 78 por ciento, GPU",
-   "seconds": 0.75,
+   "actual": "Control de interfaces no disponible: proveedor de accesibilidad desactivado para la prueba. | registry ui_click available=False (proveedor de accesibilidad desactivado para la prueba) | native: CPU al 3 por ciento, memoria al 61 por ciento, GPU",
+   "seconds": 1.95,
    "limitations": "the provider was switched off inside this process; it was not uninstalled"
   },
   {
@@ -252,7 +253,7 @@
    "scenario": "Frontend modules receive real events",
    "status": "PASS",
    "expected": "every control-plane module is fed by events the Core really published",
-   "actual": "121 events, 13 kinds; missing=[]; registry carries 79 tools",
+   "actual": "142 events, 13 kinds; missing=[]; registry carries 79 tools",
    "seconds": 0.17,
    "evidence": {
     "kinds": [
@@ -278,15 +279,15 @@
    "status": "PASS",
    "expected": "off by default; forged, unknown, out-of-scope and replayed requests are refused",
    "actual": "{\"disabled\": \"disabled\", \"bad signature\": \"bad_signature\", \"unknown device\": \"unknown_device\", \"out of scope\": \"forbidden\", \"never remote\": \"forbidden\", \"replay\": \"replay\"}",
-   "seconds": 0.16
+   "seconds": 0.11
   },
   {
    "id": "E2E-23",
    "scenario": "Authorized remote execution",
    "status": "PARTIAL",
    "expected": "a paired device runs a scoped tool and the emergency stop; a revoked device is refused; OpenClaw carries it from outside",
-   "actual": "paired device over loopback HTTP: system_stats ok=True ('CPU al 1 por ciento, memoria al 78 por ciento, GPU'); remote emergency stop engaged=True; after revoke: unknown_device. Not tested through OpenClaw: its Gateway is not configured on this PC",
-   "seconds": 0.92
+   "actual": "paired device over loopback HTTP: system_stats ok=True ('CPU al 7 por ciento, memoria al 61 por ciento, GPU'); remote emergency stop engaged=True; after revoke: unknown_device. Not tested through OpenClaw: its Gateway is not configured on this PC",
+   "seconds": 1.45
   },
   {
    "id": "E2E-24",
@@ -294,15 +295,15 @@
    "status": "PASS",
    "expected": "a fact survives closing the store; a demonstrated procedure is saved and replayed",
    "actual": "recalled after reopen: ['El servidor de pruebas E2E se llama Mark-42']; Aprendiendo revision e2e. Deme las órdenes y diga «fin del procedimiento» al terminar. -> Aprendido: revision e2e, 2 paso(s). -> revision e2e completado, 2 paso(s).",
-   "seconds": 1.61
+   "seconds": 2.64
   },
   {
    "id": "E2E-25",
    "scenario": "Voice, activation and startup regression",
    "status": "PARTIAL",
    "expected": "existing voice, clap, wake-word and startup behaviour unchanged",
-   "actual": "automated regression suites: Ran 199 tests in 38.997s OK. Audible voice, real claps and the startup music were not exercised (no person at the microphone)",
-   "seconds": 41.98
+   "actual": "automated regression suites: Ran 199 tests in 22.211s OK. Audible voice, real claps and the startup music were not exercised (no person at the microphone)",
+   "seconds": 23.98
   }
  ]
 }

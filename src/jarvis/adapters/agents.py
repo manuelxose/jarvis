@@ -241,45 +241,72 @@ class HermesAgent:
         return Outcome(ok=ok, text=text, error="" if ok else (state.get("failed") or err or f"código {code}"))
 
 
+def _hermes_base() -> Optional[list[str]]:
+    """The `hermes` launcher: on PATH, else where the official Windows installer puts it."""
+    home = Path(os.environ.get("HERMES_HOME") or Path(os.environ.get("LOCALAPPDATA", "")) / "hermes")
+    exe = shutil.which("hermes") or next((str(p) for p in (home / "bin" / "hermes.exe",) if p.is_file()), None)
+    return [exe] if exe else None
+
+
 class HermesNousAgent:
     """Hermes Agent (Nous Research) as a supervised, replaceable child: one non-interactive turn per task.
 
     It is an external agent with tools of its own, so Jarvis never hands it the keys: every task waits for the
-    owner's approval (``cloud=True``), runs read-only from Jarvis's side (``writes=False``) in the task folder,
-    under a timeout, and is killed with its whole process tree on cancel. Jarvis's own tools stay behind the gateway.
+    owner's approval (``cloud=True``), runs in the task folder under a timeout, and is killed with its whole
+    process tree on cancel. It never gets ``--yolo``: when it wants a command its own policy calls dangerous,
+    the one-shot run stops (exit 3) and the task fails saying so. Jarvis's own tools stay behind the gateway.
     """
     name = "hermes_agent"
+    label = "Hermes Agent (Nous)"
+    # Jarvis picks what Hermes may use: research and files. Its terminal, code execution, browser, computer use,
+    # scheduler and delegation stay off, so acting on this PC keeps going through Jarvis's own gateway.
+    TOOLSETS = "web,file,todo"
+
+    def __init__(self, extra: Optional[list[str]] = None, base: Optional[list[str]] = None) -> None:
+        self._extra = list(extra or [])  # e.g. --provider deepseek -m <model>, from Jarvis's own model config
+        self._base = base if base is not None else _hermes_base()
 
     def probe(self) -> Capability:
-        exe = shutil.which("hermes")
-        if exe is None:
-            return Capability(self.name, "Hermes Agent (Nous)", False, "No está instalado en este equipo (instalador oficial de Nous Research)",
+        if not self._base:
+            return Capability(self.name, self.label, False, "No está instalado en este equipo (instalador oficial de Nous Research)",
                               "unavailable", True, False, False, False)
-        try:
-            version = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=15, creationflags=NO_WINDOW).stdout.strip()
-        except (OSError, subprocess.SubprocessError) as error:
-            return Capability(self.name, "Hermes Agent (Nous)", False, f"`hermes --version` falló: {type(error).__name__}", "unavailable", True, False, False, False)
-        return Capability(self.name, "Hermes Agent (Nous)", True, f"{version.splitlines()[0][:80] if version else 'instalado'}; usa el proveedor configurado en ~/.hermes",
-                          "api", True, False, False, False)
+        code, out = _status([*self._base, "--version"], timeout=30.0)
+        if code != 0:
+            return Capability(self.name, self.label, False, "`hermes --version` no responde", "unavailable", True, False, False, False)
+        version = out.strip().splitlines()[0][:60] if out.strip() else "instalado"
+        using = f"con {self._extra[self._extra.index('-m') + 1]}" if "-m" in self._extra else "con el modelo configurado en Hermes"
+        return Capability(self.name, self.label, True, f"{version}, {using}", "api", True, False, False, False)
+
+    def command(self) -> list[str]:
+        # The request travels on stdin (--query-file -): nothing of it is ever parsed as an argument.
+        return [*(self._base or []), "chat", "--query-file", "-", "--format", "stream-json", "--source", "tool",
+                "--max-turns", "30", "--toolsets", self.TOOLSETS, *self._extra]
 
     async def run(self, task: Task, cwd: Path, *, resume: bool, progress: Callable[[str], None]) -> Outcome:
-        exe = shutil.which("hermes")
-        if exe is None:
+        if not self._base:
             return Outcome(ok=False, error="Hermes Agent no está instalado.")
         parts: list[str] = []
+        final: dict[str, Any] = {}
 
-        def on_line(line: str) -> None:
+        def on_line(line: str) -> None:  # hermes_cli/stream_json.py: system/init, text, tool_use, tool_result, result
             event = _json(line)
-            # shortcut: the stream-json event names are taken from the Hermes docs, not from a run on this PC (it is not
-            # installed); any text-bearing field is kept. Pin the exact schema once `hermes` can be executed here.
-            text = next((str(event[key]) for key in ("text", "content", "delta", "message") if isinstance(event.get(key), str)), "") if event else line
-            if text:
-                parts.append(text)
+            if event is None:
+                return
+            kind = event.get("type")
+            if kind == "text":
+                parts.append(str(event.get("text", "")))
                 progress("".join(parts)[-200:])
+            elif kind == "tool_use":
+                progress(f"Hermes usa {event.get('name', 'una herramienta')}")
+            elif kind == "result":
+                final.update(event)
 
-        code, err = await run_jsonl([exe, "chat", "--oneshot", "-q", task.request, "--format", "stream-json"], cwd, "", on_line, timeout=900)
-        text = "".join(parts).strip()
-        return Outcome(ok=code == 0 and bool(text), text=text, error="" if code == 0 and text else (err or f"código {code}"))
+        code, err = await run_jsonl(self.command(), cwd, task.request, on_line, timeout=900)
+        text = str(final.get("text") or "".join(parts)).strip()
+        ok = code == 0 and bool(text)
+        error = "" if ok else ("Hermes se detuvo porque necesitaba una aprobación que Jarvis no da en su nombre." if code == 3
+                               else str(final.get("error") or err or f"código {code}"))
+        return Outcome(ok=ok, text=text, error=error, session_id=str(final.get("session_id") or ""))
 
 
 class OpenClawAgent:
@@ -337,5 +364,6 @@ def _listening(host: str, port: int) -> bool:
         return False
 
 
-def default_agents(hermes_env: Optional[dict[str, str]] = None) -> dict[str, Any]:
-    return {a.name: a for a in (CodexAgent(), ClaudeCodeAgent(), HermesAgent(hermes_env), HermesNousAgent(), OpenClawAgent())}
+def default_agents(hermes_env: Optional[dict[str, str]] = None, hermes_agent_args: Optional[list[str]] = None) -> dict[str, Any]:
+    return {a.name: a for a in (CodexAgent(), ClaudeCodeAgent(), HermesAgent(hermes_env), HermesNousAgent(hermes_agent_args),
+                                OpenClawAgent())}

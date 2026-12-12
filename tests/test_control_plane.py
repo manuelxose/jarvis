@@ -340,20 +340,61 @@ class SpokenControlTest(unittest.TestCase):
             self.assertEqual((match.name, dict(match.arguments)), (tool, arguments), said)
 
 
-class HermesAgentProbeTests(unittest.TestCase):
-    def test_absent_hermes_agent_is_reported_unavailable_and_never_unattended(self):
-        from unittest import mock
+_FAKE_HERMES = """
+import json, sys
+if "--version" in sys.argv:
+    print("Hermes Agent v9.9.9 (test)"); sys.exit(0)
+request = sys.stdin.read()
+assert sys.argv[1:6] == ["chat", "--query-file", "-", "--format", "stream-json"] and "--yolo" not in sys.argv, sys.argv
+assert sys.argv[sys.argv.index("--toolsets") + 1] == "web,file,todo", sys.argv  # no terminal, browser or computer use
+for event in ({"type": "system", "subtype": "init", "model": "m", "session_id": ""},
+              {"type": "tool_use", "name": "read_file", "input": {"path": "x"}},
+              {"type": "tool_result", "name": "read_file", "output": "secret-looking output", "is_error": False},
+              {"type": "text", "text": "Hecho: "}, {"type": "text", "text": request.upper()},
+              {"type": "result", "session_id": "local-abc", "exit_code": 0, "text": "Hecho: " + request.upper()}):
+    print(json.dumps(event), flush=True)
+sys.exit(3 if "peligro" in request else 0)
+"""
 
+
+class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
+    def test_absent_hermes_agent_is_reported_unavailable_and_never_unattended(self):
         from jarvis.adapters.agents import HermesNousAgent, default_agents
 
-        with mock.patch("jarvis.adapters.agents.shutil.which", return_value=None):
-            capability = HermesNousAgent().probe()
+        capability = HermesNousAgent(base=[]).probe()
         self.assertFalse(capability.available)
         self.assertIn("instalado", capability.reason)
         self.assertTrue(capability.cloud)  # once installed, every task waits for the owner's approval
         self.assertFalse(capability.writes)
         self.assertIn("hermes_agent", default_agents())
         self.assertIn("hermes", default_agents())  # Jarvis's own local agent is still there
+
+    async def test_a_turn_follows_the_real_stream_json_protocol(self):
+        import sys
+        import tempfile
+
+        from jarvis.adapters.agents import HermesNousAgent
+        from jarvis.application.tasks import Task
+
+        with tempfile.TemporaryDirectory() as folder:
+            script = Path(folder) / "hermes.py"
+            script.write_text(_FAKE_HERMES, encoding="utf-8")
+            agent = HermesNousAgent(["--provider", "deepseek", "-m", "deepseek-flash"], base=[sys.executable, str(script)])
+            capability = agent.probe()
+            self.assertTrue(capability.available)
+            self.assertIn("deepseek-flash", capability.reason)
+            seen: list[str] = []
+            task = Task(task_id="t1", request="hola", agent="hermes_agent", provider="api", project="", scope="read_only", state="running")
+            outcome = await agent.run(task, Path(folder), resume=False, progress=seen.append)
+            self.assertTrue(outcome.ok, outcome.error)
+            self.assertEqual(outcome.text, "Hecho: HOLA")
+            self.assertEqual(outcome.session_id, "local-abc")
+            self.assertIn("Hermes usa read_file", seen)  # the HUD sees which tool, never its output
+            self.assertFalse(any("secret-looking" in line for line in seen))
+            task.request = "peligro"
+            refused = await agent.run(task, Path(folder), resume=False, progress=seen.append)
+            self.assertFalse(refused.ok)
+            self.assertIn("aprobación", refused.error)
 
 
 if __name__ == "__main__":

@@ -1101,7 +1101,10 @@ def _build_tasks(config: RuntimeConfig) -> Any:
     from jarvis.application.runtime import _hermes_env  # noqa: PLC0415
     from jarvis.application.tasks import TaskScheduler, TaskStore  # noqa: PLC0415
 
-    return TaskScheduler(TaskStore(_data_dir() / "tasks.db"), default_agents(_hermes_env(config)),
+    # Hermes Agent thinks with the DeepSeek model Jarvis already uses; it reads the key from the same environment variable.
+    deepseek = next((p for p in config.models.providers if "deepseek" in (p.base_url or "")), None)
+    hermes_agent_args = ["--provider", "deepseek", "-m", deepseek.model] if deepseek else None
+    return TaskScheduler(TaskStore(_data_dir() / "tasks.db"), default_agents(_hermes_env(config), hermes_agent_args),
                          worktrees=_data_dir() / "worktrees", publish=hub.publish)
 
 

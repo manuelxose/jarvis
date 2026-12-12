@@ -63,7 +63,7 @@ Vision-model computer use and raw coordinates from an LLM are not implemented; s
 | Emergency stop | working | voice, Command Center, tray, `Ctrl+Alt+F12`, `jarvis stop`, paired device |
 | Remote access for paired devices | working on loopback | off by default; no tunnel is configured, so nothing is reachable from outside |
 | Coding agents (Codex, Claude Code) | working (pre-existing) | cloud agents wait for approval per task |
-| Hermes Agent (Nous Research) | adapter written, **not installed** | probe reports it unavailable; never executed on this PC |
+| Hermes Agent (Nous Research) v1.0.2 | working, supervised | one approved task at a time, DeepSeek model from Jarvis's config, toolsets limited to `web,file,todo` |
 | OpenClaw as remote channel | **not configured** | the CLI is present, its Gateway is not set up |
 | Screen memory (Screenpipe), demonstration recording (OpenAdapt) | not adopted | see below |
 
@@ -129,6 +129,26 @@ Failures are announced (spoken when awake, a Windows toast otherwise).
 automation controls), «fin del procedimiento» saves them to `%LOCALAPPDATA%\jarvis\procedures.json`, and
 «ejecuta el procedimiento X» replays them through the gateway as `origin="procedure"`, stopping at the first step
 that fails or is refused. Steps are semantic tool calls, never coordinates. Limit: 40 steps.
+
+## Hermes Agent
+
+`HermesNousAgent` in `adapters/agents.py` runs the official CLI (installed under `%LOCALAPPDATA%\hermes`) as one
+non-interactive turn per task:
+
+```
+hermes chat --query-file - --format stream-json --source tool --max-turns 30 --toolsets web,file,todo --provider deepseek -m <model>
+```
+
+- The request travels on stdin. The provider and model come from Jarvis's own DeepSeek entry in the model config;
+  Hermes reads `DEEPSEEK_API_KEY` from the same environment variable Jarvis uses. Jarvis never passes or stores the key.
+  Without a DeepSeek entry, Hermes uses whatever the owner set with `hermes model`.
+- Every task waits for the owner's approval (it is a cloud agent), runs under a 15-minute timeout and is killed with
+  its process tree on cancel or emergency stop.
+- Never `--yolo`. When Hermes wants something its own policy calls dangerous, the one-shot run exits 3 and the task
+  fails saying it needed an approval Jarvis does not give on its behalf.
+- The stream (`system/init`, `text`, `tool_use`, `tool_result`, `result`) becomes task progress: the HUD sees the
+  reply as it grows and which tool Hermes uses, never tool output.
+- By voice: «encarga a hermes agent que …». «Encarga a hermes que …» is still Jarvis's own local agent.
 
 ## Remote access
 
@@ -207,7 +227,7 @@ sqlite3, hmac, json).
 | APScheduler | not needed | one loop plus a unique SQLite claim covers the requirements |
 | Screenpipe | not adopted | continuous screen capture is off by policy; licence is commercial |
 | OpenAdapt | not adopted | records coordinates and screenshots; procedures here are semantic tool calls |
-| Hermes Agent (Nous Research) | adapter only | not installed; installing runs a remote script and needs the owner's go-ahead |
+| Hermes Agent's own terminal, browser, computer-use driver, cron and login service | not enabled | acting on this PC stays behind Jarvis's gateway; installed with `-NoGatewayService -SkipBrowser -SkipComputerUse` |
 
 ## Start-up and recovery
 
@@ -222,8 +242,8 @@ sqlite3, hmac, json).
 
 ## Known limits
 
-- Hermes Agent, OpenClaw as a channel, and anything audible (claps, voice, startup music) were not exercised; see the ledger.
-- The Hermes Agent adapter parses the documented `stream-json` output; the exact event schema is unverified.
+- OpenClaw as a channel and anything audible (claps, voice, startup music) were not exercised; see the ledger.
+- Hermes Agent's `file` toolset is not confined to the task folder: an approved Hermes task can read and write wherever the owner can. Jarvis's control over it is the per-task approval, the toolset list, the timeout and the kill on cancel.
 - UI Automation coverage depends on the application; games and some custom-drawn apps expose nothing.
 - `browser_read what=headings` returned an empty list on a simple page during testing; `text` and `structure` work.
 - A missing browser element waits the full 8 s before failing.

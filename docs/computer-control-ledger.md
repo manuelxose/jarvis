@@ -15,7 +15,7 @@ Arquitectura y contratos: [computer-control.md](computer-control.md). Evidencia 
 | C02 Control nativo de Windows | Hecho | `adapters/tools/system.py`: monitores, mover ventanas, disposiciones, apps instaladas, servicios, inicio, registro de eventos, discos, conexiones, audio, info de archivos, archivos comprimidos, duplicados, ordenar carpetas con deshacer | Brillo, Bluetooth, Wi-Fi y energía no se han añadido |
 | C03 Computer Use | Hecho (accesibilidad) | `adapters/tools/uia.py`: inspeccionar, pulsar, escribir, leer, teclas, desplazar, arrastrar; indicador visible cuando toma ratón/teclado | Sin proveedor por visión; Cua Driver evaluado y no instalado |
 | C04 Navegador | Hecho | `adapters/tools/browser.py` con Playwright sobre Edge/Chrome instalado y perfil propio; contenido marcado como no fiable; campos de contraseña rechazados | Descargas, subida de archivos y varias ventanas |
-| C05 Hermes Agent | **Bloqueado** | Adaptador supervisado `HermesNousAgent` con sondeo; el agente local «Hermes» de Jarvis sigue igual; DeepSeek intacto | Hermes Agent no está instalado: no se ha ejecutado nunca aquí |
+| C05 Hermes Agent | Hecho | Hermes Agent v1.0.2 instalado con el instalador oficial; adaptador supervisado `HermesNousAgent` contra el formato real `stream-json`; usa el DeepSeek de Jarvis; conjuntos de herramientas limitados a `web,file,todo`; el agente local «Hermes» sigue igual | Su herramienta de archivos no está confinada a la carpeta de la tarea; sesiones reanudables y el modo ACP no se usan |
 | C06 Desarrollo | Hecho (sobre lo existente) | Codex y Claude Code ya estaban; se añade `repos_status` | Avisar por voz al terminar una tarea |
 | C07 Automatizaciones | Hecho | `application/automations.py`: un planificador, SQLite, idempotente, sobrevive a reinicios; creación por voz | Disparadores por archivo, por red o por calendario |
 | C08 Acceso remoto | Parcial | `application/remote_access.py`: emparejado, HMAC, nonce, caducidad, ámbitos, límite de peticiones, corte inmediato; probado por HTTP en loopback | OpenClaw no está configurado: no hay canal desde fuera |
@@ -44,8 +44,8 @@ Ejecutado el 2026-12-12 en este equipo (Windows 11, Python 3.11.9, un monitor 19
 
 | Comprobación | Resultado |
 |---|---|
-| `python scripts/e2e_computer_control.py` | 18 PASS · 3 PARCIAL · 3 BLOQUEADO · 1 SIN EJECUTAR · 0 FALLOS |
-| `python -m unittest tests.test_control_plane` | 15 pruebas, OK |
+| `python scripts/e2e_computer_control.py` | 20 PASS · 3 PARCIAL · 1 BLOQUEADO · 1 SIN EJECUTAR · 0 FALLOS |
+| `python -m unittest tests.test_control_plane` | 17 pruebas, OK |
 | Suites de Python afectadas (17 módulos) | 346 pruebas: 345 OK y 1 error en `test_turn_manager` (prueba sensible al tiempo, con la máquina cargada); ese módulo pasa completo al ejecutarlo solo |
 | `npx tsc -b` y `npm run build` en `ui/` | sin errores |
 | `node --test` de `tray`, `security`, `core-bridge` en `desktop/` | 61 pruebas, OK |
@@ -59,21 +59,32 @@ Clasificación E2E:
 | 01 Dos palmadas | BLOQUEADO | hace falta una persona ante el micrófono |
 | 02 Arranque e interfaz | PARCIAL | flujo de eventos y autenticación comprobados; la secuencia audible no se reprodujo |
 | 03–09 | PASS | Calculadora, ventanas, documento temporal, recursos reales, ventana de prueba, navegador |
-| 10, 11 Hermes | BLOQUEADO | Hermes Agent no está instalado |
+| 10, 11 Hermes | PASS | tarea real aprobada: crea un archivo, lo relee y responde «3» (41 s); 21 instantáneas de la tarea llegan a la interfaz, con el uso de herramientas |
 | 12 Git | PASS | estado real de este repositorio |
 | 13 Sesión de agente de código | SIN EJECUTAR | enviaría una petición a la cuenta de Codex del propietario; `--coding-agent` la lanza |
 | 14, 15 Automatización y reinicio | PASS | |
-| 16, 17 Cancelar y parada | PASS | cancelación reconocida en ~4 ms; parada completa en ~125 ms (incluye 100 ms de verificación) |
+| 16, 17 Cancelar y parada | PASS | cancelación reconocida en ~2–4 ms; parada completa en ~95–125 ms (incluye 100 ms de verificación) |
 | 18 Operación crítica | PASS | `process_kill` rechazado sin dueño; con dueño pregunta y un «no» deja vivo el proceso de prueba |
-| 19, 20 Degradación | PASS | |
+| 19, 20 Degradación | PASS | con Hermes ya instalado, la 19 oculta su lanzador al planificador dentro de la prueba |
 | 21 Eventos en la interfaz | PASS | 13 tipos de evento publicados por el Core durante la prueba |
 | 22 Remoto no autorizado | PASS | |
 | 23 Remoto autorizado | PARCIAL | por HTTP en loopback; no a través de OpenClaw |
 | 24 Memoria | PASS | |
 | 25 Regresión de voz | PARCIAL | 199 pruebas automáticas OK; nada audible |
 
-Latencias medidas: despacho determinista p50 0,17 ms / p95 0,34 ms (objetivo < 100 ms); herramienta nativa simple
-p50 3,6 ms / p95 108 ms (objetivo < 500 ms).
+Latencias medidas (última ejecución): despacho determinista p50 0,09 ms / p95 0,17 ms (objetivo < 100 ms);
+herramienta nativa simple p50 1,9 ms / p95 57 ms (objetivo < 500 ms).
+
+## Instalación de Hermes Agent (2026-12-12)
+
+Autorizada por el propietario. Se leyó el instalador oficial (`https://hermes-agent.nousresearch.com/install.ps1`,
+enlazado desde el README de `NousResearch/hermes-agent`, SHA-256 `22b86db2…556ecc`) y se ejecutó esa copia con
+`-NonInteractive -NoGatewayService -SkipBrowser -SkipComputerUse`. Resultado: `%LOCALAPPDATA%\hermes` (repositorio,
+Python 3.14 y Node propios, Git portable en su almacén), `hermes.exe` en `%LOCALAPPDATA%\hermes\bin`, añadido al PATH
+de usuario. Sin elevación, sin servicio de inicio, sin navegador ni controlador de computer-use propios.
+La sesión se interrumpió mientras el instalador construía su interfaz web; `hermes --version`, `hermes status` y
+`hermes chat` funcionan, pero su panel web y su TUI no se han comprobado. Para desinstalar: borrar esa carpeta y
+quitar la entrada del PATH de usuario.
 
 ## Incidente durante las pruebas (2026-12-11)
 
@@ -87,11 +98,10 @@ prueba propia (`scripts/ui_fixture.py`) y las pruebas de control de aplicaciones
 
 ## Pendiente
 
-- **Instalar Hermes Agent** (decisión del propietario: el instalador es un script remoto). Después: ejecutar una
-  tarea, fijar el esquema real de `stream-json` en `HermesNousAgent` y repetir E2E-10/11.
+- Hermes Agent: confinar su herramienta de archivos a la carpeta de la tarea (hoy lo acota la aprobación por tarea); el primer arranque en frío tardó ~100 s.
 - **Configurar OpenClaw** o un túnel si se quiere acceso desde fuera; repetir E2E-23 por ese canal.
 - **Prueba presencial**: palmadas, voz, secuencia de arranque, la parada desde la bandeja y con `Ctrl+Alt+F12`, y
-  los dos módulos nuevos en la aplicación de escritorio.
+  los dos módulos nuevos dentro de la aplicación de escritorio (en el navegador sí se comprobaron con datos reales).
 - `browser_read what=headings` devuelve lista vacía en una página simple; un elemento inexistente espera 8 s.
 - Persistir la parada de emergencia entre reinicios del daemon.
 - Lecturas de GPU: durante las pruebas el sistema informó de ~92 °C con la GPU al 0 %; conviene comprobarlo.

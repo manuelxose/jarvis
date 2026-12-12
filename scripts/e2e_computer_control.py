@@ -197,8 +197,33 @@ async def main(out: Path, coding_agent: bool) -> int:
         nous = capabilities.get("hermes_agent")
         reason = nous.reason if nous else "task scheduler disabled"
         blocked = nous is None or not nous.available
-        record("E2E-10", "Multi-step Hermes task", "BLOCKED" if blocked else "NOT RUN", "Hermes Agent runs a supervised multi-step task", f"Hermes Agent (Nous): {reason}", t)
-        record("E2E-11", "Stream Hermes events to the interface", "BLOCKED" if blocked else "NOT RUN", "Hermes progress reaches the HUD as task events", f"depends on E2E-10: {reason}", t)
+        if blocked:
+            record("E2E-10", "Multi-step Hermes task", "BLOCKED", "Hermes Agent runs a supervised multi-step task", f"Hermes Agent (Nous): {reason}", t)
+            record("E2E-11", "Stream Hermes events to the interface", "BLOCKED", "Hermes progress reaches the HUD as task events", f"depends on E2E-10: {reason}", t)
+        else:
+            folder = sandbox / "hermes"
+            folder.mkdir()
+            first_event = len(events)
+            task = sentinel.tasks.submit("In the current folder create a text file named hermes-e2e.txt with exactly three lines: alpha, beta, gamma. "
+                                         "Then read that file back and reply with only the number of lines it contains.", "hermes_agent", folder)
+            waited_for_owner = task.state == "waiting_approval"  # a cloud agent never starts on its own
+            sentinel.tasks.approve(task.task_id)
+            for _ in range(600):
+                await asyncio.sleep(1)
+                task = sentinel.tasks.store.get(task.task_id)
+                if task.state in ("completed", "failed", "cancelled"):
+                    break
+            written = folder / "hermes-e2e.txt"
+            lines = written.read_text(encoding="utf-8").split() if written.is_file() else []
+            ok = waited_for_owner and task.state == "completed" and lines == ["alpha", "beta", "gamma"] and "3" in task.result
+            record("E2E-10", "Multi-step Hermes task", "PASS" if ok else "FAIL", "Hermes Agent, approved by the owner, creates a file, reads it back and answers",
+                   f"{reason}; waited for approval={waited_for_owner}; state={task.state}; file lines={lines}; answer={task.result[:60]!r}; error={task.error[:120]!r}", t)
+            mine = [row for event in events[first_event:] if event["name"] == "tasks.snapshot" for row in event.get("tasks", []) if row.get("task_id") == task.task_id]
+            states = list(dict.fromkeys(row.get("state") for row in mine))
+            progress = list(dict.fromkeys(row.get("progress") for row in mine if row.get("progress")))
+            record("E2E-11", "Stream Hermes events to the interface", "PASS" if any("Hermes usa" in p for p in progress) and "completed" in states else "FAIL",
+                   "the task's states and Hermes's tool use reach the interface as tasks.snapshot events",
+                   f"{len(mine)} snapshots; states={states}; progress={[p[:50] for p in progress][:6]}", t)
 
         t = time.monotonic()
         repos = await say("qué repositorios tienen cambios")
@@ -329,8 +354,18 @@ async def main(out: Path, coding_agent: bool) -> int:
             except Exception as error:  # noqa: BLE001
                 graceful = f"{type(error).__name__}: {error}"
         still = await say("qué hora es")
+        if graceful is None and sentinel.tasks is not None:  # Hermes is installed here: hide it from the scheduler for this check only
+            real = sentinel.tasks._caps["hermes_agent"]
+            sentinel.tasks._caps["hermes_agent"] = type(sentinel.tasks._agents["hermes_agent"])(base=[]).probe()
+            try:
+                sentinel.tasks.submit("prueba", "hermes_agent", None)
+            except Exception as error:  # noqa: BLE001
+                graceful = f"{type(error).__name__}: {error}"
+            finally:
+                sentinel.tasks._caps["hermes_agent"] = real
         record("E2E-19", "Graceful operation when Hermes is unavailable", "PASS" if graceful and still.ok is not False else "PARTIAL",
-               "a task for Hermes is refused with a clear reason and everything else keeps working", f"submit -> {graceful}; other orders: {still}", t)
+               "a task for Hermes is refused with a clear reason and everything else keeps working", f"submit -> {graceful}; other orders: {still}", t,
+               limitations="" if blocked else "Hermes is installed; its launcher was hidden from the scheduler inside this process")
 
         t = time.monotonic()
         real_available = uia.available
