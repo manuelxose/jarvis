@@ -13,6 +13,7 @@ const nativeVisualProbe = require('./visual-probe')
 const windowStateProbe = require('./window-state-probe')
 const nativeTrayProbe = require('./tray-probe')
 const { createCoreBridge, ROUTING_MODES } = require('./core-bridge')
+const { createSetupBridge } = require('./setup-bridge')
 const { SHORTCUT_ACTIONS } = require('./shortcuts')
 const { buildTrayMenu, trayIcon } = require('./tray')
 const ROOT = path.resolve(__dirname, '..', '..')
@@ -74,11 +75,11 @@ function startDesktop(electron, options = {}) {
   let centerController = false, windowController = false, visualController = false
   let stopping = false
   let failed = false
-  let quitTimer, coreBridge, tray, nativeUp = false, openSettingsPending = false, coreStopPending = false
+  let quitTimer, coreBridge, setupBridge, tray, nativeUp = false, openSettingsPending = false, coreStopPending = false
   const shortcutStatus = {}
   const displayListeners = []
   // Stopping the bridge only closes this app's own sockets; Core is never signalled.
-  function stopBridge() { try { coreBridge?.stop() } catch { /* shutdown must not throw */ } }
+  function stopBridge() { try { coreBridge?.stop() } catch { /* shutdown must not throw */ } try { setupBridge?.stop() } catch { /* shutdown must not throw */ } }
   // Desktop environment (docs/architecture/holographic-desktop.md): detached module windows and the ambient HUD,
   // keyed by module id, plus the one desk state every window renders from.
   const panelWins = new Map()
@@ -890,6 +891,23 @@ function startDesktop(electron, options = {}) {
       }
     })
   }
+  // Setup service (onboarding, Configuration Center): started on first use, never from the overlay.
+  function setup() {
+    if (!setupBridge) setupBridge = options.setupBridge || createSetupBridge({ root: ROOT, onEvent: event => broadcast('setup:event', event), log: record => mark(record.stage, { reason: record.reason }) })
+    return setupBridge
+  }
+  function registerSetupIpc() {
+    ipcMain.handle('setup:call', async (event, op, args) => {
+      if (!owned(event) || owned(event, true)) return { ok: false, error: 'forbidden' }
+      try { return await setup().call(op, args) } catch { return { ok: false, error: 'failed' } }
+    })
+  }
+  // First run: the owner has not finished the guided setup, so its window opens by itself.
+  function offerSetup() {
+    setup().call('state').then(reply => {
+      if (!stopping && reply.ok && reply.result && reply.result.finished === false && act({ type: 'panel.open', module: 'setup', focus: true })) mark('setup-first-run')
+    }).catch(() => {})
+  }
   function startCoreBridge() {
     coreBridge = options.coreBridge || createCoreBridge({
       controlPort: parseControlPort(process.env.JARVIS_CONTROL_PORT),
@@ -975,6 +993,7 @@ function startDesktop(electron, options = {}) {
       if (electron.nativeTheme) electron.nativeTheme.themeSource = 'dark'
       denyPermissions()
       registerIpc()
+      registerSetupIpc()
       if (typeof screen.on === 'function') for (const event of ['display-removed', 'display-added', 'display-metrics-changed']) {
         const listener = () => onDisplayChange(event)
         displayListeners.push([event, listener])
@@ -990,6 +1009,7 @@ function startDesktop(electron, options = {}) {
       if (isNormalRun() || trayProbe) {
         // Probe never reconciles the real login item on startup, even when opted in.
         if (isNormalRun()) applyLoginItem('startup')
+        if (isNormalRun()) offerSetup()
         createTray()
         registerShortcuts(loaded.shortcutRejections)
         rebuildTray()

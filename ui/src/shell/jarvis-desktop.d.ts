@@ -64,6 +64,11 @@ export interface JarvisDesktopBridge {
   desk?: DeskBridge
   /** Desktop preferences only; shortcut accelerators are read-only. */
   settings?: DesktopSettingsBridge
+  /** Guided setup and Configuration Center: named operations of the setup service, and its progress events. */
+  setup?: {
+    call(op: string, args?: Record<string, unknown>): Promise<{ ok: boolean; result?: unknown; error?: string; errors?: Record<string, string> }>
+    onEvent(callback: (event: { event: string; [key: string]: unknown }) => void): () => void
+  }
 }
 
 declare global {

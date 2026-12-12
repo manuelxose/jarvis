@@ -59,7 +59,7 @@ test('immutable inventory exactly covers tracked Phase 2 references', () => {
   const root = path.resolve(__dirname, '../..')
   const files = ['command-center', 'overlay'].flatMap(host => {
     const dir = `ui/src/testing/${host}.spec.ts-snapshots`
-    return fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.png')).map(f => `${dir}/${f}`)
+    return fs.readdirSync(path.join(root, dir)).filter(f => f.endsWith('.png') && !f.endsWith('-win32.png')).map(f => `${dir}/${f}`) // -win32 captures are local and untracked
   })
   assert.deepEqual(probe.REFERENCES.map(r => r.reference).sort(), files.sort())
   assert.equal(new Set(probe.REFERENCES.map(r => r.id)).size, 32)
@@ -172,7 +172,7 @@ test('font observer timeout and reduced-motion failure close nonzero; global dea
 test('preload retains exactly its existing public keys; no visual renderer API', () => {
   let api
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'preload.js'),'utf8'), { require:id => { assert.equal(id,'electron'); return {contextBridge:{exposeInMainWorld:(name,value) => {assert.equal(name,'jarvisDesktop');api=value}},ipcRenderer:{}} } })
-  assert.deepEqual(Object.keys(api).sort(),['core','desk','dragOverlay','getMode','moveOverlayTo','onModeChanged','requestMode','setOverlayInteractive','settings'])
+  assert.deepEqual(Object.keys(api).sort(),['core','desk','dragOverlay','getMode','moveOverlayTo','onModeChanged','requestMode','setOverlayInteractive','settings','setup'])
   assert.deepEqual(Object.keys(api.core).sort(),['approval','control','getReplay','getState','onEvent','onState','plane','routingMode','task'])
   assert.deepEqual(Object.keys(api.settings).sort(),['get','onChanged','onOpenRequested','setLaunchAtLogin'])
 })

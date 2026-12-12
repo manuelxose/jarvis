@@ -51,7 +51,7 @@ test('preload filters malformed messages and unsubscribes idempotently without e
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { require: () => ({
     contextBridge: { exposeInMainWorld(name, value) { assert.equal(name, 'jarvisDesktop'); bridge = value } }, ipcRenderer: ipc,
   }) }, { filename })
-  assert.deepEqual(Object.keys(bridge).sort(), ['core', 'desk', 'settings', 'dragOverlay', 'getMode', 'moveOverlayTo', 'onModeChanged', 'requestMode', 'setOverlayInteractive'].sort())
+  assert.deepEqual(Object.keys(bridge).sort(), ['core', 'desk', 'settings', 'setup', 'dragOverlay', 'getMode', 'moveOverlayTo', 'onModeChanged', 'requestMode', 'setOverlayInteractive'].sort())
   assert.equal(await bridge.getMode(), 'OVERLAY_COMPACT')
   answer = { evil: true }; assert.equal(await bridge.getMode(), null)
   for (const value of [null, 42, {}, 'invalid']) { bridge.requestMode(value); bridge.setOverlayInteractive(value) }
@@ -138,6 +138,22 @@ test('settings preload validates payloads, denies non-booleans locally and dispo
   assert.equal(ipc.listenerCount('desktop:open-settings'), 0)
   ipc.invoke = async () => { throw new Error('IPC closed') }
   await assert.rejects(bridge.settings.get(), /IPC closed/)
+})
+
+test('setup IPC is refused to strangers and the overlay, and an unfinished setup opens the Setup panel', async t => {
+  const calls = []
+  const h = harness(t, { setupBridge: { call: async (op, args) => { calls.push([op, args]); return { ok: true, result: { finished: false } } }, stop() {} } })
+  await h.tick(0)
+  const overlay = h.wins[0]
+  h.control.requestMode('COMMAND_CENTER_WINDOWED'); await h.tick(0)
+  const center = h.wins.find(w => w.settings.title === 'Jarvis command-center')
+  const call = h.handlers.get('setup:call')
+  assert.deepEqual(await call({ sender: {}, senderFrame: center.webContents.mainFrame }, 'state'), { ok: false, error: 'forbidden' })
+  assert.deepEqual(await call(h.owned(overlay), 'state'), { ok: false, error: 'forbidden' })
+  assert.deepEqual(await call(h.owned(center), 'stage.get', { stage: 'voice' }), { ok: true, result: { finished: false } })
+  assert.deepEqual(calls.at(-1), ['stage.get', { stage: 'voice' }])
+  assert.deepEqual(calls[0], ['state', undefined])
+  assert.ok(h.stages().includes('setup-first-run'))
 })
 
 test('settings IPC restricts login writes to the owned center main frame and broadcasts truthful state', async t => {
@@ -314,7 +330,8 @@ function harness(t, config = {}) {
     getAppPath: () => path.resolve('.'), getName: () => 'jarvis-desktop',
   })
   const electron = { app, BrowserWindow: Window, ipcMain, protocol, screen, ...(config.noNative ? {} : { Tray, Menu, globalShortcut, dialog, nativeImage }) }
-  const control = startDesktop(electron, { ui, stateStore, timers, log: record => logs.push(record), smoke: config.smoke || null, probe: config.probe || null, centerProbe: config.centerProbe || null, windowProbe: config.windowProbe || null, trayProbe: config.trayProbe || null, visualProbe: config.visualProbe || null, coreBridge })
+  const control = startDesktop(electron, { ui, stateStore, timers, log: record => logs.push(record), smoke: config.smoke || null, probe: config.probe || null, centerProbe: config.centerProbe || null, windowProbe: config.windowProbe || null, trayProbe: config.trayProbe || null, visualProbe: config.visualProbe || null, coreBridge,
+    setupBridge: config.setupBridge || { call: async () => ({ ok: true, result: { finished: true } }), stop() {} } }) // never the real Python service
   t.after(() => control.quit())
   return { native, coreBridge, app, screen, wins, jobs, handlers, ipcMain, protocol, writes, logs, control, tick, stages: () => logs.map(r => r.stage), owned(win) { return { sender: win.webContents, senderFrame: win.webContents.mainFrame } } }
 }
