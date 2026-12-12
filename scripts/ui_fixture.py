@@ -17,6 +17,7 @@ import win32con
 import win32gui
 
 EDIT_ID, BUTTON_ID, LABEL_ID = 101, 102, 103
+PAINTED = (200, 60, 340, 90)  # client rectangle of the painted, inaccessible «Confirmar»
 
 
 def main(title: str = "JARVIS UI Fixture") -> None:
@@ -26,6 +27,17 @@ def main(title: str = "JARVIS UI Fixture") -> None:
     def on_message(hwnd: int, message: int, wparam: int, lparam: int) -> int:
         if message == win32con.WM_COMMAND and win32api.LOWORD(wparam) == BUTTON_ID:
             win32gui.SetWindowText(controls[LABEL_ID], "OK: " + win32gui.GetWindowText(controls[EDIT_ID]))
+            return 0
+        # A «button» that is only pixels: no child window, no accessible name. Only the visual tier can find it.
+        if message == win32con.WM_PAINT:
+            dc, paint = win32gui.BeginPaint(hwnd)
+            win32gui.DrawText(dc, "Confirmar", -1, PAINTED, win32con.DT_CENTER | win32con.DT_VCENTER | win32con.DT_SINGLELINE)
+            win32gui.EndPaint(hwnd, paint)
+            return 0
+        if message == win32con.WM_LBUTTONDOWN:
+            x, y = win32api.LOWORD(lparam), win32api.HIWORD(lparam)
+            if PAINTED[0] <= x < PAINTED[2] and PAINTED[1] <= y < PAINTED[3]:
+                win32gui.SetWindowText(controls[LABEL_ID], "PINTADO: " + win32gui.GetWindowText(controls[EDIT_ID]))
             return 0
         if message == win32con.WM_DESTROY:
             win32gui.PostQuitMessage(0)

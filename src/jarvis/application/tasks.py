@@ -197,17 +197,19 @@ class TaskScheduler:
         self._wake: Optional[asyncio.Event] = None
         self._caps: dict[str, Capability] = {}
         self.hold = False  # emergency stop: nothing new starts until released
+        self.on_finished: Optional[Callable[[Task], None]] = None  # a task reached completed / failed / cancelled
 
     # -- capabilities --------------------------------------------------
     def probe(self) -> list[Capability]:
-        self._caps = {}
+        caps: dict[str, Capability] = {}
         for name, agent in self._agents.items():
             try:
-                self._caps[name] = agent.probe()
+                caps[name] = agent.probe()
             except Exception as error:  # noqa: BLE001 - one broken probe never hides the others
-                self._caps[name] = Capability(name, name, False, f"probe failed: {type(error).__name__}", "unavailable",
-                                              False, False, False, False)
-        return list(self._caps.values())
+                caps[name] = Capability(name, name, False, f"probe failed: {type(error).__name__}", "unavailable",
+                                        False, False, False, False)
+        self._caps = caps  # swapped whole: a reader during a slow probe sees the previous list, never half of the new one
+        return list(caps.values())
 
     def capability(self, agent: str) -> Capability:
         if agent not in self._caps:
@@ -403,11 +405,17 @@ class TaskScheduler:
     def _set(self, task: Task, state: str, detail: str) -> Task:
         if state != task.state and state not in TRANSITIONS[task.state]:
             raise TaskError(f"Transición no permitida: {task.state} → {state}.")
+        finished = state in TERMINAL and task.state != state
         task.state, task.progress = state, detail
         if state in TERMINAL:
             task.finished_at = time.time()
         self.store.save(task)
         self._changed()
+        if finished and self.on_finished is not None:
+            try:
+                self.on_finished(task)
+            except Exception:  # noqa: BLE001 - whoever listens never breaks the scheduler
+                logger.debug("task completion listener failed", exc_info=True)
         return task
 
     def _changed(self) -> None:

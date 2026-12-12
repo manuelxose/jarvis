@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AssistantState } from '../components/foundations/StatusIndicator'
-import type { ApprovalPending, ApprovalResolved, AutomationsSnapshot, CommandOutput, ComputerControlStarted, ControlSnapshot, ConversationTurn, JarvisEvent, RecordsSnapshot, RoutingState, TasksSnapshot, ToolCompleted, ToolFailed, ToolStarted } from '../protocol/events'
+import type { ApprovalPending, ApprovalResolved, AutomationsSnapshot, CommandOutput, ComputerControlStarted, ControlSnapshot, ConversationTurn, JarvisEvent, RecordsSnapshot, RoutingState, RuntimeStateEvent, TasksSnapshot, ToolCompleted, ToolFailed, ToolStarted, VisionObservation } from '../protocol/events'
 import { foldOrbSignal, INITIAL_SIGNAL } from '../components/jarvis/orb/orbModel'
 import { getLaunchEndpoint } from '../services/endpoint'
 import { createSseTransport } from '../services/sse-transport'
@@ -34,7 +34,13 @@ export interface JarvisEventsState {
   /** Commands Jarvis ran while this window listened, newest first, with their output so far (command.output). */
   commands: readonly CommandRun[]
   /** Emergency stop, tool registry, remote devices and procedures (control.snapshot); `halted` follows emergency.* at once. */
-  control: { snapshot: ControlSnapshot | null; halted: boolean; holding: ComputerControlStarted | null; tools: readonly ToolRun[]; notices: readonly string[] }
+  control: {
+    snapshot: ControlSnapshot | null; halted: boolean; holding: ComputerControlStarted | null; tools: readonly ToolRun[]; notices: readonly string[]
+    /** The supervisor's own state and component health (runtime.state); null while disconnected: an old state never passes for live. */
+    runtime: RuntimeStateEvent | null
+    /** The last look of the visual tier (vision.observation): thumbnail, boxes read and the box it aimed at. Memory only. */
+    vision: VisionObservation | null
+  }
   /** Scheduled automations (automations.snapshot); null until the Core publishes one. */
   automations: AutomationsSnapshot | null
 }
@@ -89,6 +95,8 @@ function foldEvent(prev: JarvisEventsState, event: JarvisEvent): JarvisEventsSta
   if (event.name === 'emergency.stop' || event.name === 'emergency.released') {
     return { ...prev, control: { ...prev.control, halted: event.name === 'emergency.stop', holding: null } }
   }
+  if (event.name === 'runtime.state') return { ...prev, control: { ...prev.control, runtime: event } }
+  if (event.name === 'vision.observation') return { ...prev, control: { ...prev.control, vision: event } }
   if (event.name === 'computer.control_started') return { ...prev, control: { ...prev.control, holding: event } }
   if (event.name === 'computer.control_released') return { ...prev, control: { ...prev.control, holding: null } }
   if (event.name === 'tool.started' || event.name === 'tool.completed' || event.name === 'tool.failed') {
@@ -124,6 +132,7 @@ function applyStatus(prev: JarvisEventsState, status: ConnectionStatus): JarvisE
     next.host = [] // old numbers must not pass for live ones
     next.approval = { pending: null, last: prev.approval.last } // a question nobody can answer now is not shown
     next.commands = prev.commands.filter(run => run.done) // how a running one ends is unknown from here
+    next.control = { ...prev.control, runtime: null, vision: null }
   }
   return next
 }
@@ -142,7 +151,7 @@ export function useJarvisEvents(): JarvisEventsResult {
     records: null,
     approval: { pending: null, last: null },
     commands: [],
-    control: { snapshot: null, halted: false, holding: null, tools: [], notices: [] },
+    control: { snapshot: null, halted: false, holding: null, tools: [], notices: [], runtime: null, vision: null },
     automations: null,
   }))
   // Standby profile: decorative CSS motion pauses while Jarvis rests. Measured on a 1748x1090 Command Center at 1.5x:

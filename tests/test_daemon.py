@@ -235,6 +235,20 @@ class UiEventStreamTests(unittest.IsolatedAsyncioTestCase):
                     continue
         self.fail("daemon control socket never came up")
 
+    def test_the_welcome_and_the_status_answer_say_what_the_supervisor_knows(self):
+        from jarvis.adapters.tools.gateway import HALT
+
+        sentinel = self.sentinel()
+        self.assertEqual(sentinel._welcome_notes(), [])  # nothing unusual: the recorded welcome may play
+        self.assertIn("no estoy ejecutando nada", sentinel.describe_activity())
+        HALT.engage("prueba")
+        try:
+            self.assertIn("parada de emergencia sigue activa", sentinel._welcome_notes()[0])
+            self.assertIn("parada de emergencia", sentinel.describe_activity())
+            self.assertEqual(sentinel.runtime_snapshot()["state"], "EMERGENCY_STOP")
+        finally:
+            HALT.release()
+
     async def test_ui_command_returns_endpoint_and_stream_delivers_hub_events(self):
         from jarvis.observability.event_hub import hub
 

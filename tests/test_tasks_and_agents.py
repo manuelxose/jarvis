@@ -58,6 +58,35 @@ class SchedulerTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0.01)
         self.fail(f"task stayed {scheduler.store.get(task_id).state}")
 
+    async def test_agent_task_tool_submits_follows_and_cancels_but_never_approves(self):
+        from jarvis.adapters.tools.control import AgentTaskTool
+        from jarvis.application.remote_access import SCOPES
+        from jarvis.core.contracts import TurnContext
+
+        s = self.scheduler(FakeAgent("hermes"), FakeAgent("codex", cloud=True, writes=True))
+        tool, loop = AgentTaskTool(s), asyncio.ensure_future(s.run_forever())
+        finished = []
+        s.on_finished = lambda task: finished.append((task.agent, task.state))  # what the daemon announces and automations react to
+
+        async def call(**arguments):
+            return await tool.execute(arguments, TurnContext.fresh("t"))
+
+        local = await call(action="submit", request="investiga X", agent="hermes")
+        await self.settle(s, local.data["task_id"], T.COMPLETED)
+        status = await call(action="status", task_id=local.data["task_id"])
+        self.assertEqual((status.data["state"], status.data["result"]), (T.COMPLETED, "hecho"))
+        cloud = await call(action="submit", request="revisa el repo", agent="codex")
+        self.assertEqual((cloud.data["state"], cloud.data["scope"]), (T.WAITING_APPROVAL, T.READ_ONLY))  # the owner's «sí» stays local
+        self.assertNotIn("approve", tool.input_schema["action"]["enum"])
+        await call(action="cancel", task_id=cloud.data["task_id"])
+        self.assertEqual(s.store.get(cloud.data["task_id"]).state, T.CANCELLED)
+        self.assertFalse((await call(action="status", task_id="nope")).ok)
+        self.assertFalse((await call(action="submit", request="x", agent="desconocido")).ok)
+        self.assertEqual(len((await call(action="list")).data["tasks"]), 2)
+        self.assertEqual(SCOPES["tasks"], {"agent_task"})
+        self.assertEqual(finished, [("hermes", T.COMPLETED), ("codex", T.CANCELLED)])  # each end reported exactly once
+        loop.cancel()
+
     async def test_local_task_runs_and_persists(self):
         hermes = FakeAgent("hermes")
         s = self.scheduler(hermes)

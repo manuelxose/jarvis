@@ -94,6 +94,11 @@ releases held modifier keys, cancels running automations and pauses the schedule
 cannot pause) agent tasks, and interrupts speech. It then waits 100 ms and reports what is still alive in
 `uninterruptible` instead of claiming a clean stop. While engaged, every dispatch except the stop tools is refused.
 
+The stop is durable: it is written to `%LOCALAPPDATA%\jarvis\emergency-stop.json` when engaged and read back when
+the daemon starts, so a restart, a crash or a reboot leaves Jarvis stopped. Only an explicit owner resume (voice,
+Command Center, tray, `jarvis resume`) deletes the file. Verified on the production daemon: engaged, daemon
+restarted, still `EMERGENCY_STOP`, resumed, file gone.
+
 | Way in | Path |
 |---|---|
 | Voice | «para todo», «parada de emergencia» → `emergency_stop`; «reanuda el control» → `emergency_resume` |
@@ -136,8 +141,19 @@ that fails or is refused. Steps are semantic tool calls, never coordinates. Limi
 non-interactive turn per task:
 
 ```
-hermes chat --query-file - --format stream-json --source tool --max-turns 30 --toolsets web,file,todo --provider deepseek -m <model>
+hermes chat --query-file - --format stream-json --source tool --max-turns 30 --toolsets web,todo --provider deepseek -m <model>
 ```
+
+- Hermes gets **no file tool** (its `file` toolset reads anywhere the owner can). A file the request names reaches
+  it only as an attachment Jarvis makes, and only when it resolves inside the task's project folder, is a regular
+  file, is not a credential and fits the size limit (`mediated_context`). It runs in its own empty folder
+  (`%LOCALAPPDATA%\jarvis\agent-work\<task_id>`) with `HERMES_WRITE_SAFE_ROOT` pinned to it, and Jarvis writes the
+  answer there as `resultado.md`. Verified with a real turn: the file in the folder was answered from, a canary
+  outside it never appeared in the answer, the project folder was left untouched (E2E-10).
+- The result event's `tokens` and `duration_ms` are recorded in the task's `usage`. Hermes reports no cost, so none
+  is shown.
+- `hermes dashboard` binds 127.0.0.1:9119 and answers 401 on its config, sessions and env endpoints without its
+  token; Jarvis does not start it. Its TUI is interactive and was not exercised.
 
 - The request travels on stdin. The provider and model come from Jarvis's own DeepSeek entry in the model config;
   Hermes reads `DEEPSEEK_API_KEY` from the same environment variable Jarvis uses. Jarvis never passes or stores the key.
@@ -154,15 +170,18 @@ hermes chat --query-file - --format stream-json --source tool --max-turns 30 --t
 
 `application/remote_access.py`, `POST /remote` on the loopback event-stream port. Off by default.
 
-- Pair from the terminal only: `jarvis remote pair NAME [read control files computer]` prints the device id and key
+- Pair from the terminal only: `jarvis remote pair NAME [read control files computer tasks]` prints the device id and key
   once. `jarvis remote status | enable | disable | revoke NAME`. By voice: «desactiva el acceso remoto» (kill switch).
 - A request is `{device_id, body, signature}`; `body` is canonical JSON with tool, arguments, timestamp and nonce,
   signed with HMAC-SHA256. Checks, in order: enabled → device known, not revoked, not expired (30 days) →
   signature → timestamp within 120 s and not older than this process → nonce unused → 30 requests/minute → tool
   inside the device's scopes.
 - Scopes are explicit tool allowlists (`SCOPES`). `run_command`, `file_write`, `file_delete`, `process_kill`,
-  agents and `emergency_resume` are in none of them. Whatever the scope, a call that would need a confirmation is
-  refused, because the background gateway has no confirmer.
+  `memory` and `emergency_resume` are in none of them. The `tasks` scope holds only `agent_task` (submit, status,
+  list, cancel; never approve: a task for a cloud agent still waits for the owner at the computer). Whatever the
+  scope, a call that would need a confirmation is refused, because the background gateway has no confirmer.
+- OpenClaw (or any MCP client) reaches this through `python -m jarvis.apps.remote_mcp --credentials FILE`, a stdio
+  MCP server that is one paired device; see `docs/computer-control-v2.md`.
 - The port listens on 127.0.0.1 only. Reaching it from another device needs a tunnel the owner sets up (Tailscale,
   OpenClaw); Jarvis opens no port to the network.
 
@@ -234,7 +253,9 @@ sqlite3, hmac, json).
 - The control plane starts with the daemon (`daemon.control_plane`, default true). `jarvis status` reports the stop
   state, automations and tool count.
 - After a crash or restart: automations reload from SQLite; a run that was in flight is marked `interrupted`; agent
-  tasks become `recovering` (existing behaviour); the emergency stop is **not** persisted, so a restart releases it.
+  tasks become `recovering` (existing behaviour); an engaged emergency stop stays engaged.
+- `scripts/jarvis_daemon.pyw` is a watchdog: it restarts a crashed daemon (at most 3 times in 10 minutes, with
+  backoff), does not restart after a clean quit, and exits when another daemon already owns the port.
 - Remove everything this adds: set `daemon.control_plane` to false, and delete `automations.db`,
   `procedures.json`, `remote-devices.json`, `window-layouts.json` and `browser-profile\` under `%LOCALAPPDATA%\jarvis`.
 - Validation: `python scripts/e2e_computer_control.py` (uses a temporary data folder, its own fixture window and
@@ -242,11 +263,10 @@ sqlite3, hmac, json).
 
 ## Known limits
 
-- OpenClaw as a channel and anything audible (claps, voice, startup music) were not exercised; see the ledger.
-- Hermes Agent's `file` toolset is not confined to the task folder: an approved Hermes task can read and write wherever the owner can. Jarvis's control over it is the per-task approval, the toolset list, the timeout and the kill on cancel.
-- UI Automation coverage depends on the application; games and some custom-drawn apps expose nothing.
-- `browser_read what=headings` returned an empty list on a simple page during testing; `text` and `structure` work.
+The current list, with what was and was not verified on the real machine, is in `docs/computer-control-v2.md`
+(«Limits») and in the ledger's acceptance table. Still true from the first milestone:
+
+- UI Automation coverage depends on the application; where it exposes nothing, the visual tier (OCR) is the fallback.
 - A missing browser element waits the full 8 s before failing.
-- The emergency stop does not survive a daemon restart.
-- The tray item, the global hotkey and the two new modules were verified by their tests and by the build, not by a
-  person clicking them in the running desktop shell.
+- Hermes Agent can no longer read or write files on its own, so it cannot do file work in a project; that goes to
+  Codex or Claude Code, which run in a worktree.

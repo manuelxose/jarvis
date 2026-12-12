@@ -153,7 +153,14 @@ class BrowserReadTool(_BrowserTool):
         elif what == "links":
             content = await page.eval_on_selector_all("a[href]", "els => els.slice(0, 200).map(a => ({text: a.innerText.trim().slice(0, 120), href: a.href}))")
         elif what == "headings":
-            content = await page.eval_on_selector_all("h1, h2, h3", "els => els.slice(0, 100).map(h => ({level: h.tagName, text: h.innerText.trim().slice(0, 200)}))")
+            content, failed = await _headings(page)
+            if not content and (failed or "heading" in await page.locator("body").aria_snapshot()):
+                # The accessibility tree shows headings (or a frame could not be read): this is a failed read, not an empty page.
+                return ToolResult(f"No he podido leer los encabezados de {base['title'] or page.url}.", {**base, "frames_failed": failed}, ok=False)
+            if not content:
+                return ToolResult(f"La página {base['title'] or page.url} no tiene encabezados.", {**base, "headings": [], "frames_failed": 0},
+                                  verification={"aria_headings": 0})
+            base["frames_failed"] = failed
         elif what == "tables":
             content = await page.eval_on_selector_all(
                 "table", "els => els.slice(0, 10).map(t => [...t.rows].slice(0, 60).map(r => [...r.cells].map(c => c.innerText.trim().slice(0, 120))))")
@@ -162,6 +169,33 @@ class BrowserReadTool(_BrowserTool):
         size = len(content)
         say = content[:500] if what == "text" else f"{base['title']}: {size} {'caracteres de estructura' if what == 'structure' else what}."
         return ToolResult(say or f"La página {base['title']} no tiene texto visible.", {**base, what: content}, ok=bool(content))
+
+
+_HEADING_JS = ("els => els.slice(0, 100).map(h => ({level: Number(h.getAttribute('aria-level')) || Number((/^H([1-6])$/.exec(h.tagName) || [])[1]) || 2,"
+               " text: (h.innerText || h.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 200)})).filter(h => h.text)")
+
+
+_SETTLE_JS = ("() => new Promise(resolve => { let quiet; const done = () => { observer.disconnect(); clearTimeout(quiet); clearTimeout(cap); resolve(); };"
+              " const observer = new MutationObserver(() => { clearTimeout(quiet); quiet = setTimeout(done, 500); });"
+              " observer.observe(document, {subtree: true, childList: true}); quiet = setTimeout(done, 500); const cap = setTimeout(done, 2500); })")
+
+
+async def _headings(page: Any) -> tuple[list[dict[str, Any]], int]:
+    """Headings by accessibility role (h1-h6 and role=heading, shadow DOM included) in every frame; (rows, frames that failed)."""
+    try:  # a page that renders after load: read once its DOM has been quiet for 500 ms (2.5 s at most)
+        await page.evaluate(_SETTLE_JS)
+    except Exception:  # noqa: BLE001 - navigation in progress; the frames are still read
+        pass
+    rows: list[dict[str, Any]] = []
+    failed = 0
+    for frame in page.frames:
+        try:
+            found = await frame.get_by_role("heading").evaluate_all(_HEADING_JS)
+        except Exception:  # noqa: BLE001 - a detached or blocked frame
+            failed += 1
+            continue
+        rows += [{**row, **({} if frame is page.main_frame else {"frame": frame.url[:200]})} for row in found]
+    return rows[:100], failed
 
 
 def _locator(page: Any, arguments: Mapping[str, Any]) -> Any:

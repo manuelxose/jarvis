@@ -374,6 +374,20 @@ export interface ComputerControlReleased extends JarvisEventEnvelope {
   readonly action: string
 }
 
+/** One look at a window by the visual tier: a thumbnail, the text boxes found and the box it aimed at (window pixels). */
+export interface VisionObservation extends JarvisEventEnvelope {
+  readonly name: 'vision.observation'
+  readonly observation_id: string
+  readonly window: string
+  readonly action: string
+  readonly mechanism: string
+  readonly outcome: string
+  readonly size: readonly number[]
+  readonly target: readonly number[] | null
+  readonly elements: readonly (readonly number[])[]
+  readonly image: string
+}
+
 export interface AutomationTriggered extends JarvisEventEnvelope {
   readonly name: 'automation.triggered'
   readonly automation_id: string
@@ -485,6 +499,33 @@ export interface NoticePosted extends JarvisEventEnvelope {
   readonly message: string
 }
 
+export type RuntimeStateName = 'OFFLINE' | 'STARTING' | 'READY' | 'DEGRADED' | 'EXECUTING' | 'PAUSED' | 'EMERGENCY_STOP' | 'RECOVERING' | 'SHUTTING_DOWN'
+
+export interface RuntimeComponent {
+  readonly status: 'ok' | 'degraded' | 'down' | 'off' | 'paused'
+  readonly detail: string
+  readonly critical: boolean
+}
+
+/** What the gateway is executing right now, taken from its own tool.* and automation.* events. */
+export interface RuntimeActivity {
+  readonly session: string
+  readonly agent_tasks: readonly string[]
+  readonly tool?: { readonly execution_id: string; readonly tool: string; readonly provider: string; readonly category: string; readonly origin: string; readonly foreground: boolean }
+  readonly automation?: { readonly id: string; readonly name: string }
+  readonly last?: { readonly tool: string; readonly status: string; readonly ms: number; readonly verified: boolean }
+}
+
+/** The supervisor's explicit state, derived in the daemon from its subsystems; OFFLINE is only ever set client-side. */
+export interface RuntimeStateEvent extends JarvisEventEnvelope {
+  readonly name: 'runtime.state'
+  readonly state: RuntimeStateName
+  readonly since: number
+  readonly faults: readonly string[]
+  readonly components: Readonly<Record<string, RuntimeComponent>>
+  readonly activity: RuntimeActivity
+}
+
 /** Discriminated union over every event `name` the Python EventHub can publish. */
 export type JarvisEvent =
   | ActivationStarted
@@ -517,6 +558,7 @@ export type JarvisEvent =
   | ToolFailed
   | ComputerControlStarted
   | ComputerControlReleased
+  | VisionObservation
   | AutomationTriggered
   | AutomationCompleted
   | AutomationFailed
@@ -526,6 +568,7 @@ export type JarvisEvent =
   | ControlSnapshot
   | RemoteRequest
   | NoticePosted
+  | RuntimeStateEvent
   | CoreSignal
   | CoreSnapshot
   | SystemMetrics
@@ -562,6 +605,7 @@ export const JARVIS_EVENT_NAMES = [
   'tool.failed',
   'computer.control_started',
   'computer.control_released',
+  'vision.observation',
   'automation.triggered',
   'automation.completed',
   'automation.failed',
@@ -571,6 +615,7 @@ export const JARVIS_EVENT_NAMES = [
   'control.snapshot',
   'remote.request',
   'notice.posted',
+  'runtime.state',
   'core.signal',
   'core.snapshot',
   'system.metrics',

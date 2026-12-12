@@ -25,8 +25,9 @@ jobs:
 
       - name: Install package
         # The suite runs without audio hardware or GPU; only the numeric audio
-        # helpers (clap detector, mixer) need numpy and soundfile.
-        run: python -m pip install -e . numpy==1.26.4 soundfile==0.12.1
+        # helpers (clap detector, mixer) need numpy and soundfile, and the
+        # capture comparison of the visual tier needs Pillow.
+        run: python -m pip install -e . numpy==1.26.4 soundfile==0.12.1 pillow==12.3.0
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v

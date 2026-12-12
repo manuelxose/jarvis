@@ -185,8 +185,10 @@ class StartupSequence:
         speak_fallback: Optional[Callable[[str], Awaitable[None]]] = None,
         open_url: Callable[[str], Any] = webbrowser.open,
         clock: Callable[[], datetime.datetime] = datetime.datetime.now,
+        notes: Optional[Callable[[], list[str]]] = None,
     ) -> None:
         self.options = options
+        self._notes = notes  # true sentences about the rest of Jarvis (emergency stop, paused automations...) for the welcome
         self._mixer = mixer
         self._speak = speak
         self._start_services = start_services
@@ -278,7 +280,12 @@ class StartupSequence:
             self._mark("services_ready", started)
 
             text, issues = compose_welcome(reports, options, self._clock())
-            cached = self._cached_welcome(text) if (not issues and self._cached_welcome and self._play_audio) else None
+            try:
+                notes = list(self._notes()) if self._notes is not None else []
+            except Exception:  # noqa: BLE001 - a broken observer never silences the welcome
+                notes = []
+            # The recorded welcome says «todo operativo»: it is only played when that is the whole truth.
+            cached = self._cached_welcome(text) if (not issues and not notes and self._cached_welcome and self._play_audio) else None
             if cached is not None:
                 # Movie timing: the recorded cloned-voice welcome needs no model,
                 # so it lands shortly after the music instead of after the load.
@@ -298,6 +305,7 @@ class StartupSequence:
                         voice_ready = False
                 self._mark("voice_ready", started)
                 text, issues = compose_welcome(reports, options, self._clock(), voice_ready=voice_ready)
+                text = " ".join([text, *notes])
                 use_fallback = not voice_ready and self._speak_fallback is not None
                 self.report.welcome_source = "fallback" if use_fallback else "live"
                 speak = (lambda: self._speak_fallback(text)) if use_fallback else (lambda: self._speak(text))  # noqa: E731

@@ -186,6 +186,14 @@ above instead.
 | `JARVIS_WORKSPACE_ROOT` | `~/Documents/workspace` | `application/tasks.py::workspace_root` | Folder where «encarga a Codex que … en el proyecto X» looks for `X` when delegating a task. |
 | `JARVIS_WSL_DISTRO` | `Ubuntu` | `adapters/tools/desktop.py` | WSL distribution name used to translate WSL paths for desktop tools. |
 
+Set by Jarvis for its own child processes; not settings, and setting them by hand has no supported effect:
+
+| Variable | Set by | Read by | Purpose |
+|---|---|---|---|
+| `JARVIS_SUPERVISED` | `scripts/jarvis_daemon.pyw` (the watchdog) | the daemon child it starts | Marks a daemon that runs under the watchdog. |
+| `JARVIS_LEVEL` | `adapters/tools/power.py` (`brightness`) | its own PowerShell snippet | The validated brightness value, passed as data instead of being written into the command text. |
+| `JARVIS_RADIO_KIND`, `JARVIS_RADIO_STATE` | `adapters/tools/power.py` (`radio`) | its own PowerShell snippet | The validated radio (Bluetooth / WiFi) and state (On / Off), passed the same way. |
+
 ## Diagnostics
 
 - **`jarvis doctor`** runs every health check without entering the runtime and

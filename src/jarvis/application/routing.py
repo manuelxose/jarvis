@@ -85,6 +85,9 @@ _COMMAND_PATTERNS: tuple[tuple, ...] = (
                 r"|emergency\s+stop|stop\s+everything)(?:\s+(?:ya|ahora|inmediatamente))?\s*$"), "emergency_stop", "", 0.98),
     (re.compile(r"^\s*(?:reanuda\s+el\s+control|recupera\s+el\s+control|levanta\s+la\s+parada(?:\s+de\s+emergencia)?|fin\s+de\s+la\s+emergencia)\s*$"),
      "emergency_resume", "", 0.97),
+    # What Jarvis is doing / what happened: answered from the supervisor's state, not by a model
+    (re.compile(r"^\s*(?:jarvis\s+)?(?:que\s+estas\s+haciendo|en\s+que\s+(?:estas|andas)|que\s+haces(?:\s+ahora)?|que\s+ha\s+pasado|que\s+(?:paso|ocurrio)"
+                r"|que\s+ha\s+ocurrido|como\s+va\s+(?:eso|la\s+tarea))\s*$"), "jarvis_status", "", 0.93),
     # Automations
     (re.compile(r"\b(?:que|cuales)\s+automatizaciones\s+(?:tengo|hay)\b|\blista\s+(?:las|mis)\s+automatizaciones\b|\bque\s+tienes\s+programado\b"), "automation_list", "", 0.94),
     (re.compile(r"\b(?:pausa|deten|para)\s+(?:todas\s+)?las\s+automatizaciones\b"), "automation_control", "", 0.95, {"action": "pause_all"}),

@@ -42,13 +42,29 @@ class EmergencyControl:
         self._automations_were_paused = False
         self.last: dict[str, Any] = {}
 
+    def restore(self) -> bool:
+        """After a restart with the stop still on disk: hold every subsystem again, resume nothing. True when held."""
+        if not self.halt.engaged:
+            return False
+        self._automations_were_paused = bool(self.halt.meta.get("automations_were_paused"))
+        if self.automations is not None:
+            self.automations.pause_all(True)
+        if self.tasks is not None:
+            self.tasks.hold = True  # recover() may queue interrupted tasks, but nothing starts while held
+        self.last = {"reason": self.halt.reason, "source": "restart", "cancelled": {"operations": 0, "automations": 0, "tasks": 0},
+                     "uninterruptible": []}
+        self._audit.write(tool="emergency_stop", origin="restart", decision="auto", outcome="ok", reason=self.halt.reason)
+        return True
+
     async def stop(self, source: str, reason: str = "") -> dict[str, Any]:
         already = self.halt.engaged
-        cancelled = {"operations": self.halt.engage(reason or f"parada de emergencia ({source})"), "automations": 0, "tasks": 0}
+        if not already and self.automations is not None:
+            self._automations_were_paused = self.automations.paused
+        cancelled = {"operations": self.halt.engage(reason or f"parada de emergencia ({source})",
+                                                    automations_were_paused=self._automations_were_paused),
+                     "automations": 0, "tasks": 0}
         release_modifiers()
         if self.automations is not None:
-            if not already:
-                self._automations_were_paused = self.automations.paused
             cancelled["automations"] = self.automations.cancel_all()
             self.automations.pause_all(True)
         if self.tasks is not None:
@@ -181,22 +197,67 @@ class _AutomationTool(DesktopTool):
         raise NotImplementedError
 
 
+_CONDITION_HELP = ("condition (optional, all must hold when it fires): {between: ['HH:MM','HH:MM'], process_running: name, "
+                   "process_not_running: name, metric: cpu|gpu|..., above|below: number}.")
+_AUTOMATION_OPTIONS = ("description", "notify", "timeout_seconds", "retries", "condition")
+_AUTOMATION_FIELDS = {"steps": {"type": "array"}, "description": _STR, "notify": {"type": "string", "enum": ["always", "on_failure", "never"]},
+                      "timeout_seconds": {"type": "number", "min": 5, "max": 3600}, "retries": {"type": "integer", "min": 0, "max": 5},
+                      "condition": {"type": "object"}}
+
+
 class AutomationCreateTool(_AutomationTool):
     def __init__(self, engine: AutomationEngine) -> None:
         super().__init__(engine, "automation_create",
                          "Schedule tool calls to run unattended. trigger: {type: once, at: epoch} | {type: interval, seconds} | "
                          "{type: daily, time: 'HH:MM', days?: [0-6, Monday=0]} | {type: event, event: activation|process_started|"
-                         "process_stopped|file_changed|metric, ...}. steps: [{tool, arguments}].",
-                         Risk.REVERSIBLE,
-                         {"name": {"required": True, "type": "string", "max_length": 80}, "trigger": {"required": True, "type": "object"},
-                          "steps": {"type": "array"}, "description": _STR, "notify": {"type": "string", "enum": ["always", "on_failure", "never"]},
-                          "timeout_seconds": {"type": "number", "min": 5, "max": 3600}, "retries": {"type": "integer", "min": 0, "max": 5}})
+                         "process_stopped|file_changed|metric|task_completed (agent?, status?)|automation_completed (automation: name, "
+                         "status?: completed|failed), ...}. steps: [{tool, arguments}]. " + _CONDITION_HELP,
+                         Risk.REVERSIBLE, {"name": {"required": True, "type": "string", "max_length": 80},
+                                           "trigger": {"required": True, "type": "object"}, **_AUTOMATION_FIELDS})
 
     def _run(self, arguments: Mapping[str, Any]) -> ToolResult:
         automation = self.engine.create(arguments["name"], arguments["trigger"], list(arguments.get("steps") or []),
-                                        description=arguments.get("description") or "", notify=arguments.get("notify") or "on_failure",
-                                        timeout_seconds=arguments.get("timeout_seconds") or 120.0, retries=arguments.get("retries") or 0)
+                                        **{key: arguments[key] for key in _AUTOMATION_OPTIONS if arguments.get(key) is not None})
         return ToolResult(f"Programado, señor: {describe_trigger(automation.trigger)}.", automation.public())
+
+
+class AutomationUpdateTool(_AutomationTool):
+    def __init__(self, engine: AutomationEngine) -> None:
+        super().__init__(engine, "automation_update", "Edit an existing automation by name: only the fields given change "
+                         "(new_name, trigger, steps, condition, notify, timeout_seconds, retries, description). " + _CONDITION_HELP,
+                         Risk.REVERSIBLE, {"name": {"required": True, "type": "string", "max_length": 80},
+                                           "new_name": {"type": "string", "max_length": 80}, "trigger": {"type": "object"}, **_AUTOMATION_FIELDS})
+
+    def _run(self, arguments: Mapping[str, Any]) -> ToolResult:
+        changes = {key: arguments[key] for key in ("trigger", "steps", *_AUTOMATION_OPTIONS) if arguments.get(key) is not None}
+        automation = self.engine.update(arguments["name"], name=arguments.get("new_name"), **changes)
+        return ToolResult(f"{automation.name} actualizada: {describe_trigger(automation.trigger)}.", automation.public())
+
+
+class AutomationPreviewTool(_AutomationTool):
+    """Dry run: says when it would run and whether each step would be allowed unattended; executes nothing."""
+
+    def __init__(self, engine: AutomationEngine) -> None:
+        super().__init__(engine, "automation_preview", "Preview an automation without running or saving it: pass the name of an existing "
+                         "one, or a trigger and steps. Returns the next run times and whether each step would be allowed.", Risk.READ_ONLY,
+                         {"name": {"type": "string", "max_length": 80}, "trigger": {"type": "object"}, "steps": {"type": "array"},
+                          "condition": {"type": "object"}})
+
+    def _run(self, arguments: Mapping[str, Any]) -> ToolResult:
+        if arguments.get("trigger"):
+            plan = self.engine.preview(arguments["trigger"], list(arguments.get("steps") or []), arguments.get("condition"))
+        elif arguments.get("name"):
+            automation = self.engine.find(arguments["name"])
+            plan = self.engine.preview(automation.trigger, automation.steps, automation.condition)
+        else:
+            return ToolResult("¿Qué automatización quiere previsualizar?", ok=False)
+        blocked = [row for row in plan["steps"] if row["problem"]]
+        say = f"Se ejecutaría {plan['trigger_text']}, con {len(plan['steps'])} paso(s)."
+        if blocked:
+            say += f" No podría ejecutarse sola: {blocked[0]['problem']}"
+        elif not plan["condition_met_now"]:
+            say += f" Ahora mismo no se cumple su condición: {plan['condition_detail']}."
+        return ToolResult(say, plan, ok=plan["runnable"])
 
 
 class AutomationListTool(_AutomationTool):
@@ -235,7 +296,8 @@ class AutomationControlTool(_AutomationTool):
 
 
 def build_automation_tools(engine: AutomationEngine) -> list[Tool]:
-    return [AutomationCreateTool(engine), AutomationListTool(engine), AutomationControlTool(engine)]
+    return [AutomationCreateTool(engine), AutomationListTool(engine), AutomationControlTool(engine), AutomationUpdateTool(engine),
+            AutomationPreviewTool(engine)]
 
 
 # -- learned procedures --------------------------------------------------------------
@@ -323,6 +385,150 @@ class RemoteAccessTool(DesktopTool):
         state = self.remote.snapshot()
         live = [d["name"] for d in state["devices"] if not d["revoked"]]
         return ToolResult(f"El acceso remoto está {'activado' if state['enabled'] else 'desactivado'}, con {len(live)} dispositivo(s) emparejado(s).", state)
+
+
+# -- what Jarvis is doing ------------------------------------------------------------
+
+class StatusTool(DesktopTool):
+    """«¿Qué estás haciendo?», «¿qué ha pasado?»: the supervisor's own account, never a guess."""
+
+    category = "safety"
+
+    def __init__(self, describe: Callable[[], str]) -> None:
+        super().__init__("jarvis_status", "What Jarvis is doing right now and how the last action or agent task ended.", Risk.READ_ONLY)
+        self._describe = describe
+
+    async def execute(self, arguments: Mapping[str, Any], context: TurnContext) -> Any:
+        return ToolResult(self._describe())
+
+
+# -- memory ---------------------------------------------------------------------------
+
+MEMORY_CATEGORIES = ("user_fact", "project", "procedure", "environment", "visual_observation", "general")
+
+
+class MemoryTool(DesktopTool):
+    """What Jarvis remembers, in the owner's hands: look, add a note, correct, delete, export.
+
+    A record carries where it came from (source), how sure it is (confidence) and when it was written and last
+    used. Secrets are refused by the store itself. A «visual_observation» is a sentence about what was seen, never
+    pixels, and it expires with the conversation records. Deleting a record removes it from the search index too.
+    Opened per call, so it works with or without a voice session.
+    """
+
+    category = "memory"
+
+    def __init__(self, db_path: Path | str, export_dir: Path) -> None:
+        super().__init__("memory", "Jarvis's memory: list or search records, add a note, correct one, delete one (by id), "
+                         "or export everything to a JSON file.", Risk.MEDIUM,
+                         {"action": {"required": True, "type": "string", "enum": ["list", "add", "edit", "delete", "export"]},
+                          "query": {"type": "string", "max_length": 200}, "id": {"type": "integer", "min": 1, "max": 10**12},
+                          "content": {"type": "string", "max_length": 2000}, "category": {"type": "string", "enum": list(MEMORY_CATEGORIES)},
+                          "tier": {"type": "string", "enum": ["conversation", "long_term", "preference", "operational"]}})
+        self.db_path, self.export_dir = db_path, export_dir
+
+    def risk_for(self, arguments: Mapping[str, Any]) -> Risk:
+        # Looking is free; a note or an export can be undone; changing or destroying a memory is the owner's call.
+        return {"list": Risk.READ_ONLY, "add": Risk.REVERSIBLE, "export": Risk.REVERSIBLE}.get(arguments.get("action", ""), Risk.MEDIUM)
+
+    def describe(self, arguments: Mapping[str, Any]) -> str:
+        return f"{'borrar' if arguments.get('action') == 'delete' else 'corregir'} el recuerdo {arguments.get('id')}"
+
+    async def execute(self, arguments: Mapping[str, Any], context: TurnContext) -> Any:
+        return await asyncio.to_thread(self._run, dict(arguments))
+
+    def _run(self, arguments: dict[str, Any]) -> ToolResult:
+        import json  # noqa: PLC0415
+        import time  # noqa: PLC0415
+        from dataclasses import asdict  # noqa: PLC0415
+
+        from jarvis.adapters.memory.store import MemoryStore  # noqa: PLC0415
+        from jarvis.core.errors import MemoryError as Refused  # noqa: PLC0415
+
+        action, record_id = arguments["action"], arguments.get("id")
+        store = MemoryStore(self.db_path)
+        try:
+            if action == "list":
+                rows = store.recall(arguments["query"], limit=30) if arguments.get("query") else store.list(arguments.get("tier"), limit=50)
+                if arguments.get("category"):
+                    rows = [row for row in rows if row.category == arguments["category"]]
+                spoken = "; ".join(row.content[:80] for row in rows[:3])
+                return ToolResult(f"{len(rows)} recuerdo(s)." + (f" {spoken}." if spoken else ""),
+                                  {"records": [asdict(row) for row in rows], "counts": store.counts()})
+            if action == "export":
+                self.export_dir.mkdir(parents=True, exist_ok=True)
+                target = self.export_dir / f"memoria-{time.strftime('%Y%m%d-%H%M%S')}.json"
+                rows = [asdict(row) for row in store.list(limit=100_000)]
+                target.write_text(json.dumps({"exported_at": time.time(), "records": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+                return ToolResult(f"He exportado {len(rows)} recuerdo(s) a {target}.", {"path": str(target), "records": len(rows)})
+            if action == "add":
+                if not (arguments.get("content") or "").strip():
+                    return ToolResult("¿Qué quiere que recuerde?", ok=False)
+                visual = arguments.get("category") == "visual_observation"
+                new_id = store.add(arguments["content"].strip(), tier="conversation" if visual else "long_term",
+                                   category=arguments.get("category") or "general", source="vision" if visual else "user",
+                                   confidence=0.6 if visual else 1.0)  # what was read off a screen is less sure than what the owner said
+                return ToolResult("Anotado.", {"id": new_id})
+            if record_id is None or store.get(record_id) is None:
+                return ToolResult("No encuentro ese recuerdo.", ok=False)
+            if action == "delete":
+                store.delete(record_id)
+                return ToolResult("Recuerdo borrado, también del índice de búsqueda.", {"id": record_id})
+            if not (arguments.get("content") or "").strip():
+                return ToolResult("¿Cuál es el texto corregido?", ok=False)
+            store.correct(record_id, arguments["content"].strip())
+            return ToolResult("Recuerdo corregido.", {"id": record_id})
+        except Refused:
+            return ToolResult("Eso parece una credencial; no la guardo en la memoria.", ok=False)
+        finally:
+            store.close()
+
+
+# -- agent tasks ---------------------------------------------------------------------
+
+class AgentTaskTool(DesktopTool):
+    """Agent tasks through the gateway, so an automation or a paired device can ask for work and follow it.
+
+    Always the read-only scope and never an approval: a cloud agent's task still waits for the owner's «sí» at
+    the machine, whoever asked for it.
+    """
+
+    category = "agents"
+
+    def __init__(self, tasks: Any) -> None:
+        super().__init__("agent_task", "Agent tasks: submit a read-only request to an agent (codex, claude, hermes, hermes_agent, openclaw), "
+                         "list recent tasks, read one task's status and result, or cancel it.", Risk.REVERSIBLE,
+                         {"action": {"required": True, "type": "string", "enum": ["submit", "status", "list", "cancel"]},
+                          "request": {"type": "string", "max_length": 4000}, "agent": {"type": "string", "max_length": 40},
+                          "task_id": {"type": "string", "max_length": 20}})
+        self.tasks = tasks
+
+    def risk_for(self, arguments: Mapping[str, Any]) -> Risk:
+        return Risk.READ_ONLY if arguments.get("action") in ("status", "list") else Risk.REVERSIBLE
+
+    async def execute(self, arguments: Mapping[str, Any], context: TurnContext) -> Any:
+        from jarvis.application.tasks import WAITING_APPROVAL, TaskError  # noqa: PLC0415
+
+        action, task_id = arguments["action"], arguments.get("task_id") or ""
+        try:
+            if action == "submit":
+                if not arguments.get("request") or not arguments.get("agent"):
+                    return ToolResult("Necesito la petición y el agente.", ok=False)
+                task = self.tasks.submit(arguments["request"], arguments["agent"], None)
+                waiting = task.state == WAITING_APPROVAL
+                return ToolResult(f"Tarea {task.task_id} creada para {task.agent}. "
+                                  + ("Espera la aprobación del operador en el equipo." if waiting else "En cola."), task.public())
+            if action == "list":
+                rows = [task.public() for task in self.tasks.store.recent(10)]
+                return ToolResult(f"{len(rows)} tarea(s) recientes." if rows else "No hay tareas.", {"tasks": rows})
+            task = self.tasks.cancel(task_id) if action == "cancel" else self.tasks.store.get(task_id)
+            if task is None:
+                return ToolResult("Esa tarea no existe.", ok=False)
+            detail = task.error or task.result or task.progress
+            return ToolResult(f"Tarea {task.task_id}: {'cancelación pedida' if action == 'cancel' else task.state}."
+                              + (f" {detail[:300]}" if detail else ""), task.public())
+        except TaskError as error:
+            return ToolResult(str(error), ok=False)
 
 
 # -- repositories --------------------------------------------------------------------

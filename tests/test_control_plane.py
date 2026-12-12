@@ -88,6 +88,50 @@ class GatewayControlTest(unittest.IsolatedAsyncioTestCase):
             await gateway.execute("emergency_resume", {}, TurnContext.fresh("t"), origin="agent")
         self.assertTrue(halt.engaged)
 
+    async def test_emergency_stop_survives_a_restart_and_only_an_explicit_resume_lifts_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "emergency-stop.json"
+            first = Halt()
+            self.assertFalse(first.attach(path))
+            await EmergencyControl(halt=first).stop("hotkey")
+            self.assertTrue(path.exists())
+
+            class _Tasks:  # the scheduler's stop surface
+                hold = False
+                def release(self) -> None: self.hold = False
+
+            second, tasks, echo = Halt(), _Tasks(), _Echo()  # "the next process"
+            self.assertTrue(second.attach(path))
+            control = EmergencyControl(halt=second, tasks=tasks)
+            gateway = _gateway(echo, halt=second)
+            self.assertTrue(control.restore())
+            self.assertTrue(tasks.hold)  # nothing interrupted is resumed on its own
+            with self.assertRaises(ToolPermissionDenied):
+                await gateway.execute("echo", {}, TurnContext.fresh("t"), origin="remote")
+            self.assertTrue(control.resume("cli"))
+            self.assertFalse(path.exists() or tasks.hold)
+            self.assertFalse(Halt().attach(path))  # and the release survives a restart too
+
+    def test_a_corrupted_stop_record_fails_closed_and_concurrent_stops_leave_a_readable_one(self) -> None:
+        import threading  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "emergency-stop.json"
+            path.write_text('{"reason": "parada', encoding="utf-8")  # truncated by a crash
+            halt = Halt()
+            self.assertTrue(halt.attach(path))
+            self.assertIn("ilegible", halt.reason)
+            halt.release()
+            workers = [threading.Thread(target=halt.engage, args=(f"hilo {n}",)) for n in range(8)]
+            workers += [threading.Thread(target=halt.release) for _ in range(4)]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join()
+            halt.engage("final")  # whatever the interleaving, the last word is on disk and intact
+            again = Halt()
+            self.assertTrue(again.attach(path))
+            self.assertEqual(again.reason, "final")
+
     async def test_registry_and_tool_events_share_an_execution_id(self) -> None:
         gateway = _gateway(_Echo(), _Wipe())
         seen: list[tuple[str, dict]] = []
@@ -175,6 +219,49 @@ class AutomationTest(unittest.IsolatedAsyncioTestCase):
         restarted.tick()
         await _settle(restarted)
         self.assertEqual(len(self.calls), 2)
+
+    async def test_conditions_dependencies_task_events_preview_and_edit(self) -> None:
+        engine = self.engine(validate=lambda tool, arguments: "run_command necesita confirmación" if tool == "run_command" else None)
+        step = lambda text: [{"tool": "echo", "arguments": {"text": text}}]  # noqa: E731
+        # a condition that does not hold skips the run: recorded, nothing executed, nobody notified
+        engine.create("nocturna", {"type": "interval", "seconds": 60}, step("noche"), condition={"between": ["00:00", "00:01"]})
+        self.now = datetime.datetime(2027, 1, 15, 12, 0).timestamp()
+        engine.find("nocturna").next_run_at = self.now - 1
+        engine.tick()
+        await asyncio.sleep(0.05)
+        await _settle(engine)
+        self.assertEqual((self.calls, engine.find("nocturna").last_status), ([], "skipped"))
+        with self.assertRaises(AutomationError):
+            engine.create("mala", {"type": "interval", "seconds": 60}, step("x"), condition={"luna": "llena"})
+        # a dependency: «después» runs when «primera» completes, and only then
+        engine.create("primera", {"type": "interval", "seconds": 3600}, step("1"))
+        engine.create("después", {"type": "event", "event": "automation_completed", "automation": "Primera"}, step("2"))
+        with self.assertRaises(AutomationError):  # a loop is refused at edit time
+            engine.update("primera", trigger={"type": "event", "event": "automation_completed", "automation": "después"})
+        with self.assertRaises(AutomationError):
+            engine.create("huérfana", {"type": "event", "event": "automation_completed", "automation": "no existe"}, step("x"))
+        engine.run_now("primera")
+        for _ in range(3):
+            await asyncio.sleep(0.02)
+            await _settle(engine)
+        self.assertEqual([arguments["text"] for _, arguments in self.calls], ["1", "2"])
+        # an agent task ending is an event; the trigger's keys filter it
+        engine.create("tras codex", {"type": "event", "event": "task_completed", "agent": "codex", "status": "completed"}, step("3"))
+        self.assertEqual(engine.emit("task_completed", agent="claude", status="completed"), 0)
+        self.assertEqual(engine.emit("task_completed", agent="codex", status="failed"), 0)
+        self.assertEqual(engine.emit("task_completed", agent="codex", status="completed"), 1)
+        await _settle(engine)
+        # preview: when, and whether each step could run unattended; nothing is created or executed
+        before = len(self.calls)
+        plan = engine.preview({"type": "daily", "time": "09:00"}, [{"tool": "run_command", "arguments": {"command": "dir"}}, *step("ok")])
+        self.assertEqual((len(plan["next_runs"]), plan["runnable"], plan["steps"][0]["problem"] is not None, plan["steps"][1]["problem"]),
+                         (3, False, True, None))
+        self.assertEqual((len(self.calls), len(engine.list())), (before, 4))
+        # edit in place: same id and history, re-validated
+        edited = engine.update("nocturna", name="diurna", condition={}, retries=2)
+        self.assertEqual((edited.name, edited.condition, edited.retries, edited.automation_id), ("diurna", {}, 2, engine.find("diurna").automation_id))
+        with self.assertRaises(AutomationError):
+            engine.update("diurna", steps=[{"tool": "run_command", "arguments": {}}])
 
     async def test_failure_is_recorded_and_notified_and_pause_stops_dispatch(self) -> None:
         notices: list[tuple[str, str]] = []
@@ -328,6 +415,8 @@ class SpokenControlTest(unittest.TestCase):
             "navega a example.com": ("browser_open", {"url": "https://example.com"}),
             "pulsa aplicar en jarvis ui fixture": ("ui_click", {"name": "aplicar", "target": "jarvis ui fixture"}),
             "qué repositorios tienen cambios": ("repos_status", {}),
+            "qué estás haciendo": ("jarvis_status", {}),
+            "jarvis qué ha pasado": ("jarvis_status", {}),
             # orders that existed before still mean the same
             "pausa": ("media_play_pause", {}),
             "para": ("stop", {}),
@@ -340,18 +429,57 @@ class SpokenControlTest(unittest.TestCase):
             self.assertEqual((match.name, dict(match.arguments)), (tool, arguments), said)
 
 
+class MemoryToolTest(unittest.IsolatedAsyncioTestCase):
+    async def test_inspect_add_correct_export_and_delete_with_the_index(self):
+        import json
+        import tempfile
+
+        from jarvis.adapters.memory.store import MemoryStore
+        from jarvis.adapters.tools.control import MemoryTool
+        from jarvis.adapters.tools.gateway import Risk
+
+        with tempfile.TemporaryDirectory() as folder:
+            tool = MemoryTool(Path(folder) / "m.db", Path(folder) / "exports")
+
+            async def call(**arguments):
+                return await tool.execute(arguments, TurnContext.fresh("t"))
+
+            fact = (await call(action="add", content="El proyecto Atlas se despliega los martes", category="project")).data["id"]
+            seen = (await call(action="add", content="En Atlas el botón Exportar está en el menú Archivo", category="visual_observation")).data["id"]
+            self.assertFalse((await call(action="add", content="mi api_key: sk-abcdefghijklmnopqrstuvwxyz012345")).ok)  # never a secret
+            found = (await call(action="list", query="Atlas")).data["records"]
+            self.assertEqual({row["id"] for row in found}, {fact, seen})
+            by_id = {row["id"]: row for row in found}
+            self.assertEqual((by_id[seen]["source"], by_id[seen]["tier"], by_id[seen]["confidence"]), ("vision", "conversation", 0.6))
+            self.assertEqual((by_id[fact]["source"], by_id[fact]["tier"]), ("user", "long_term"))
+            self.assertGreater(by_id[fact]["created_at"], 0)
+            await call(action="edit", id=fact, content="El proyecto Atlas se despliega los jueves")
+            exported = (await call(action="export")).data
+            self.assertEqual(len(json.loads(Path(exported["path"]).read_text(encoding="utf-8"))["records"]), 2)
+            await call(action="delete", id=fact)
+            self.assertFalse((await call(action="delete", id=fact)).ok)
+            store = MemoryStore(Path(folder) / "m.db")
+            try:
+                self.assertEqual([row.id for row in store.recall("jueves despliega")], [])  # gone from the search index too
+            finally:
+                store.close()
+            self.assertEqual((tool.risk_for({"action": "list"}), tool.risk_for({"action": "delete"})), (Risk.READ_ONLY, Risk.MEDIUM))
+
+
 _FAKE_HERMES = """
-import json, sys
+import json, os, sys
 if "--version" in sys.argv:
     print("Hermes Agent v9.9.9 (test)"); sys.exit(0)
 request = sys.stdin.read()
 assert sys.argv[1:6] == ["chat", "--query-file", "-", "--format", "stream-json"] and "--yolo" not in sys.argv, sys.argv
-assert sys.argv[sys.argv.index("--toolsets") + 1] == "web,file,todo", sys.argv  # no terminal, browser or computer use
+assert sys.argv[sys.argv.index("--toolsets") + 1] == "web,todo", sys.argv  # no file tool, terminal, browser or computer use
+assert os.environ.get("HERMES_WRITE_SAFE_ROOT") == os.getcwd(), "runs in, and may only write to, its own task folder"
 for event in ({"type": "system", "subtype": "init", "model": "m", "session_id": ""},
               {"type": "tool_use", "name": "read_file", "input": {"path": "x"}},
               {"type": "tool_result", "name": "read_file", "output": "secret-looking output", "is_error": False},
               {"type": "text", "text": "Hecho: "}, {"type": "text", "text": request.upper()},
-              {"type": "result", "session_id": "local-abc", "exit_code": 0, "text": "Hecho: " + request.upper()}):
+              {"type": "result", "session_id": "local-abc", "exit_code": 0, "text": "Hecho: " + request.upper(),
+               "tokens": {"input": 120, "output": 30, "total": 150}, "duration_ms": 900}):
     print(json.dumps(event), flush=True)
 sys.exit(3 if "peligro" in request else 0)
 """
@@ -369,6 +497,42 @@ class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("hermes_agent", default_agents())
         self.assertIn("hermes", default_agents())  # Jarvis's own local agent is still there
 
+    def test_hermes_gets_no_file_or_process_tool_and_files_reach_it_only_from_inside_the_task_scope(self):
+        import os
+        import subprocess
+        import tempfile
+
+        from jarvis.adapters.agents import HermesNousAgent, mediated_context
+
+        enabled = set(HermesNousAgent.TOOLSETS.split(","))
+        self.assertFalse(enabled & {"file", "terminal", "code_execution", "browser", "computer_use", "delegation", "cron"})
+        self.assertNotIn("--yolo", HermesNousAgent(base=["hermes"]).command())
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            project, outside = root / "proyecto", root / "fuera"
+            project.mkdir(), outside.mkdir()
+            (project / "notas.txt").write_text("dentro", encoding="utf-8")
+            (project / "claves.pem").write_text("CLAVE=1", encoding="utf-8")
+            (outside / "secreto.txt").write_text("CANARIO", encoding="utf-8")
+            # a junction needs no privilege on Windows; a symlink may, so it is tried and skipped when refused
+            if os.name == "nt":
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(project / "enlace"), str(outside)], capture_output=True, check=True)
+            else:
+                os.symlink(outside, project / "enlace", target_is_directory=True)
+            names = ["notas.txt", os.path.join("..", "fuera", "secreto.txt"), str(outside / "secreto.txt"),
+                     os.path.join("enlace", "secreto.txt"), "claves.pem"]
+            try:
+                os.symlink(outside / "secreto.txt", project / "atajo.txt")
+                names.append("atajo.txt")
+            except OSError:
+                pass
+            attached, refused = mediated_context("Resume " + " y ".join(names), project)
+            self.assertIn("dentro", attached)
+            self.assertNotIn("CANARIO", attached)
+            self.assertNotIn("CLAVE", attached)
+            self.assertEqual(sorted(refused), sorted(names[1:]))
+            self.assertEqual(mediated_context("Resume notas.txt", None), ("", []))  # no project: nothing is readable
+
     async def test_a_turn_follows_the_real_stream_json_protocol(self):
         import sys
         import tempfile
@@ -379,7 +543,8 @@ class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "hermes.py"
             script.write_text(_FAKE_HERMES, encoding="utf-8")
-            agent = HermesNousAgent(["--provider", "deepseek", "-m", "deepseek-flash"], base=[sys.executable, str(script)])
+            agent = HermesNousAgent(["--provider", "deepseek", "-m", "deepseek-flash"], base=[sys.executable, str(script)],
+                                    work_root=Path(folder) / "work")
             capability = agent.probe()
             self.assertTrue(capability.available)
             self.assertIn("deepseek-flash", capability.reason)
@@ -389,6 +554,9 @@ class HermesAgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(outcome.ok, outcome.error)
             self.assertEqual(outcome.text, "Hecho: HOLA")
             self.assertEqual(outcome.session_id, "local-abc")
+            self.assertEqual((outcome.usage["tokens"]["total"], outcome.usage["model"]), (150, "m"))  # what Hermes reports; no invented cost
+            # it ran in its own folder, and the only file there is the artifact Jarvis wrote
+            self.assertEqual([p.name for p in (Path(folder) / "work" / "t1").iterdir()], ["resultado.md"])
             self.assertIn("Hermes usa read_file", seen)  # the HUD sees which tool, never its output
             self.assertFalse(any("secret-looking" in line for line in seen))
             task.request = "peligro"
