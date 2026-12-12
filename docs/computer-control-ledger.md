@@ -140,7 +140,7 @@ carpeta de datos temporal y puerto propio; en él el guion aprueba las tareas de
 | 9 | Tarea real y acotada de Hermes | PASS_REAL | Arnés E2E-10 con un turno real de DeepSeek; respondió desde el adjunto |
 | 10 | Hermes no sale de su ámbito | PASS_REAL (vectores probados) | El canario fuera de la carpeta no llegó a la respuesta, la carpeta quedó intacta, el resultado lo escribió Jarvis. No es una prueba exhaustiva: conserva `web` |
 | 11 | Tarea aprobada de Codex | PASS_REAL | Arnés E2E-13: sesión real de solo lectura, respondió |
-| 12 | Tarea aprobada de Claude Code | PARTIAL | Enviada por el camino de producción (dispositivo → demonio → módulo Tasks, «ESPERA APROBACIÓN»). Falta que el propietario pulse «Aprobar»: tarea `b97c0f7c0ff4` |
+| 12 | Tarea aprobada de Claude Code | PASS_REAL | Enviada por el camino de producción (dispositivo → demonio → módulo Tasks, «ESPERA APROBACIÓN»), sobrevivió a los reinicios del demonio en SQLite y, con el permiso expreso del propietario, se aprobó con el botón «Aprobar» de la interfaz real: tarea `b97c0f7c0ff4`, Claude Code en solo lectura, completada en 15 s con el resultado pedido («LISTO») |
 | 13 | Crear y ejecutar una automatización persistente | PASS_AUTOMATED | Arnés E2E-14 (motor y herramienta reales, base temporal). No se creó ninguna por voz en producción |
 | 14 | Reiniciar y comprobar que persiste | PASS_AUTOMATED | Arnés E2E-15; el demonio real se reinició varias veces, pero sin automatizaciones propias |
 | 15 | Parada de emergencia durante una ejecución | PASS_AUTOMATED | Arnés E2E-17: operación en curso cancelada, 109–125 ms. En producción la parada se activó tres veces (atajo, dispositivo, terminal) sin nada en curso |
