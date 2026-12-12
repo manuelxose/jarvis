@@ -44,7 +44,7 @@ Ejecutado el 2026-12-12 en este equipo (Windows 11, Python 3.11.9, un monitor 19
 
 | Comprobación | Resultado |
 |---|---|
-| `python scripts/e2e_computer_control.py` | 20 PASS · 3 PARCIAL · 1 BLOQUEADO · 1 SIN EJECUTAR · 0 FALLOS |
+| `python scripts/e2e_computer_control.py --coding-agent` | 21 PASS · 3 PARCIAL · 1 BLOQUEADO · 0 FALLOS |
 | `python -m unittest tests.test_control_plane` | 17 pruebas, OK |
 | Suites de Python afectadas (17 módulos) | 346 pruebas: 345 OK y 1 error en `test_turn_manager` (prueba sensible al tiempo, con la máquina cargada); ese módulo pasa completo al ejecutarlo solo |
 | `npx tsc -b` y `npm run build` en `ui/` | sin errores |
@@ -61,7 +61,7 @@ Clasificación E2E:
 | 03–09 | PASS | Calculadora, ventanas, documento temporal, recursos reales, ventana de prueba, navegador |
 | 10, 11 Hermes | PASS | tarea real aprobada: crea un archivo, lo relee y responde «3» (41 s); 21 instantáneas de la tarea llegan a la interfaz, con el uso de herramientas |
 | 12 Git | PASS | estado real de este repositorio |
-| 13 Sesión de agente de código | SIN EJECUTAR | enviaría una petición a la cuenta de Codex del propietario; `--coding-agent` la lanza |
+| 13 Sesión de agente de código | PASS | sesión de Codex de solo lectura, autorizada por el propietario: responde «OK» |
 | 14, 15 Automatización y reinicio | PASS | |
 | 16, 17 Cancelar y parada | PASS | cancelación reconocida en ~2–4 ms; parada completa en ~95–125 ms (incluye 100 ms de verificación) |
 | 18 Operación crítica | PASS | `process_kill` rechazado sin dueño; con dueño pregunta y un «no» deja vivo el proceso de prueba |
