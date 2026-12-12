@@ -119,8 +119,12 @@ For a like-for-like local Whisper versus Alibaba Qwen realtime STT comparison on
   and maximum sensitivity.
 - Keyboard clicks have a clap-like shape, so loudness is the discriminator: calibration
   sets the threshold 12 dB under the softest calibration clap, and never within 12 dB
-  of the room's p99 noise. If typing still triggers
-  it, set `claps.confirm_quiet_seconds: 0.25` (adds a rhythm guard, +250 ms latency).
+  of the room's p99 noise. Loudness alone was not enough at a laptop microphone (two
+  activations while typing on 2026-12-12), so on Windows the sentinel also asks the
+  system when the keyboard or mouse was last used: a clap-shaped sound within 0.5 s of
+  that input is rejected as `input` and cannot start or confirm a gesture. Typing on
+  another computer next to the microphone is still told apart by loudness only; for
+  that, `claps.confirm_quiet_seconds: 0.25` adds a rhythm guard (+250 ms latency).
 
 ## Failure scenarios and their tests
 

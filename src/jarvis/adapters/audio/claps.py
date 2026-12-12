@@ -140,6 +140,9 @@ class ClapDetector:
         self.on_candidate: Optional[Callable[[Clap], None]] = None
         self.on_candidate_expired: Optional[Callable[[str], None]] = None
         self.accepted: list[Clap] = []  # recent single claps (diagnostics, calibration)
+        # True while the keyboard or mouse was just used: a clap-shaped sound at that instant is a keystroke
+        # or a click (their shape and level overlap with claps at a laptop microphone; hands cannot do both).
+        self.is_user_input: Optional[Callable[[], bool]] = None
 
     # -- control ---------------------------------------------------------
     @property
@@ -271,6 +274,9 @@ class ClapDetector:
             "hf_ratio": round(event["hf"], 3),
         }
         start = event["start"]
+        if self.is_user_input is not None and self.is_user_input():
+            self._reject(event, decay, "input", features)
+            return
         if event["hf"] < min_hf or confidence < tuning.confidence_threshold:
             dull = score(relaxed_hf)
             if not self._claps and event["hf"] >= relaxed_hf and dull >= tuning.confidence_threshold and not self._onset_before(start):

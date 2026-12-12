@@ -182,6 +182,16 @@ class TwoClapTests(unittest.TestCase):
         self.assertLess(gestures[0].time - 1.4, 0.12)  # confirmed ~one decay after the 2nd clap
         self.assertEqual(self.events, [("candidate", 1.0)])
 
+    def test_clap_shaped_sounds_while_typing_are_keystrokes_not_claps(self):
+        typing = [True]
+        detector = self.detector()
+        detector.is_user_input = lambda: typing[0]
+        self.assertEqual(run(detector, claps([1.0, 1.4], 3.0)), [])
+        self.assertEqual([r["reason"] for r in detector.rejected], ["input", "input"])
+        self.assertEqual(self.events, [])  # not even a candidate: no speculative voice warm-up
+        typing[0] = False  # hands off the keyboard: the same two claps count
+        self.assertEqual(len(run(detector, claps([1.0, 1.4], 3.0))), 1)
+
     def test_single_clap_never_activates_and_candidate_expires(self):
         self.assertEqual(run(self.detector(), claps([1.0], 3.0)), [])
         self.assertEqual(self.events, [("candidate", 1.0), ("expired", "timeout")])

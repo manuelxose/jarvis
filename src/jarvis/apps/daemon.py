@@ -74,6 +74,25 @@ def clap_tuning(config: RuntimeConfig) -> ClapTuning:
     return replace(calibrated, **{k: values[k] for k in ("min_peak_dbfs", "sensitivity") if k in values})
 
 
+_INPUT_VETO_SECONDS = 0.5  # a 20 ms block plus a clap's 120 ms decay, with room for the key-up click
+
+
+def user_input_just_now() -> bool:
+    """True when the keyboard or mouse of this session was used within the last half second (Windows only)."""
+    if sys.platform != "win32":
+        return False
+    import ctypes  # noqa: PLC0415
+
+    class LastInput(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+    info = LastInput(ctypes.sizeof(LastInput), 0)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info)):
+        return False
+    idle_ms = (ctypes.windll.kernel32.GetTickCount() - info.dwTime) & 0xFFFFFFFF  # both wrap at 2**32 ms
+    return idle_ms < _INPUT_VETO_SECONDS * 1000
+
+
 def startup_options(config: RuntimeConfig) -> StartupOptions:
     """Welcome sequence options from the ``welcome`` config section."""
     values = dict(config.welcome)
@@ -168,6 +187,8 @@ class Sentinel:
         self.detector = ClapDetector(clap_tuning(config))
         self.detector.on_candidate = lambda clap: self._threadsafe(self._on_candidate, clap)
         self.detector.on_candidate_expired = lambda reason: self._threadsafe(self._on_candidate_expired, reason)
+        if open_mic is None:  # the real microphone: typing next to it must never count as claps
+            self.detector.is_user_input = user_input_just_now
         self.voice = VoiceModelManager(self._clone_factory, VoicePolicy.from_config(config.voice))
         self._tasks: set[asyncio.Task[Any]] = set()
         self._after_session = ""  # "restart" | "shutdown": requested by voice
@@ -546,7 +567,8 @@ class Sentinel:
             gesture = self.detector.feed(mono)
             if gesture is not None:
                 self._last_gesture = {"confidence": gesture.confidence, "latency_s": round(gesture.latency_seconds, 3), "at": time.time()}
-                logger.info("%d claps: confidence %.2f, confirmed %.0f ms after the last clap", len(gesture.claps), gesture.confidence, gesture.latency_seconds * 1000)
+                logger.info("%d claps: confidence %.2f, confirmed %.0f ms after the last clap, peaks %s dBFS", len(gesture.claps), gesture.confidence,
+                            gesture.latency_seconds * 1000, [clap.peak_dbfs for clap in gesture.claps])
                 self.request_activation("claps")
         if self._wake is not None:
             self._wake_buffer.append(mono.copy())
