@@ -84,3 +84,9 @@ test('the bundled interpreter and uv are used when the installer shipped them', 
   assert.equal(bundled.command, path.join(root, 'python', 'python.exe'))
   assert.equal(bundled.uv, path.join(root, 'python', 'uv.exe'))
 })
+
+test('the installer ships every file the setup service reads from its home folder', () => {
+  // Found by a real installation: without config.win.json the first "Continuar" of the guide failed.
+  const shipped = require('../package.json').build.extraResources.map(entry => entry.to)
+  for (const needed of ['config.win.json', 'requirements.txt', 'requirements-tts.txt', 'src/jarvis', 'scripts/jarvis_daemon.pyw', 'ui/dist', 'python']) assert.ok(shipped.includes(needed), needed)
+})

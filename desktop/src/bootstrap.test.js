@@ -154,6 +154,9 @@ test('setup IPC is refused to strangers and the overlay, and an unfinished setup
   assert.deepEqual(calls.at(-1), ['stage.get', { stage: 'voice' }])
   assert.deepEqual(calls[0], ['state', undefined])
   assert.ok(h.stages().includes('setup-first-run'))
+  // The guide opens at its own size, not at the 420x520 of an unplaced panel.
+  const guide = h.wins.find(w => w.settings.title === 'Jarvis setup').settings
+  assert.ok(guide.width > 420 && guide.height > 520 && guide.minWidth === 520, JSON.stringify([guide.width, guide.height, guide.minWidth]))
 })
 
 test('settings IPC restricts login writes to the owned center main frame and broadcasts truthful state', async t => {

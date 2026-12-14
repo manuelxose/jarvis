@@ -60,8 +60,8 @@ npm run dist
 checksum) and writes `desktop/release/Jarvis-Setup-<version>.exe`.
 
 Installed layout (`resources/`): `app.asar` (shell), `ui/dist`, `src/jarvis`,
-`scripts/jarvis_daemon.pyw`, `requirements*.txt`, `python/` (CPython 3.11 and
-`uv.exe`). The setup service runs on the bundled Python, and the runtime venv
+`scripts/jarvis_daemon.pyw`, `config.win.json` (the shipped defaults),
+`requirements*.txt`, `python/` (CPython 3.11 and `uv.exe`). The setup service runs on the bundled Python, and the runtime venv
 is created from it, so the first run needs no Python on the computer. The
 packages of the runtime and the models are still downloaded during setup.
 
@@ -70,6 +70,11 @@ Known limits:
 - The installer is **not code-signed**: Windows SmartScreen warns on first
   run. Signing needs a certificate the project does not have.
 - It has not been run on a clean virtual machine.
+- An installer started from a folder marked with a Low integrity label (a
+  sandboxed build folder, for instance) cannot write to `%TEMP%`, `AppData` or
+  the registry: it fails with "Error writing temporary file" (exit code 2) or,
+  with `TEMP` moved, ends with exit code 0 and installs nothing. `icacls` shows
+  the label. Copy the installer to an ordinary folder and run it there.
 - `Jarvis.exe` keeps Electron's version metadata unless `rcedit` runs, which
   needs symlink privilege on the build machine.
 
@@ -89,6 +94,25 @@ development computer (RTX 3070 Laptop 8 GB, 16 GB RAM):
 After the fixes: install in about one minute (models already on disk), 0
 failed checks, 3 degraded (agents off, network not probed), 4 left to the
 owner (claps, wake word, emergency key, live microphone).
+
+## What running the installer found (2026-12-14)
+
+`Jarvis-Setup-0.1.0.exe` installed silently for the current user on the
+development computer (Windows 11, no administrator rights asked): 2063 files,
+458 MB, Desktop and Start-menu shortcuts, uninstall entry, bundled Python
+3.11.16 and uv. Installing again over it worked. The installed app, started
+with its own profile and data folder, launched the setup service on the
+bundled Python and opened the guide by itself.
+
+1. `config.win.json` was missing from the package: the first "Continuar" of
+   the guide failed with "No such file or directory". It is now shipped, and a
+   test checks the list.
+2. The guide opened at 420x520, the size of an unplaced panel. It now opens at
+   960x760.
+
+Not exercised on the installed copy: the installation step of the guide
+(runtime, models, start with Windows), the uninstaller, and a computer that
+never had Jarvis.
 
 ## Not built
 

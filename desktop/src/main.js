@@ -905,7 +905,7 @@ function startDesktop(electron, options = {}) {
   // First run: the owner has not finished the guided setup, so its window opens by itself.
   function offerSetup() {
     setup().call('state').then(reply => {
-      if (!stopping && reply.ok && reply.result && reply.result.finished === false && act({ type: 'panel.open', module: 'setup', focus: true })) mark('setup-first-run')
+      if (!stopping && reply.ok && reply.result && reply.result.finished === false && act({ type: 'panel.open', module: 'setup', focus: true, width: 960, height: 760, minWidth: 520, minHeight: 420 })) mark('setup-first-run')
     }).catch(() => {})
   }
   function startCoreBridge() {

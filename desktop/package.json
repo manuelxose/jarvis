@@ -58,6 +58,10 @@
         "to": "scripts/jarvis_daemon.pyw"
       },
       {
+        "from": "../config.win.json",
+        "to": "config.win.json"
+      },
+      {
         "from": "../requirements.txt",
         "to": "requirements.txt"
       },
