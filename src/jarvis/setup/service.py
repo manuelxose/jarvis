@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -55,6 +56,10 @@ class Service:
         self._jobs: dict[str, threading.Thread] = {}
         self._runner: Optional[plan.Runner] = None
         self._children: dict[str, subprocess.Popen[bytes]] = {}
+        self._say_lock = threading.Lock()
+        self._say_latest: Any = None
+        self._say_idle: Optional[threading.Timer] = None
+        self._say_profile = ""
 
     # ---- plumbing ---------------------------------------------------------------------------------
 
@@ -95,6 +100,7 @@ class Service:
 
     def _runtime(self, key: str, argv: list[str], *, timeout: float = 600, on_line: Optional[Callable[[dict[str, Any]], None]] = None) -> list[dict[str, Any]]:
         """Run a fixed runtime command that prints JSON lines; returns them."""
+        self._hush()  # a benchmark, an audition or a check must not share the GPU with the narrator
         env = {**os.environ, "PYTHONPATH": str(plan.home() / "src"), "PYTHONIOENCODING": "utf-8"}
         child = self._children[key] = subprocess.Popen([self._python(), *argv], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
                                                        creationflags=_NO_WINDOW, env=env)
@@ -283,6 +289,94 @@ class Service:
             argv += ["--voice", voice]
         return self._job("voice.preview", lambda: self._runtime("voice.preview", argv, timeout=240)[-1])
 
+    # ---- the guide speaks with Jarvis's own voice when that is the voice in use -----------------------
+
+    def _clone_profile(self) -> Optional[Path]:
+        """Folder of the cloned voice Jarvis speaks with (the owner's choice here, else the configuration in use), if usable now."""
+        chosen = self.store.load()["decisions"].get("voice")
+        if chosen:
+            engine, folder = chosen.get("tts_engine"), store.data_dir() / "voice" / str(chosen.get("voice_profile") or "default")
+        else:
+            try:
+                tts = json.loads((store.data_dir() / "config" / "config.json").read_text(encoding="utf-8")).get("tts") or {}
+            except (OSError, ValueError):
+                return None
+            engine, folder = tts.get("provider"), Path(tts.get("profile_dir") or store.data_dir() / "voice" / "default")
+        usable = engine == "qwen_clone" and (folder / "reference.wav").is_file() and (store.data_dir() / "venv-tts" / "Scripts" / "python.exe").is_file()
+        return folder if usable and hardware.runtime_python() is not None else None
+
+    def _hush(self) -> None:
+        """Stop the narrator and free the GPU. Closing its input lets it stop its own voice worker."""
+        if self._say_idle is not None:
+            self._say_idle.cancel()
+        child = self._children.pop("voice.say", None)
+        if child is not None and child.poll() is None:
+            assert child.stdin is not None
+            with suppress(OSError):
+                child.stdin.close()
+            late = threading.Timer(15, child.kill)  # only if it did not leave by itself
+            late.daemon = True
+            late.start()
+
+    def _line(self, child: "subprocess.Popen[bytes]", timeout: float) -> dict[str, Any]:
+        timer = threading.Timer(timeout, child.kill)
+        timer.start()
+        try:
+            assert child.stdout is not None
+            while raw := child.stdout.readline():
+                try:
+                    row = json.loads(raw)
+                except ValueError:
+                    continue  # a library's own print
+                if isinstance(row, dict):
+                    return row
+            raise RuntimeError("la voz clonada no ha respondido")
+        finally:
+            timer.cancel()
+
+    def _say(self, text: str, ident: Any, profile: Path) -> None:
+        try:
+            with self._say_lock:
+                if ident != self._say_latest:
+                    return  # the owner already moved on: nothing to say
+                child = self._children.get("voice.say")
+                if child is None or child.poll() is not None or self._say_profile != str(profile):
+                    self._hush()
+                    self.emit("voice.say.loading", id=ident)  # loading the model takes from seconds to over a minute: the screen says so
+                    child = self._children["voice.say"] = subprocess.Popen(
+                        [self._python(), "-m", "jarvis.setup.demo", "narrate", "--config", str(self._config()), "--profile-dir", str(profile)],
+                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=_NO_WINDOW, cwd=str(store.data_dir()),
+                        env={**os.environ, "PYTHONPATH": str(plan.home() / "src"), "PYTHONIOENCODING": "utf-8"})
+                    self._say_profile = str(profile)
+                    self._line(child, 180)  # {"ready": true} once the model is loaded
+                assert child.stdin is not None
+                child.stdin.write((json.dumps({"text": text}) + "\n").encode("utf-8"))
+                child.stdin.flush()
+                chunks = self._line(child, 120)["chunks"]
+                if self._say_idle is not None:
+                    self._say_idle.cancel()
+                # shortcut: the narrator holds ~2.5 GB of VRAM while it is loaded, so it leaves after 3 idle minutes; upgrade if it ever shares a small GPU with a busy daemon.
+                self._say_idle = threading.Timer(180, self._hush)
+                self._say_idle.daemon = True
+                self._say_idle.start()
+            self.emit("voice.say.done", ok=True, id=ident, chunks=chunks)
+        except Exception as error:  # noqa: BLE001 - the screen falls back to the Windows voice and says why
+            self._hush()
+            self.emit("voice.say.done", ok=False, id=ident, error=str(error)[-200:] or type(error).__name__)
+
+    def op_voice_say(self, text: str, id: Any = None) -> dict[str, Any]:  # noqa: A002 - the request's own field name
+        """Speak *text* with the cloned voice in use. ``started: false`` means there is none: the caller uses the Windows voice."""
+        profile = self._clone_profile()
+        if profile is None or not str(text).strip():
+            return {"started": False}
+        self._say_latest = id
+        threading.Thread(target=self._say, args=(str(text)[:600], id, profile), name="voice.say", daemon=True).start()
+        return {"started": True}
+
+    def op_voice_hush(self) -> dict[str, Any]:
+        self._say_latest = None
+        return {"ok": True}
+
     def op_voice_enroll(self, profile: str, consent: bool = False, seconds: float = 12.0) -> dict[str, Any]:
         if consent is not True:
             raise ValueError("Para clonar una voz necesito que confirme que es la suya o que tiene permiso de su dueño.")
@@ -453,6 +547,7 @@ class Service:
     def shutdown(self) -> None:
         if self._runner is not None:
             self._runner.cancel()
+        self._hush()
         for child in list(self._children.values()):
             child.kill()
 

@@ -18,6 +18,22 @@ On a normal run the shell asks the service for `state`; when `finished` is
 false it opens the Setup panel. The same panel is in the module list
 afterwards.
 
+## The voice of the guide
+
+The guide speaks with the Windows voice until a cloned voice exists, because
+nothing else is installed yet. Once the voice in use is a cloned one (the
+owner's choice in the Voice step, or the configuration already in force), the
+screen asks the service to speak (`voice.say`): the service keeps one narrator
+process with the model loaded (`python -m jarvis.setup.demo narrate`) and
+returns the audio. If there is no cloned voice, or it fails, the screen falls
+back to the Windows voice.
+
+Measured on the development computer (2026-12-14, profile `owner-icl`): 89 s
+for the first sentence after a restart of the computer (model load included),
+3.7 s for the next one (5.9 s of audio). The screen says the voice is loading.
+The narrator holds about 2.5 GB of VRAM; it leaves after three idle minutes and
+whenever an audition, a benchmark or a check starts.
+
 ## Trust boundary
 
 - The renderer sends an operation **name** and a plain JSON object. It never

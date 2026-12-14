@@ -72,9 +72,10 @@ export function useJob<T>(name: string) {
 }
 
 /** Bootstrap voice: a voice Windows already has, so Jarvis can speak before anything is installed. */
-export function speak(text: string, prefs: Preferences = {}, onEnd?: () => void): void {
+/** The Windows voice: always there, and the only one before a cloned voice exists. */
+export function speakWindows(text: string, prefs: Preferences = {}, onEnd?: () => void): void {
   const synth = window.speechSynthesis
-  if (!synth || prefs.text_only || !text) { onEnd?.(); return }
+  if (!synth || !text) { onEnd?.(); return }
   synth.cancel()
   const utterance = new SpeechSynthesisUtterance(text)
   const lang = prefs.region ?? 'es-ES'
@@ -88,11 +89,51 @@ export function speak(text: string, prefs: Preferences = {}, onEnd?: () => void)
   synth.speak(utterance)
 }
 
+let turn = 0 // every new sentence, and every silence, makes the earlier ones stale
+let playing: AudioContext | undefined
+let waiting: { id: number; volume: number; onEnd?: () => void; fallback: () => void } | undefined
+let subscribed = false
+
+/** Stops whatever is being said, in either voice. */
+export function hush(): void {
+  turn++
+  waiting = undefined
+  window.speechSynthesis?.cancel()
+  void playing?.close().catch(() => {})
+  playing = undefined
+}
+
+/** Says `text` with Jarvis's own cloned voice when that is the voice in use, and with the Windows voice otherwise or if it fails. */
+export function speak(text: string, prefs: Preferences = {}, onEnd?: () => void): void {
+  hush()
+  if (prefs.text_only || !text) { onEnd?.(); return }
+  const id = turn
+  const fallback = () => { if (id === turn) { waiting = undefined; speakWindows(text, prefs, onEnd) } }
+  const bridge = window.jarvisDesktop?.setup
+  if (!bridge) { fallback(); return }
+  if (!subscribed) {
+    subscribed = true
+    bridge.onEvent(event => {
+      const mine = waiting
+      if (event.event !== 'voice.say.done' || !mine || event.id !== mine.id) return
+      waiting = undefined
+      if (event.ok === true && Array.isArray(event.chunks)) void playWav(event.chunks as string[], mine.volume).then(() => { if (mine.id === turn) mine.onEnd?.() }, mine.fallback)
+      else mine.fallback()
+    })
+  }
+  waiting = { id, volume: (prefs.speech_volume ?? 80) / 100, onEnd, fallback }
+  void call<{ started: boolean }>('voice.say', { text, id }).then(reply => { if (!(reply.ok && reply.result.started)) fallback() }, fallback)
+}
+
 export const hasSpanishVoice = (): boolean => Boolean(window.speechSynthesis?.getVoices().some(v => v.lang.startsWith('es')))
 
-/** Plays WAV chunks produced by a real engine, in order. Returns when the last one ends. */
-export async function playWav(chunks: string[]): Promise<void> {
+/** Plays WAV chunks produced by a real engine, in order. Returns when the last one ends; `hush()` cuts it short. */
+export async function playWav(chunks: string[], volume = 1): Promise<void> {
   const context = new AudioContext()
+  playing = context
+  const gain = context.createGain()
+  gain.gain.value = volume
+  gain.connect(context.destination)
   try {
     for (const chunk of chunks) {
       const bytes = Uint8Array.from(atob(chunk), c => c.charCodeAt(0))
@@ -100,12 +141,14 @@ export async function playWav(chunks: string[]): Promise<void> {
       await new Promise<void>(resolve => {
         const source = context.createBufferSource()
         source.buffer = buffer
-        source.connect(context.destination)
+        source.connect(gain)
         source.onended = () => resolve()
         source.start()
       })
     }
-  } finally { void context.close() }
+  } finally {
+    if (playing === context) { playing = undefined; void context.close().catch(() => {}) }
+  }
 }
 
 export const gb = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`

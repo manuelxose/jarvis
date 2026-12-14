@@ -72,3 +72,32 @@ test('the Setup module walks the guide through the service and never decides by 
   await expect(page.getByRole('region', { name: 'Centro de configuración' }).getByText('Texto de repair.')).toBeVisible()
   expect(await page.evaluate(() => window.setupCalls.map(call => call[0]))).toContain('finish')
 })
+
+for (const cloned of [true, false]) test(`the guide speaks with ${cloned ? "Jarvis's cloned voice when the service has it" : 'the Windows voice when there is no cloned one'}`, async ({ page }) => {
+  await page.addInitScript(hasClone => {
+    const w = window as unknown as { spoken: string[]; played: number; setupCalls: [string, Record<string, unknown>][] }
+    w.spoken = []; w.played = 0; w.setupCalls = []
+    window.speechSynthesis.speak = utterance => { w.spoken.push(utterance.text) }
+    const Real = window.AudioContext
+    window.AudioContext = class extends Real { constructor() { super(); w.played++ } }
+    const view = { id: 'first', title: 'Primer contacto', panel: 'first', say: 'Bienvenido.', facts: {}, recommendation: '', widgets: [], optional: false, fields: [] }
+    let listener: (event: Record<string, unknown>) => void = () => {}
+    Object.defineProperty(window, 'jarvisDesktop', { value: {
+      getMode: () => Promise.resolve('COMMAND_CENTER_WINDOWED'), requestMode: () => {}, onModeChanged: () => () => {},
+      setup: {
+        onEvent: (handler: typeof listener) => { listener = handler; return () => {} },
+        call: (op: string, args: Record<string, unknown> = {}) => {
+          w.setupCalls.push([op, args])
+          if (op === 'voice.say') { if (hasClone) setTimeout(() => listener({ event: 'voice.say.done', ok: true, id: args.id, chunks: [] }), 0); return Promise.resolve({ ok: true, result: { started: hasClone } }) }
+          return Promise.resolve({ ok: true, result: op === 'state' ? { finished: false, mode: 'manual', recovered: '', current: view, progress: 0, runtime_installed: true, preferences: {},
+            order: [{ id: 'first', title: 'Primer contacto', status: 'current' }], panels: [] } : {} })
+        },
+      },
+    } })
+  }, cloned)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Setup', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Puesta en marcha de Jarvis' }).getByText('Bienvenido.')).toBeVisible()
+  const heard = () => page.evaluate(() => { const w = window as unknown as { spoken: string[]; played: number; setupCalls: [string, { text?: string }][] }; return { asked: w.setupCalls.filter(c => c[0] === 'voice.say').map(c => c[1].text), spoken: w.spoken, played: w.played } })
+  await expect.poll(heard).toEqual(cloned ? { asked: ['Bienvenido.'], spoken: [], played: 1 } : { asked: ['Bienvenido.'], spoken: ['Bienvenido.'], played: 0 })
+})
