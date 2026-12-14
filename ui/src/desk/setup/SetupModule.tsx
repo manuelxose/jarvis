@@ -9,10 +9,11 @@ import { Badge } from '../../components/foundations/Badge'
 import { Button } from '../../components/foundations/Button'
 import { Panel } from '../../components/layout/Panel'
 import desk from '../desk.module.css'
-import { call, inDesktop, speak, type Field, type SetupState, type StageView } from './client'
+import { call, hush, inDesktop, speak, useSetupEvent, type Field, type SetupState, type StageView } from './client'
 import styles from './setup.module.css'
 import { Widgets } from './widgets'
 
+const LOADING_VOICE = 'Estoy preparando mi voz. La primera vez puede tardar un minuto; después respondo enseguida.'
 const QUESTIONS = ['¿Qué significa esto?', '¿Por qué lo recomiendas?', '¿Cuánto cuesta?', '¿Qué pasa si digo que no?', '¿Puedo cambiarlo después?']
 type Values = Record<string, unknown>
 const valuesOf = (view: StageView): Values => Object.fromEntries(view.fields.filter(f => f.visible).map(f => [f.id, f.value]))
@@ -98,7 +99,12 @@ export function SetupModule() {
     if (reply.ok) await adopt(reply.result, stay); else setMessage(reply.error)
   }, [adopt])
   useEffect(() => { void reload() }, []) // eslint-disable-line react-hooks/exhaustive-deps -- once, on mount
-  useEffect(() => () => window.speechSynthesis?.cancel(), [])
+  useEffect(() => hush, [])
+  // Jarvis's own voice loads a model the first time: say so instead of staying silent.
+  useSetupEvent(event => {
+    if (event.event === 'voice.say.loading') setMessage(LOADING_VOICE)
+    else if (event.event === 'voice.say.done') setMessage(now => (now === LOADING_VOICE ? '' : now))
+  })
 
   if (!inDesktop()) return <Panel title="Configuración"><EmptyState title="Solo en la aplicación de escritorio" description="La guía de instalación y el Centro de configuración necesitan la aplicación de escritorio de Jarvis." /></Panel>
   if (!state || !view) return <Panel title="Configuración"><p className={desk.note} role="status">{message || 'Preparando la configuración…'}</p></Panel>
@@ -145,7 +151,7 @@ export function SetupModule() {
     speak(answer, state.preferences)
   }
   const listen = async () => {
-    window.speechSynthesis?.cancel()
+    hush()
     setListening(true)
     const reply = await call<{ heard: string; say?: string; error?: string; state?: SetupState }>('speech.listen', { stage: view.id, seconds: 6 })
     setListening(false)

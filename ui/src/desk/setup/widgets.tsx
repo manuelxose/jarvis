@@ -4,7 +4,7 @@ import { Badge } from '../../components/foundations/Badge'
 import { Button } from '../../components/foundations/Button'
 import { AppearanceModule } from '../AppearanceModule'
 import desk from '../desk.module.css'
-import { call, gb, hasSpanishVoice, playWav, speak, useJob, useSetupEvent, type SetupState, type StageView } from './client'
+import { call, gb, hasSpanishVoice, playWav, speak, speakWindows, useJob, useSetupEvent, type SetupState, type StageView } from './client'
 import styles from './setup.module.css'
 
 interface WidgetProps { view: StageView; state: SetupState; refresh: () => void }
@@ -192,7 +192,7 @@ function VoiceAudition({ state }: WidgetProps) {
     <div className={desk.stack}>
       <Note>Todas dicen la misma frase: «{sentence}»</Note>
       <div className={desk.row}>
-        <Button onClick={() => speak(sentence, { ...state.preferences, text_only: false })}>Voz de arranque (ya disponible)</Button>
+        <Button onClick={() => speakWindows(sentence, state.preferences)}>Voz de arranque (ya disponible)</Button>
         {state.runtime_installed && engines.map(([id, label]) => <Button key={id} disabled={preview.running} onClick={() => { void preview.run('voice.preview', { engine: id, text: sentence }) }}>{label}</Button>)}
       </div>
       {!state.runtime_installed && <Note>Las demás voces podrán escucharse y medirse cuando el motor esté instalado, desde el Estudio de voz.</Note>}

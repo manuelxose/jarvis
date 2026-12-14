@@ -179,6 +179,43 @@ class Boundaries(SetupCase):
         self.assertFalse(service.handle(svc, {"id": 5, "op": "stage.get", "args": {"stage": "../etc"}})["ok"])
         self.assertTrue(service.handle(svc, {"id": 6, "op": "startup.get"})["ok"])
 
+    def test_the_guide_speaks_with_the_cloned_voice_only_when_it_is_the_voice_in_use(self) -> None:
+        import subprocess  # noqa: PLC0415
+        import sys  # noqa: PLC0415
+
+        events: list[dict] = []
+        svc = service.Service(events.append)
+        self.addCleanup(svc.shutdown)
+        self.assertEqual({"started": False}, svc.op_voice_say("Hola"))  # nothing cloned here: the screen uses the Windows voice
+        for folder in ("voice/mine", "venv-tts/Scripts", "config"):
+            (self.root / folder).mkdir(parents=True)
+        (self.root / "voice/mine/reference.wav").write_bytes(b"RIFF")
+        (self.root / "venv-tts/Scripts/python.exe").write_bytes(b"")
+        (self.root / "config/config.json").write_text(json.dumps({"tts": {"provider": "qwen_clone", "profile_dir": str(self.root / "voice/mine")}}), encoding="utf-8")
+        fake = "import json,sys\nprint(json.dumps({'ready': True}), flush=True)\nfor line in sys.stdin: print(json.dumps({'chunks': [json.loads(line)['text']]}), flush=True)"
+        real, spawned = subprocess.Popen, []
+
+        def popen(argv: list, **kwargs: object) -> object:  # stands in for the real narrator: no model is loaded in a test
+            spawned.append(argv)
+            return real([sys.executable, "-c", fake], **{k: v for k, v in kwargs.items() if k != "cwd"})
+
+        def said(count: int) -> list[dict]:
+            deadline = time.monotonic() + 20
+            while len(done := [e for e in events if e["event"] == "voice.say.done"]) < count and time.monotonic() < deadline:
+                time.sleep(0.02)
+            return done
+
+        with mock.patch.object(hardware, "runtime_python", return_value=Path(sys.executable)), mock.patch.object(service.subprocess, "Popen", popen):
+            self.assertEqual({"started": True}, svc.op_voice_say("Bienvenido", id=1))
+            self.assertEqual({"event": "voice.say.done", "ok": True, "id": 1, "chunks": ["Bienvenido"]}, said(1)[0])
+            svc.op_voice_say("Otra frase", id=2)
+            self.assertEqual(["Otra frase"], said(2)[1]["chunks"])
+            self.assertEqual(1, len(spawned))  # the model is loaded once, not per sentence
+            self.assertEqual(1, sum(e["event"] == "voice.say.loading" for e in events))  # and the screen is told while it loads
+            self.assertEqual(str(self.root / "voice/mine"), spawned[0][-1])
+            svc.store.update(lambda doc: doc["decisions"].__setitem__("voice", {"tts_engine": "sapi"}))  # the owner chose the Windows voice
+            self.assertEqual({"started": False}, svc.op_voice_say("Hola", id=3))
+
     def test_gateway_refuses_disabled_tools_but_never_the_stop_tools(self) -> None:
         class Probe(Tool):
             description, risk, input_schema = "probe", Risk.READ_ONLY, {"type": "object", "properties": {}}
