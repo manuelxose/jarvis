@@ -206,6 +206,8 @@ class CliTests(unittest.TestCase):
         self.assertTrue(model["primary"]["has_api_key"])
         self.assertEqual(["ollama"], [provider["name"] for provider in model["fallbacks"]])
         self.assertFalse(model["local_fallback_ready"])
+        # The cloud provider still answers: a missing local fallback is not a welcome-time limitation.
+        self.assertEqual("healthy", report["components"]["fast model"]["status"])
         self.assertNotIn(sentinel, json_stdout.getvalue())
         self.assertNotIn(sentinel, json_stderr.getvalue())
 

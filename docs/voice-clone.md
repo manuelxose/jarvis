@@ -689,6 +689,22 @@ Not measured: a 20-trial latency benchmark of 1.7B, sustained load once the GPU 
 LLM fallback running beside it, and prosody by any instrument (a pitch tracker was tried and dropped: it found no
 voiced frames in takes Whisper transcribed perfectly). Intonation rests on the owner's listening alone.
 
+### Cold load in the daemon: the voice is now always loaded
+
+The 23 s above was the worker alone. Loaded at activation (`voice.preload: adaptive`), beside Whisper, the runtime
+and the workspace apps, the same model was ready 77 s after the worker started (`load_ms` 51859, 2026-12-14 23:26).
+That is not specific to 1.7B: `daemon.log` shows the 0.6B ICL voice recording its welcomes 85–115 s after its
+worker started on 2026-12-11 and 12. `voice_ready_timeout_seconds` is 20, so every activation that could not use
+a recorded welcome (a health issue, a welcome note, or no recording yet) spoke in the Windows voice and said the
+cloned voice was not available. When the session's voice acquisition had not yet spawned the worker, `wait_ready`
+failed at once instead of waiting (2026-12-14: announced 1 s after `initializing`); that race is still in the
+`adaptive` path.
+
+The owner chose `voice.preload: always` (setup decision `voice_preload`). Loaded at daemon start with nothing else
+competing, the voice was ready 29.6 s after the daemon started (`load_ms` 21953) and holds 4.6 GB of the 8 GB GPU
+while Jarvis runs. Not checked: an activation heard by the owner after this change, and an activation in the first
+30 s after the daemon starts, which still finds the voice loading.
+
 ### The reference recording is the next limit
 
 The reference is a 12.5 s read narrative passage at 22.05 kHz with no clean silence: in 20 ms frames the quietest

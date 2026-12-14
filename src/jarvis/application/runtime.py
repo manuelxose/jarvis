@@ -784,7 +784,10 @@ def _real_health_components(
         if ollama_providers and not any(
             _ollama_reachable(provider.base_url) for provider in ollama_providers
         ):
-            return HealthReport("fast model", HealthStatus.DEGRADED, "Ollama unreachable", required=False)
+            if len(ollama_providers) == count:
+                return HealthReport("fast model", HealthStatus.DEGRADED, "Ollama unreachable", required=False)
+            # A cloud provider still answers: a missing local fallback is not "no language model".
+            return HealthReport("fast model", HealthStatus.HEALTHY, f"{count} provider(s); local fallback unreachable")
         return HealthReport("fast model", HealthStatus.HEALTHY, f"{count} provider(s)")
 
     return [
