@@ -75,6 +75,8 @@ class StartupOptions:
     degraded: str = DEFAULT_DEGRADED
     # Optional per-period overrides: {"morning": ..., "afternoon": ..., "evening": ...}
     welcome_variants: dict[str, str] = field(default_factory=dict)
+    # Recorded in the cloned voice and played while that voice is still loading. Empty = none.
+    loading_line: str = "Un momento, {name}. Estoy terminando de cargar mis sistemas."
     music_path: str = ""
     music_url: str = ""  # opened in the browser only when no local file is usable
     music_volume: float = 0.55
@@ -161,10 +163,15 @@ def compose_welcome(
     return template.format(**values), []
 
 
+def loading_text(options: StartupOptions) -> str:
+    return options.loading_line.format(name=options.owner_name)
+
+
 def welcome_texts(options: StartupOptions) -> list[str]:
-    """The 'all operational' welcome for each period (the cacheable ones)."""
+    """Every line recorded in the cloned voice: the 'all operational' welcome per period, then the loading line."""
     healthy = [HealthReport(name, HealthStatus.HEALTHY) for name in options.essential]
-    return [compose_welcome(healthy, options, datetime.datetime(2026, 1, 1, hour))[0] for hour in (8, 15, 22)]
+    welcomes = [compose_welcome(healthy, options, datetime.datetime(2026, 1, 1, hour))[0] for hour in (8, 15, 22)]
+    return welcomes + [text for text in (loading_text(options),) if text]
 
 
 class StartupSequence:
@@ -298,11 +305,19 @@ class StartupSequence:
             else:
                 voice_ready = True
                 if self._wait_voice is not None:
+                    waiting = asyncio.ensure_future(self._wait_voice())
                     try:
+                        clip = self._cached_welcome(loading_text(options)) if (options.loading_line and self._cached_welcome and self._play_audio) else None
+                        # Still pending after a moment = the voice is loading: say so in its own recording, then wait for it.
+                        if clip is not None and not (await asyncio.wait({waiting}, timeout=0.2))[0]:
+                            await self._say_loading(clip)
+                            self._mark("loading_line", started)
                         async with asyncio.timeout(options.voice_ready_timeout_seconds):
-                            voice_ready = bool(await self._wait_voice())
+                            voice_ready = bool(await waiting)
                     except (asyncio.TimeoutError, Exception):  # noqa: BLE001
                         voice_ready = False
+                    finally:
+                        waiting.cancel()
                 self._mark("voice_ready", started)
                 text, issues = compose_welcome(reports, options, self._clock(), voice_ready=voice_ready)
                 text = " ".join([text, *notes])
@@ -366,6 +381,22 @@ class StartupSequence:
                 self.report.music = "url"
             except Exception as error:  # noqa: BLE001
                 logger.warning("could not open music url: %s", error)
+
+    async def _say_loading(self, clip: bytes) -> None:
+        """Play the recorded loading line under ducked music; the music comes back up for the wait."""
+        mixer, options = self._mixer, self.options
+        ducked = mixer is not None and getattr(mixer, "music_playing", False)
+        if ducked:
+            mixer.ramp(options.duck_volume, options.duck_seconds)
+            await asyncio.sleep(options.duck_seconds)
+        try:
+            async with asyncio.timeout(options.announce_timeout_seconds):
+                await self._play_audio(clip)
+        except Exception as error:  # noqa: BLE001 - the welcome itself still follows
+            logger.warning("loading line failed: %s", error)
+        finally:
+            if ducked:
+                mixer.ramp(options.music_volume, options.duck_seconds)
 
     async def _announce(self, speak: Callable[[], Awaitable[None]]) -> None:
         mixer, options = self._mixer, self.options

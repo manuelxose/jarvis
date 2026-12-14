@@ -323,7 +323,32 @@ class SequenceTests(unittest.IsolatedAsyncioTestCase):
 
     def test_welcome_texts_cover_the_three_periods(self):
         texts = welcome_texts(StartupOptions())
-        self.assertEqual([t.split(",")[0] for t in texts], ["Buenos días", "Buenas tardes", "Buenas noches"])
+        self.assertEqual([t.split(",")[0] for t in texts[:3]], ["Buenos días", "Buenas tardes", "Buenas noches"])
+        self.assertEqual(texts[3:], ["Un momento, señor. Estoy terminando de cargar mis sistemas."])  # recorded with them
+        self.assertEqual(len(welcome_texts(StartupOptions(loading_line=""))), 3)
+
+    async def test_recorded_loading_line_covers_a_voice_that_is_still_loading(self):
+        broken = HEALTHY[:-1] + [HealthReport("fast model", HealthStatus.DEGRADED, required=False)]  # forces the live welcome
+        for load_seconds, expected in ((0.4, [b"LOADING"]), (0.0, [])):
+            played = []
+
+            async def voice(delay=load_seconds):
+                await asyncio.sleep(delay)
+                return True
+
+            async def play(audio):
+                played.append(audio)
+
+            mixer = FakeMixer()
+            seq, spoken = make(StartupOptions(music_path="x", duck_seconds=0.01), reports=broken, mixer=mixer)
+            seq._wait_voice, seq._play_audio = voice, play
+            seq._cached_welcome = lambda text: b"LOADING" if "cargar" in text else None
+            report = await asyncio.wait_for(seq.trigger(), 3)
+            self.assertEqual(played, expected)  # only while the voice is really loading
+            self.assertEqual(report.welcome_source, "live")  # then the truthful welcome, in the cloned voice
+            self.assertNotIn("mi voz clonada", spoken[0])
+            if expected:
+                self.assertIn(("ramp", StartupOptions().music_volume), mixer.calls)  # music back up for the wait
 
     async def test_voice_timeout_reports_clone_unavailable(self):
         async def never():

@@ -20,7 +20,7 @@ from committed_config import load_committed_config
 
 class RuntimeVoiceLoopTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        # The real build opens the voice cache, which purges entries of any other voice.
+        # The real build opens the owner's voice cache and database: keep the test out of them.
         temporary_directory = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(temporary_directory.cleanup)
         self.root = Path(temporary_directory.name)

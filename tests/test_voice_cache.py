@@ -61,8 +61,10 @@ class VoiceCacheTests(unittest.TestCase):
         VoiceCache(self.dir, ID).put("Hecho.", wav())
         reenrolled = VoiceCache(self.dir, {**ID, "profile_version": "v2"})
         self.assertIsNone(reenrolled.get("Hecho."))
-        self.assertEqual(reenrolled.stats()["entries"], 0)  # purged from disk
-        self.assertEqual(list(self.dir.glob("*.wav")), [])
+        self.assertEqual(reenrolled.stats()["entries"], 0)
+        # Not purged: another configuration sharing the directory (the installed daemon vs. a
+        # test run or a CLI command with another profile) keeps its recorded welcomes.
+        self.assertEqual(VoiceCache(self.dir, ID).get("Hecho."), wav())
 
     def test_settings_and_format_are_part_of_the_key(self):
         a = VoiceCache(self.dir, ID)

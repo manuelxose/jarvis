@@ -478,7 +478,8 @@ class Sentinel:
             logger.warning("voice identity unavailable; keeping the current voice cache: %s", error)
             return
         if identity != self.welcome_cache.identity:
-            self.welcome_cache = self.welcome_cache_for(self.config)  # opening it purges the old voice's entries
+            self.welcome_cache = self.welcome_cache_for(self.config)
+            self.welcome_cache.drop_other_voices()  # a re-enrolled voice leaves no audio of the old one on disk
             self._voice_stale = True
             logger.info("voice profile changed: cache identity now %s", self.welcome_cache.identity_hash)
             old, self._prepared = self._prepared, None
@@ -865,6 +866,8 @@ class Sentinel:
             await holder["runtime"].components.turn_manager.speak_text(text)
 
         async def wait_voice() -> bool:
+            if self.voice.tts is not None:
+                await asyncio.shield(acquire)  # the acquisition spawns the worker: asked before that, a loading voice read as failed
             return await _wait_voice(holder["runtime"])
 
         async def speak_fallback(text: str) -> None:

@@ -109,6 +109,7 @@ Run `jarvis startup` to play the whole sequence once and print its timings; see 
 | `music_volume`, `duck_volume`, `background_volume` | 0.55, 0.12, 0.10 | Startup, under speech, after the welcome. |
 | `music_start_seconds`, `fade_in_seconds`, `duck_seconds`, `fade_out_seconds` | 0, 1.5, 0.35, 2.5 | Timing. |
 | `welcome_delay_seconds` | 2.0 | Welcome starts this long after the music. |
+| `loading_line` | "Un momento, {name}. Estoy terminando de cargar mis sistemas." | Recorded in the cloned voice with the welcomes and played when the live welcome finds that voice still loading; the welcome then waits for it as before. Empty disables it. |
 | `after_welcome` | `fade` | `fade` or `restore` (music continues at `background_volume`). |
 | `activation_sound` | "" | Empty = synthesized chime. |
 | `voice_ready_timeout_seconds`, `announce_timeout_seconds`, `services_timeout_seconds` | 20, 30, 20 | Degraded-startup deadlines (a cold clone worker needs ~14-18 s to be ready). |

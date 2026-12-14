@@ -2,8 +2,11 @@
 
 The key covers everything that changes the sound: the voice profile identity
 and version (hash of its files), the exact text, the synthesis settings and the
-output format. Entries recorded with another identity are purged when the cache
-opens, so re-enrolling the voice can never replay the old voice. Size is bounded
+output format, so re-enrolling the voice can never replay the old voice. Entries of
+another identity are left alone on open: the directory is shared by every configuration
+and process (a test run or a CLI command with another profile used to wipe the daemon's
+recorded welcomes). Only the daemon deletes them, when it sees the profile re-enrolled
+(``drop_other_voices``). Size is bounded
 (entries and bytes) with least-recently-used eviction. Callers decide *what* may
 be cached: only stable success phrases, never dynamic values or failures.
 """
@@ -81,7 +84,6 @@ class VoiceCache:
         self._lock = threading.Lock()
         self._index_mtime = 0.0
         self._index: dict[str, dict[str, Any]] = self._load_index()
-        self._purge_other_identities()
 
     # -- keys ---------------------------------------------------------------
     def key(self, text: str) -> str:
@@ -130,7 +132,8 @@ class VoiceCache:
         return self.key(text) in self._index
 
     def stats(self) -> dict[str, Any]:
-        return {"entries": len(self._index), "bytes": sum(e["bytes"] for e in self._index.values()), "identity": self.identity}
+        mine = [e for e in self._index.values() if e.get("identity") == self.identity_hash]  # this voice's, not the directory's
+        return {"entries": len(mine), "bytes": sum(e["bytes"] for e in mine), "identity": self.identity}
 
     # -- internals ----------------------------------------------------------
     def _index_changed(self) -> bool:
@@ -165,7 +168,8 @@ class VoiceCache:
         except OSError:
             pass
 
-    def _purge_other_identities(self) -> None:
+    def drop_other_voices(self) -> None:
+        """Delete audio recorded with any other identity. Only for a re-enrolled profile, never on open."""
         stale = [k for k, e in self._index.items() if e.get("identity") != self.identity_hash]
         with self._lock:
             for key in stale:

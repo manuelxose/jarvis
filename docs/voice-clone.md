@@ -697,8 +697,17 @@ That is not specific to 1.7B: `daemon.log` shows the 0.6B ICL voice recording it
 worker started on 2026-12-11 and 12. `voice_ready_timeout_seconds` is 20, so every activation that could not use
 a recorded welcome (a health issue, a welcome note, or no recording yet) spoke in the Windows voice and said the
 cloned voice was not available. When the session's voice acquisition had not yet spawned the worker, `wait_ready`
-failed at once instead of waiting (2026-12-14: announced 1 s after `initializing`); that race is still in the
-`adaptive` path.
+failed at once instead of waiting (2026-12-14: announced 1 s after `initializing`); the welcome now waits for the
+acquisition first.
+
+The recorded welcomes kept disappearing for a second reason: `VoiceCache` deleted every entry of another identity
+each time it was opened, and the directory is shared. A test run or CLI command with another profile emptied the
+daemon's cache (seen 2026-12-14 23:33: `index.json` rewritten as `{}` during `tests.test_cli`, three welcomes
+gone). Opening no longer deletes; only the daemon does, when it sees the profile re-enrolled.
+
+A fourth recorded line, `welcome.loading_line`, covers a voice that is still loading: the live welcome plays it
+from the cache in the cloned voice, brings the music back up, and then waits for the voice as before. Not heard
+by the owner yet.
 
 The owner chose `voice.preload: always` (setup decision `voice_preload`). Loaded at daemon start with nothing else
 competing, the voice was ready 29.6 s after the daemon started (`load_ms` 21953) and holds 4.6 GB of the 8 GB GPU
