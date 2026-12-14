@@ -93,6 +93,13 @@ class MainCliTest(unittest.TestCase):
         self.assertEqual(Path(called_profile), profile)
         self.assertEqual(called_worker_python, default_worker_python())
 
+    def test_enroll_cli_model_is_stored_in_the_profile(self):
+        wav = _wav(self.tmp / "src.wav", 8)
+        profile = self.tmp / "profile"
+        with mock.patch.object(vp, "prepare", return_value=0):
+            vp.main(["enroll", "--audio", str(wav), "--profile-dir", str(profile), "--model", "Qwen/Qwen3-TTS-12Hz-1.7B-Base"])
+        self.assertEqual(vp.status(profile)["model"], "Qwen/Qwen3-TTS-12Hz-1.7B-Base")
+
     def test_enroll_cli_invalid_sample_is_rejected(self):
         wav = _wav(self.tmp / "bad.wav", 1)  # too short
         profile = self.tmp / "profile"

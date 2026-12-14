@@ -292,3 +292,14 @@ class GenerationBudgetTests(unittest.TestCase):
             "a mano o reiniciar la sesión de Windows. ¿Confirmas? Di «confirmo» o «no»."
         )
         self.assertGreater(max_tokens_for(confirmation) / 12, 12.7)  # longest real take: 12.7 s
+
+
+class ProfileModelTests(unittest.TestCase):
+    def test_profile_names_its_model_and_an_explicit_one_overrides_it(self):
+        from jarvis.adapters.tts.qwen_worker import DEFAULT_MODEL, model_for
+
+        big = "Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+        self.assertEqual(model_for("", {"model": big}), big)  # choosing the profile chooses the model
+        self.assertEqual(model_for(DEFAULT_MODEL, {"model": big}), DEFAULT_MODEL)
+        self.assertEqual(model_for("", {}), DEFAULT_MODEL)  # profiles enrolled before the field existed
+        self.assertEqual(model_for("", None), DEFAULT_MODEL)

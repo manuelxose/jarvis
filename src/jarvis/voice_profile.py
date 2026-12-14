@@ -215,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--audio", help="enroll: 16-bit PCM WAV of the owner's voice")
     parser.add_argument("--text", default="", help="exact transcript of the sample (required with --icl)")
     parser.add_argument("--icl", action="store_true", help="in-context cloning: slower, maybe closer identity")
+    parser.add_argument("--model", default=DEFAULT_MODEL, help="enroll/record: model the profile speaks with")
     parser.add_argument("--start", type=float, default=0.0)
     parser.add_argument("--duration", type=float, default=None)
     parser.add_argument("--seconds", type=float, default=12.0, help="record: length")
@@ -245,7 +246,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("enroll needs --audio")
     try:
         meta = enroll(
-            Path(source), profile, ref_text=text, start_s=args.start, duration_s=args.duration, icl=args.icl
+            Path(source), profile, ref_text=text, start_s=args.start, duration_s=args.duration, icl=args.icl,
+            model=args.model,
         )
     except ValueError as error:
         print(f"rejected: {error}", file=sys.stderr)

@@ -6,6 +6,12 @@ on the laptop's RTX 3070. The owner's reference recording and its cached
 conditioning stay in `%LOCALAPPDATA%\jarvis\voice\<profile>` and never leave the
 machine. Windows SAPI is the labeled fallback voice.
 
+A profile names the model it speaks with (`profile.json` → `model`), because its
+cached conditioning only fits that model. Since 2026-12-14 the owner's profile
+(`owner-1.7b`) uses `Qwen/Qwen3-TTS-12Hz-1.7B-Base` in x-vector mode: see
+"Model and mode comparison" at the end. The measurements before that section
+were taken with 0.6B.
+
 ## Data flow (actual modules)
 
 ```
@@ -132,8 +138,12 @@ change in Jarvis fixes this.
 * Enroll: `python -m jarvis.voice_profile record`. The owner reads a displayed
   passage, which is validated for duration (3–20 s), clipping, level and
   sample rate. The tool then writes `prompt.pt` and a Spanish `preview.wav`.
-  `enroll --audio x.wav [--text ...] [--icl] [--start s --duration s]`
-  imports an existing recording. `status` and `delete` manage the profile.
+  `enroll --audio x.wav [--text ...] [--icl] [--model ...] [--start s --duration s]`
+  imports an existing recording. `--model` (also on `record`) picks the model
+  the profile speaks with; the worker loads the profile's model unless
+  `tts.model` overrides it, and the setup script downloads only 0.6B, so fetch
+  another model first (`snapshot_download('Qwen/Qwen3-TTS-12Hz-1.7B-Base')` in
+  `venv-tts`). `status` and `delete` manage the profile.
   Re-enrolling replaces the reference and drops the cached conditioning.
   A running daemon picks the new profile up on the next clap, wake word or
   activation: it drops the old voice's cached welcomes and acknowledgements,
@@ -636,4 +646,55 @@ encoder (cosine to the enrolled voice) and transcribed back with the Whisper mod
 No setting beat the defaults, so sampling is unchanged. What did fail was figures: "2,5 GB" was said as "2.35" and
 as a made-up word (two takes, both wrong), while "dos coma cinco gigas" was right both times. `adapters/tts/spoken.py`
 now writes clock times, quantities and units in words before the clone synthesizes them. Not evaluated: prosody and
-naturalness by ear, the ICL mode and the 1.7B model.
+naturalness by ear, the ICL mode and the 1.7B model (the last two were measured on 2026-12-14, below).
+
+## Model and mode comparison (2026-12-14)
+
+The owner reported that the voice in use (`owner-icl`: 0.6B, ICL) did not sound like the owner, read rather than
+spoke, mispronounced, was quiet or uneven, slow, and changed from one sentence to the next. Four variants were built from
+the same 12.5 s reference and measured on the RTX 3070 (AC power, chunk 4, production `Engine` and sampling
+defaults): 8 sentences × 2 takes each — the five `BENCH_TEXTS`, "Listo, señor.", a greeting and a 139-character
+sentence. Similarity is the cosine to the reference recording, by two judges: the Qwen 0.6B speaker encoder (the
+one used on 2026-12-11; it also produces the x-vector conditioning, so it flatters x-vector mode) and the XTTS v2
+speaker encoder, which is independent of Qwen. On the XTTS judge the owner's real voice scores 0.706 against itself
+(first half of the reference against the second). Word errors come from transcribing each take with the Whisper
+model and settings Jarvis uses (`large-v3-turbo`, beam 1, VAD); numbers written as digits ("28" for "veintiocho")
+are not counted.
+
+| Variant | Similarity, Qwen judge: mean (min) | Similarity, XTTS judge: mean (min) | Word errors / 200 | First audio p50 | RTF p50 | GPU memory in use |
+| --- | --- | --- | --- | --- | --- | --- |
+| A: 0.6B, x-vector (`default`) | 0.959 (0.912) | 0.566 (0.396) | 0 | 235 ms | 1.97 | 2.7 GB |
+| B: 0.6B, ICL (`owner-icl`, in use until this date) | 0.941 (0.812) | 0.593 (0.064) | 13 | 328 ms | 1.32 | 4.3 GB |
+| **C: 1.7B, x-vector (`owner-1.7b`, chosen)** | **0.977 (0.961)** | **0.657 (0.480)** | **0** | 266 ms | 1.71 | 4.7 GB |
+| D: 1.7B, ICL | 0.959 (0.920) | 0.645 (0.328) | 0 | 359 ms | 1.13 | 6.2 GB |
+
+The Qwen 1.7B speaker encoder ranks them the same way (A 0.955, B 0.931, C 0.973, D 0.952). The GPU ended each run
+at 86 °C, so the latencies are warm-GPU figures.
+
+What failed in B, the voice that was in use: 4 of 16 takes were defective. Two came out silent ("Claro, ahora
+mismo lo miro.", 4.5 s at −49 dBFS; "Listo, señor.", 2.9 s at −46 dBFS), one dropped the second half of the
+greeting and lasted 11.0 s against 6.8 s for its other take, and one said "harto" for "abierto" in 8.5 s against
+4.4–5.2 s elsewhere. The other variants had no defective take. Level in A, C and D: −21 dBFS on average, −18 to
+−27 dBFS per take (the quietest are the two-word "Listo, señor."); speaking rate 14.4–15.6 characters per second
+against 15.2 in the reference.
+
+Decision: the owner listened to the takes beside the original recording and chose C, said its volume is fine,
+and declined to re-record for now. Applied as a new profile `owner-1.7b` (same reference, x-vector, 1.7B); `default`
+and `owner-icl` are untouched, so selecting either profile again is the rollback. Checked through the production
+adapter with the installed configuration: the worker reported `Qwen3-TTS-12Hz-1.7B-Base`, `xvec`, ready in 23 s;
+5 turns gave first audio in 265–313 ms and transcribed without a word error; with Whisper resident on the same GPU
+the total in use was 5.9 GB of 8 GB. The startup welcomes were re-recorded with the new voice.
+
+Not measured: a 20-trial latency benchmark of 1.7B, sustained load once the GPU throttles, a turn with the local
+LLM fallback running beside it, and prosody by any instrument (a pitch tracker was tried and dropped: it found no
+voiced frames in takes Whisper transcribed perfectly). Intonation rests on the owner's listening alone.
+
+### The reference recording is the next limit
+
+The reference is a 12.5 s read narrative passage at 22.05 kHz with no clean silence: in 20 ms frames the quietest
+one is at −40 dBFS and the first percentile at −35 dBFS, against speech at −19 dBFS, so room noise or reverberation
+sits only about 20 dB under the voice. A better one would be 15–20 s in a quiet room, close to the microphone,
+24 kHz or more, spoken the way Jarvis should talk rather than read. Recording it needs the owner's explicit
+go-ahead, which was not given on this date:
+`python -m jarvis.voice_profile record --seconds 15 --model Qwen/Qwen3-TTS-12Hz-1.7B-Base --profile-dir <new folder>`,
+then repeat this comparison against `owner-1.7b` before switching.

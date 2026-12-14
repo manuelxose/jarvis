@@ -67,6 +67,16 @@ def _profile_meta(profile_dir: Path) -> dict | None:
     return json.loads(meta_path.read_text(encoding="utf-8"))
 
 
+def model_for(requested: str, meta: dict | None) -> str:
+    """An explicit ``--model`` wins; otherwise the model the profile was enrolled for.
+
+    The profile carries its model because the conditioning only fits that model
+    (a 0.6B speaker embedding is the wrong size for 1.7B), so choosing a profile
+    chooses the voice whole.
+    """
+    return requested or (meta or {}).get("model") or DEFAULT_MODEL
+
+
 def _to_device(value, device: str):
     if isinstance(value, list):
         return [_to_device(item, device) for item in value]
@@ -183,12 +193,14 @@ def serve(args) -> int:
         return 3
     profile_dir = Path(args.profile_dir) if args.profile_dir else None
     meta = _profile_meta(profile_dir) if profile_dir else None
+    model_name = model_for(args.model, meta)
     if meta is None:
         # Nothing to clone: do not hold ~3 GB of VRAM just to refuse requests.
-        emit({"type": "ready", "profile": None, "mode": None, "model": args.model, **_vram()})
+        emit({"type": "ready", "profile": None, "mode": None, "model": model_name, **_vram()})
         return _refuse_all()
+    meta["model"] = model_name  # prompt.pt is keyed on the model actually loaded, never on a stale label
     try:
-        model = load_model(args.model, "cuda")
+        model = load_model(model_name, "cuda")
         prompt = build_prompt(model, profile_dir, meta) if meta else None
         load_ms = (time.monotonic() - started) * 1000
         engine = Engine(model, prompt, meta, args.language, args.chunk_size)
@@ -205,7 +217,7 @@ def serve(args) -> int:
         "type": "ready",
         "profile": meta.get("name", "owner") if meta else None,
         "mode": meta.get("mode") if meta else None,
-        "model": args.model,
+        "model": model_name,
         "load_ms": round(load_ms),
         "warmup_ms": round(warm_ms),
         **_vram(),
@@ -306,7 +318,7 @@ def prepare(args) -> int:
     if meta is None:
         print(f"no enrolled profile in {profile_dir}", file=sys.stderr)
         return 1
-    meta.setdefault("model", args.model)
+    meta["model"] = model_for(args.model, meta)
     model = load_model(meta["model"], "cuda")
     prompt = build_prompt(model, profile_dir, meta)
     engine = Engine(model, prompt, meta, args.language, args.chunk_size)
@@ -395,7 +407,7 @@ def main(argv: list[str] | None = None) -> int:
     """Command-line entry point: ``serve`` (default), ``prepare`` or ``bench``."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", nargs="?", default="serve", choices=("serve", "prepare", "bench"))
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--model", default="", help="override the model the profile was enrolled for")
     parser.add_argument("--profile-dir", default=os.environ.get("JARVIS_VOICE_PROFILE", ""))
     parser.add_argument("--language", default="Spanish")
     parser.add_argument("--chunk-size", type=int, default=4)
