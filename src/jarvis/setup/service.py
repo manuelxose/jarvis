@@ -100,13 +100,16 @@ class Service:
                                                        creationflags=_NO_WINDOW, env=env)
         timer = threading.Timer(timeout, child.kill)
         timer.start()
-        rows = []
+        rows, text = [], []
         try:
             assert child.stdout is not None
             for raw in child.stdout:
+                text.append(raw.decode("utf-8", "replace"))
                 try:
-                    row = json.loads(raw.decode("utf-8", "replace"))
+                    row = json.loads(text[-1])
                 except ValueError:
+                    continue
+                if not isinstance(row, dict):
                     continue
                 rows.append(row)
                 if on_line:
@@ -115,6 +118,12 @@ class Service:
         finally:
             timer.cancel()
             self._children.pop(key, None)
+        if not rows:  # some runtime commands print one indented JSON document instead of JSON lines
+            whole = "".join(text)
+            try:
+                rows = [json.loads(whole[whole.index("{"):])]
+            except ValueError:
+                pass
         if not rows:
             assert child.stderr is not None
             raise RuntimeError(child.stderr.read().decode("utf-8", "replace")[-300:] or "sin respuesta del motor")

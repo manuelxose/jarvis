@@ -200,7 +200,9 @@ def check_doctor(config_path: Path) -> Iterator[dict[str, Any]]:
     except (ValueError, IndexError):
         yield {"id": "runtime", "label": "Arranque del motor", "state": "failed", "detail": done.stderr.decode("utf-8", "replace")[-300:] or "sin salida"}
         return
-    yield {"id": "runtime", "label": "Arranque del motor", "state": "ok" if report["state"] == "ready" else "failed", "detail": f"estado: {report['state']}"}
+    # "degraded" means the runtime starts and works with an optional part missing: reported as such, not as a failure.
+    state = {"ready": "ok", "degraded": "degraded"}.get(report["state"], "failed")
+    yield {"id": "runtime", "label": "Arranque del motor", "state": state, "detail": f"estado: {report['state']}"}
     for name, health in sorted(report.get("components", {}).items()):
         status = health.get("status")
         yield {"id": f"component:{name}", "label": f"Componente {name}", "state": "ok" if status == "healthy" else ("degraded" if status == "degraded" else "failed"),

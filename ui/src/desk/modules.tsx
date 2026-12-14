@@ -24,6 +24,7 @@ import { present, useDesk, type PanelHints } from './desk-store'
 import { DesktopModule } from './DesktopModule'
 import { AuditModule, CodingAgentsModule, DevelopmentModule, MemoryModule, NoticesModule, ProcessesModule, TerminalsModule, UsageModule, WindowsModule } from './RecordsModules'
 import { RoutingModule } from './RoutingModule'
+import { SetupModule } from './setup/SetupModule'
 import { TasksModule } from './TasksModule'
 import { AutomationsModule, ComputerControlModule } from './ControlPlaneModules'
 
@@ -257,6 +258,13 @@ export const MODULES: readonly ModuleDefinition[] = [
     serviceDependencies: [], implementationStatus: 'FUNCTIONAL',
     statusNote: 'Every control changes the running interface at once and is kept between launches.', roadmap: 'Milestone JARVIS-HDE-01', nav: false,
     render: () => <AppearanceModule />,
+  },
+  {
+    id: 'setup', name: 'Setup', description: 'Guided setup, then the Configuration Center: hardware, models, voice, permissions, installation and repair.', icon: 'settings', category: 'Environment',
+    presentationModes: ['embedded', 'native'], minimumWindowSize: [520, 420], preferredWindowSize: [960, 760], permissions: ['setup service'],
+    serviceDependencies: ['setup service'], implementationStatus: 'PARTIALLY_FUNCTIONAL',
+    statusNote: 'Every control runs the setup service (src/jarvis/setup). Clap and wake-word tests are left to the owner, and the persona preview is not built.', roadmap: 'Setup and onboarding', nav: true,
+    render: () => <SetupModule />,
   },
   {
     id: 'settings', name: 'Settings', description: 'Start at sign-in, shortcuts and appearance.', icon: 'settings', category: 'Environment',

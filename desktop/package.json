@@ -7,7 +7,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "electron .",
-    "test": "node --test src/desk.test.js src/mode-manager.test.js src/shortcuts.test.js src/window-state-store.test.js src/bootstrap.test.js src/window-state-probe.test.js src/core-bridge.test.js src/tray.test.js src/security.test.js src/visual-probe.test.js",
+    "test": "node --test src/desk.test.js src/mode-manager.test.js src/shortcuts.test.js src/window-state-store.test.js src/bootstrap.test.js src/window-state-probe.test.js src/core-bridge.test.js src/tray.test.js src/security.test.js src/visual-probe.test.js src/setup-bridge.test.js",
     "test:all-native": "node --test scripts/*.test.cjs",
     "smoke:native": "node scripts/native-smoke.cjs",
     "test:native-smoke": "node --test scripts/native-smoke.test.cjs",
@@ -19,9 +19,78 @@
     "qa:matrix": "node scripts/native-qa-matrix.cjs",
     "visual:native": "node scripts/native-visual.cjs",
     "visual:baselines": "node scripts/visual-baselines.cjs",
-    "test:native-visual": "node --test scripts/native-visual.test.cjs"
+    "test:native-visual": "node --test scripts/native-visual.test.cjs",
+    "stage:runtime": "node scripts/stage-runtime.cjs",
+    "dist": "npm --prefix ../ui run build && node scripts/stage-runtime.cjs && electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {
-    "electron": "^44.4.5"
+    "electron": "^44.4.5",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "dev.jarvis.desktop",
+    "productName": "Jarvis",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "package.json",
+      "src/**/*.js",
+      "!src/**/*.test.js",
+      "assets/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../ui/dist",
+        "to": "ui/dist"
+      },
+      {
+        "from": "../src/jarvis",
+        "to": "src/jarvis",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**"
+        ]
+      },
+      {
+        "from": "../scripts/jarvis_daemon.pyw",
+        "to": "scripts/jarvis_daemon.pyw"
+      },
+      {
+        "from": "../config.win.json",
+        "to": "config.win.json"
+      },
+      {
+        "from": "../requirements.txt",
+        "to": "requirements.txt"
+      },
+      {
+        "from": "../requirements-tts.txt",
+        "to": "requirements-tts.txt"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "build/python",
+        "to": "python"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/jarvis.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Jarvis",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Jarvis-Setup-${version}.${ext}"
+    }
   }
 }

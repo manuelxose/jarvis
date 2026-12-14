@@ -56,6 +56,15 @@ contextBridge.exposeInMainWorld('jarvisDesktop', {
     onChanged: callback => subscribe('desktop:settings', isSettings, callback),
     onOpenRequested: callback => subscribe('desktop:open-settings', value => value === undefined, callback),
   },
+  // Guided setup and the Configuration Center: an operation name and plain arguments, answered by the setup service.
+  setup: {
+    call: async (op, args) => {
+      if (typeof op !== 'string' || !/^[a-z]+(?:\.[a-z_]+)?$/.test(op)) return { ok: false, error: 'invalid operation' }
+      const reply = await ipcRenderer.invoke('setup:call', op, isPlainObject(args) ? args : {})
+      return isPlainObject(reply) && typeof reply.ok === 'boolean' ? reply : { ok: false, error: 'failed' }
+    },
+    onEvent: callback => subscribe('setup:event', value => isPlainObject(value) && typeof value.event === 'string', callback),
+  },
   core: {
     getState: async () => {
       const state = await ipcRenderer.invoke('core:get-state')
