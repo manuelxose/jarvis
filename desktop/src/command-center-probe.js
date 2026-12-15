@@ -9,8 +9,8 @@ const GEOMETRY = `(() => {
     const r = el.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; };
   const button = label => rect([...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === label));
   return {mounted:Boolean(document.getElementById('root')?.childElementCount),
-    enter:button('Enter fullscreen'), exit:button('Exit fullscreen'),
-    overlay:button('Return to compact overlay'), viewport:{width:innerWidth,height:innerHeight},
+    enter:button('Pantalla completa'), exit:button('Salir de pantalla completa'),
+    overlay:button('Volver al modo compacto'), viewport:{width:innerWidth,height:innerHeight},
     overflow:document.documentElement.scrollWidth > innerWidth};
 })()`
 function parse(argv, parseSmoke, root) {
