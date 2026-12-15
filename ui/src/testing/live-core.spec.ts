@@ -51,7 +51,7 @@ async function triggers(): Promise<number> {
 }
 async function connect(page: Page) {
   await page.goto(`${origin}/#token=${token}`)
-  await expect(page.getByTestId('connection-status')).toHaveText('Connected')
+  await expect(page.getByTestId('connection-status')).toHaveText('Conectado')
   const cc = core(page, 'command-center')
   await expect(cc).not.toHaveAttribute('data-state', 'DISCONNECTED')
   return cc
@@ -61,7 +61,7 @@ const core = (page: Page, variant: string) => page.locator(`[data-variant="${var
 test('Command Center core follows real CoreSignals telemetry', async ({ page }) => {
   const consoleErrors = errors(page)
   await page.goto(`${origin}/#token=${token}`)
-  await expect(page.getByTestId('connection-status')).toHaveText('Connected')
+  await expect(page.getByTestId('connection-status')).toHaveText('Conectado')
   const cc = core(page, 'command-center')
   await expect(cc).toBeVisible()
   await expect(cc).not.toHaveAttribute('data-state', 'DISCONNECTED')
@@ -91,7 +91,7 @@ test('reload resyncs from the connect snapshot', async ({ page }) => {
   await step('/turn-start')
   await step('/playback')
   await page.goto(`${origin}/#token=${token}`)
-  await expect(page.getByTestId('connection-status')).toHaveText('Connected')
+  await expect(page.getByTestId('connection-status')).toHaveText('Conectado')
   await expect(cc).toHaveAttribute('data-state', 'SPEAKING', { timeout: 2000 })
   await step('/cancel')
   expect(consoleErrors).toEqual([])
@@ -100,12 +100,22 @@ test('reload resyncs from the connect snapshot', async ({ page }) => {
 test('real startup lifecycle reaches Ready', async ({ page }) => {
   const consoleErrors = errors(page)
   const cc = await connect(page)
+  const plate = page.getByTestId('session-status')
+  const header = page.getByRole('banner')
+  // At rest there is nothing to put to sleep, and a lone first clap has nothing to cancel yet.
+  await expect(plate).toContainText('En reposo')
+  await expect(header.getByRole('button', { name: 'Activar', exact: true })).toBeEnabled()
+  await expect(header.getByRole('button', { name: 'Dormir', exact: true })).toHaveCount(0)
   await step('/activate')
   await step('/clap')
   await expect(cc).toHaveAttribute('data-state', 'STARTING', { timeout: 2000 })
+  await expect(plate).toContainText('Activando')
+  await expect(header.getByRole('button', { name: 'Activar', exact: true })).toBeVisible()
   await expect(cc.getByRole('status')).toContainText('Confirming activation')
   await step('/startup/acknowledged')
   await expect(cc.getByRole('status')).toContainText('Activating')
+  await expect(header.getByRole('button', { name: 'Cancelar', exact: true })).toBeEnabled() // sleep cancels a startup under way
+  await expect(header.getByRole('button', { name: 'Activar', exact: true })).toHaveCount(0)
   await step('/startup/initializing')
   await expect(cc.getByRole('status')).toContainText('Preparing services and music')
   await expect(cc.locator('[data-tick="lit"]')).toHaveCount(3)
@@ -117,6 +127,17 @@ test('real startup lifecycle reaches Ready', async ({ page }) => {
   await step('/startup/ready')
   await expect(cc).toHaveAttribute('data-state', 'IDLE')
   await expect(cc.getByRole('status')).toContainText('Ready')
+  await expect(plate).toContainText('Sesión activa')
+  await expect(header.getByRole('button', { name: 'Dormir', exact: true })).toBeEnabled()
+  await expect(header.getByRole('button', { name: 'Activar', exact: true })).toHaveCount(0)
+  // The Core keeps `startup: ready` after a session closes: the stop is what ends it for the header.
+  await step('/cancel-startup')
+  await expect(plate).toContainText('Cerrando sesión')
+  await expect(header.getByRole('button', { name: 'Activar', exact: true })).toBeDisabled()
+  await step('/cleanup')
+  await expect(plate).toContainText('En reposo')
+  await expect(header.getByRole('button', { name: 'Activar', exact: true })).toBeEnabled()
+  await expect(header.getByRole('button', { name: 'Dormir', exact: true })).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
 
@@ -152,7 +173,7 @@ test('reload during announcing restores the phase without replaying startup', as
   await expect(cc.getByRole('status')).toContainText('Welcome')
   const before = await triggers()
   await page.goto(`${origin}/#token=${token}`)
-  await expect(page.getByTestId('connection-status')).toHaveText('Connected')
+  await expect(page.getByTestId('connection-status')).toHaveText('Conectado')
   await expect(cc).toHaveAttribute('data-state', 'STARTING', { timeout: 2000 })
   await expect(cc.getByRole('status')).toContainText('Welcome')
   expect(await triggers()).toBe(before)

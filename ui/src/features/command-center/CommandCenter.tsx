@@ -3,7 +3,7 @@ import type { DesktopMode } from '../../shell/jarvis-desktop'
 import { useAssemble } from '../../desk/motion'
 import { ConfirmationCard } from '../../components/interaction/ConfirmationCard'
 import controlStyles from '../../components/interaction/ConfirmationCard.module.css'
-import type { ControlAction } from '../../protocol/commands'
+import { CONTROL_LABELS, type ControlAction } from '../../protocol/commands'
 import { sendControl } from '../../services/command-client'
 import { AppFrame } from '../../components/layout/AppFrame'
 import { Sidebar } from '../../components/layout/Sidebar'
@@ -12,7 +12,7 @@ import { IconButton } from '../../components/foundations/IconButton'
 import { CommandPalette, type Command } from '../../components/interaction/CommandPalette'
 import { StatusIndicator, type AssistantState } from '../../components/foundations/StatusIndicator'
 import type { ConnectionStatus } from '../../app/useJarvisEvents'
-import type { VisualState } from '../../components/jarvis/visual-core/visualCoreMachine'
+import type { StartupPhase, VisualState } from '../../components/jarvis/visual-core/visualCoreMachine'
 import { PRESETS } from '../../desk/appearance'
 import { desk, useDesk, type DeskLayout } from '../../desk/desk-store'
 import { canShow, DEFAULT_RAIL, MODULES, moduleById, show, useModuleContext, type ModuleContext } from '../../desk/modules'
@@ -48,17 +48,24 @@ const INDICATOR: Record<VisualState, AssistantState> = {
 }
 
 const RUNTIME_OVERRIDE: Record<string, [AssistantState, string]> = {
-  EMERGENCY_STOP: ['error', 'Emergency stop'], DEGRADED: ['error', 'Degraded'], RECOVERING: ['processing', 'Recovering'],
-  PAUSED: ['idle', 'Automations paused'], SHUTTING_DOWN: ['idle', 'Shutting down'],
+  EMERGENCY_STOP: ['error', 'Parada de emergencia'], DEGRADED: ['error', 'Degradado'], RECOVERING: ['processing', 'Recuperando'],
+  PAUSED: ['idle', 'Automatizaciones en pausa'], SHUTTING_DOWN: ['idle', 'Apagando'],
 }
 
+/** What Jarvis is doing, under the line that says whether a session is open. IDLE at rest is worded below. */
+const ACTIVITY: Record<VisualState, string> = {
+  IDLE: 'A la espera de órdenes', LISTENING: 'Escuchando', THINKING: 'Pensando', SPEAKING: 'Hablando', EXECUTING: 'Ejecutando',
+  SUCCESS: 'Hecho', ERROR: 'Error', DISCONNECTED: 'Esperando el estado del Core', STARTING: 'Confirmando la activación', STOPPING: 'Deteniendo servicios',
+}
+const STARTUP: Partial<Record<StartupPhase, string>> = { acknowledged: 'Activación recibida', initializing: 'Preparando servicios y música', announcing: 'Bienvenida' }
+
 const CONNECTION_LABEL: Record<ConnectionStatus, string> = {
-  connected: 'Connected',
-  connecting: 'Connecting…',
-  reconnecting: 'Reconnecting…',
-  disconnected: 'Disconnected — Jarvis Core not running',
-  'auth-failure': 'Authentication failed',
-  'incompatible-version': 'Incompatible Jarvis Core version',
+  connected: 'Conectado',
+  connecting: 'Conectando…',
+  reconnecting: 'Reconectando…',
+  disconnected: 'Sin conexión',
+  'auth-failure': 'Autenticación rechazada',
+  'incompatible-version': 'Versión incompatible',
 }
 
 function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
@@ -67,7 +74,7 @@ function ConnectionIndicator({ status }: { status: ConnectionStatus }) {
       data-testid="connection-status"
       role="status"
       aria-live="polite"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)', fontSize: 'var(--text-sm)', color: status !== 'connected' && status !== 'connecting' && status !== 'reconnecting' ? 'var(--state-offline)' : 'var(--text-secondary)' }}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)', fontSize: 'var(--text-sm)', whiteSpace: 'nowrap', color: status !== 'connected' && status !== 'connecting' && status !== 'reconnecting' ? 'var(--state-offline)' : 'var(--text-secondary)' }}
     >
       <span
         aria-hidden="true"
@@ -95,13 +102,29 @@ export function CommandCenter() {
   const snapshot = useSyncExternalStore(core.subscribe, core.getSnapshot)
   // The supervisor outranks the voice session: «idle» must never be what the header says during an emergency stop.
   const override = RUNTIME_OVERRIDE[context.control.runtime?.state ?? '']
-  const assistantState = override?.[0] ?? INDICATOR[snapshot.state]
-  const stateLabel = override?.[1] ?? snapshot.label
+  const connected = status === 'connected'
+  // Whether a session is open is the Core's word (its snapshot), never a guess: until it arrives the header says so.
+  const known = connected && !snapshot.awaitingSnapshot
+  const starting = known && snapshot.state === 'STARTING'
+  const session = !connected ? CONNECTION_LABEL[status] : !known ? 'Estado desconocido' : starting ? 'Activando' : snapshot.state === 'STOPPING' ? 'Cerrando sesión' : snapshot.session ? 'Sesión activa' : 'En reposo'
+  const activity = !connected ? (status === 'disconnected' ? 'Jarvis Core no está en marcha' : 'Jarvis Core')
+    : starting ? STARTUP[snapshot.startup] ?? ACTIVITY.STARTING
+    : snapshot.state === 'IDLE' && !snapshot.session ? (context.control.runtime?.components.claps?.status === 'ok' ? 'Esperando dos palmadas' : 'Esperando activación')
+    : snapshot.state === 'IDLE' && snapshot.partial ? 'A la espera, con limitaciones'
+    : ACTIVITY[snapshot.state]
+  const assistantState = override?.[0] ?? (connected ? INDICATOR[snapshot.state] : 'offline')
+  const headline = override?.[1] ?? session
+  const tone = override?.[0] === 'error' ? 'alert' : known && snapshot.session ? 'live' : 'rest'
+  // Only the action that makes sense is offered: sleep ends a session or cancels a startup under way (a lone first
+  // clap has nothing to cancel yet); at rest there is only activate. With no word from the Core, both.
+  const stoppable = snapshot.session || (starting && snapshot.startup !== 'idle')
+  const offered: readonly ControlAction[] = !known ? ['activate', 'sleep'] : stoppable ? ['sleep'] : ['activate']
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [desktopMode, setDesktopMode] = useState<DesktopMode | null>(null)
   const [desktopMessage, setDesktopMessage] = useState('')
   const fullscreen = desktopMode === 'COMMAND_CENTER_FULLSCREEN'
   const fullscreenLabel = fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'
+  const fullscreenTitle = fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'
 
   useEffect(() => {
     const bridge = window.jarvisDesktop
@@ -190,10 +213,10 @@ export function CommandCenter() {
     try {
       await sendControl(selected, { signal: controller.signal })
       if (request.current !== controller) return
-      setControlMessage(`${selected === 'sleep' ? 'Sleep' : 'Activation'} request accepted by daemon. This does not confirm a completed voice turn.`)
+      setControlMessage(`Orden de ${selected === 'sleep' ? 'dormir' : 'activación'} aceptada por Jarvis. El estado cambia cuando la completa.`)
       closeControlAfterRequest()
     } catch (error) {
-      if (request.current === controller) setControlError(error instanceof Error ? error.message : 'Control request failed.')
+      if (request.current === controller) setControlError(error instanceof Error ? error.message : 'La orden no se pudo enviar.')
     } finally {
       if (request.current === controller) {
         request.current = null
@@ -244,33 +267,38 @@ export function CommandCenter() {
       <AppFrame
         topbar={
           <TopBar
-            title="Jarvis Command Center"
+            title="Jarvis"
+            subtitle="Centro de mando"
+            headline={headline}
+            tone={tone}
             state={assistantState}
-            stateLabel={stateLabel}
+            detail={override ? session : activity}
             actions={
               <>
                 <ConnectionIndicator status={status} />
-                {window.jarvisDesktop && <>
-                  <IconButton aria-label="Return to compact overlay" title="Return to compact overlay" onClick={() => requestDesktopMode('OVERLAY_COMPACT')}>↙</IconButton>
-                  <IconButton aria-label={fullscreenLabel} title={fullscreenLabel} onClick={() => requestDesktopMode(fullscreen ? 'COMMAND_CENTER_WINDOWED' : 'COMMAND_CENTER_FULLSCREEN')}>{fullscreen ? '⊡' : '⛶'}</IconButton>
-                </>}
-                <button type="button" className={controlStyles.toolbarControl} disabled={status !== 'connected' || pending} onClick={(e) => openControl('activate', e.currentTarget)}>Activate</button>
-                <button type="button" className={controlStyles.toolbarControl} disabled={status !== 'connected' || pending} onClick={(e) => openControl('sleep', e.currentTarget)}>Sleep</button>
-                <IconButton aria-label="Open command palette (Ctrl+K)" style={{ width: 56 }} onClick={() => setPaletteOpen(true)}>
+                {/* Keyed by place, so the one button keeps the focus when its action changes under it. */}
+                {offered.map((name, at) => (
+                  <button key={at} type="button" className={controlStyles.toolbarControl} data-primary={name === 'activate' || undefined} disabled={!connected || pending || snapshot.state === 'STOPPING'} onClick={(e) => openControl(name, e.currentTarget)}>{name === 'sleep' && starting ? 'Cancelar' : CONTROL_LABELS[name].label}</button>
+                ))}
+                <IconButton aria-label="Abrir la paleta de órdenes (Ctrl+K)" title="Paleta de órdenes" style={{ width: 56 }} onClick={() => setPaletteOpen(true)}>
                   <span style={{ fontSize: 'var(--text-sm)', whiteSpace: 'nowrap' }}>Ctrl K</span>
                 </IconButton>
+                {window.jarvisDesktop && <>
+                  <IconButton aria-label="Volver al modo compacto" title="Volver al modo compacto" onClick={() => requestDesktopMode('OVERLAY_COMPACT')}>↙</IconButton>
+                  <IconButton aria-label={fullscreenTitle} title={fullscreenTitle} onClick={() => requestDesktopMode(fullscreen ? 'COMMAND_CENTER_WINDOWED' : 'COMMAND_CENTER_FULLSCREEN')}>{fullscreen ? '⊡' : '⛶'}</IconButton>
+                </>}
                 {windowed && (
                   <span className={deskStyles.windowControls}>
-                    <button type="button" className={deskStyles.chrome} aria-label="Minimize" title="Minimize" onClick={() => desk.act({ type: 'self.minimize' })}>−</button>
-                    <button type="button" className={deskStyles.chrome} aria-label="Maximize or restore" title="Maximize or restore" disabled={fullscreen} onClick={() => desk.act({ type: 'self.maximize' })}>□</button>
-                    <button type="button" className={deskStyles.chrome} data-danger aria-label="Close to the companion" title="Close to the companion" onClick={() => desk.act({ type: 'self.close' })}>✕</button>
+                    <button type="button" className={deskStyles.chrome} aria-label="Minimizar" title="Minimizar" onClick={() => desk.act({ type: 'self.minimize' })}>−</button>
+                    <button type="button" className={deskStyles.chrome} aria-label="Maximizar o restaurar" title="Maximizar o restaurar" disabled={fullscreen} onClick={() => desk.act({ type: 'self.maximize' })}>□</button>
+                    <button type="button" className={deskStyles.chrome} data-danger aria-label="Cerrar y volver al modo compacto" title="Cerrar y volver al modo compacto" onClick={() => desk.act({ type: 'self.close' })}>✕</button>
                   </span>
                 )}
               </>
             }
           />
         }
-        liveMessage={`${CONNECTION_LABEL[status]}. ${controlMessage || controlError || (pending ? 'Sending control request.' : '')}`}
+        liveMessage={`${CONNECTION_LABEL[status]}. ${controlMessage || controlError || (pending ? 'Enviando la orden.' : '')}`}
         sidebar={<Sidebar items={NAV} activeId={activeWorkspace} onSelect={setActiveWorkspace} />}
         right={
           <>
@@ -288,7 +316,7 @@ export function CommandCenter() {
         {controlMessage && <p className={controlStyles.result} role="status">{controlMessage}</p>}
         {activeWorkspace !== 'overview' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', marginBottom: 'var(--space-4)', fontSize: 'var(--text-sm)', color: 'var(--state-warning)' }}>
-            <StatusIndicator state={assistantState} label={stateLabel} />
+            <StatusIndicator state={assistantState} label={headline} />
             {/* Anything that is not fully real says so where the user is looking. */}
             <span style={{ flex: 1 }}>{activeModule.implementationStatus !== 'FUNCTIONAL' && activeModule.statusNote}</span>
             {desk.native && canShow(activeModule, 'native') && (

@@ -1,0 +1,114 @@
+/* Three zones: who this is, what the session is doing, what can be done about it. The outer two share the
+   spare width so the status plate stays centred; none shrinks under its content, so a tiny window overflows
+   to the right instead of stacking the plate over the buttons. */
+.brand,
+.actions {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+}
+
+.brand {
+  gap: var(--space-3);
+}
+
+.actions {
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: var(--border-width-hairline) solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--accent-primary);
+  filter: drop-shadow(0 0 5px var(--accent-primary));
+}
+
+.name {
+  display: grid;
+  gap: 2px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  line-height: 1;
+  letter-spacing: 0.32em;
+}
+
+.subtitle {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-widest);
+  color: var(--text-secondary);
+}
+
+/* The status plate: a bracketed readout. Resting is drawn in outline; an open session lights it. */
+.status {
+  position: relative;
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 280px;
+  padding: var(--space-1) var(--space-6);
+  white-space: nowrap;
+}
+
+.status::before,
+.status::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  border: var(--border-width-hairline) solid var(--border-strong);
+}
+
+.status::before { left: 0; border-right: 0; }
+.status::after { right: 0; border-left: 0; }
+
+.headline {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  line-height: 1.1;
+  letter-spacing: var(--tracking-widest);
+  text-transform: uppercase;
+  color: var(--text-primary);
+}
+
+.status[data-tone='live'] {
+  background: linear-gradient(90deg, transparent, var(--surface-selected) 20% 80%, transparent);
+}
+
+.status[data-tone='live'] .headline {
+  color: var(--accent-primary);
+}
+
+.status[data-tone='live']::before,
+.status[data-tone='live']::after {
+  border-color: var(--border-accent);
+  box-shadow: var(--holo-edge-glow); /* an active marker, the one place chrome may glow */
+}
+
+.status[data-tone='alert'] .headline {
+  color: var(--state-danger);
+}
+
+.status[data-tone='alert']::before,
+.status[data-tone='alert']::after {
+  border-color: var(--border-danger);
+}
+
+/* A narrow window keeps the essentials on one line. */
+@media (max-width: 1120px) {
+  .subtitle, .detail { display: none; }
+  .status { min-width: 0; padding-inline: var(--space-4); }
+}

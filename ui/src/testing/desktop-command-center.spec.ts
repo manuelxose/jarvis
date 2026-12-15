@@ -176,26 +176,26 @@ test.afterEach(async ({ page }) => {
 test('visible controls and keyboard palette request only confirmed native modes', async ({ page }) => {
   await bridge(page)
   await page.goto('/')
-  const enter = page.getByRole('button', { name: 'Enter fullscreen', exact: true })
+  const enter = page.getByRole('button', { name: 'Pantalla completa', exact: true })
   await enter.focus()
   await page.keyboard.press('Enter')
   await expect(enter).toBeVisible() // no optimistic fullscreen
   await expect(page.getByText('Desktop mode requested; waiting for native confirmation.')).toBeVisible()
   await page.evaluate(() => window.desktopTest.emit('COMMAND_CENTER_FULLSCREEN'))
-  const exit = page.getByRole('button', { name: 'Exit fullscreen', exact: true })
+  const exit = page.getByRole('button', { name: 'Salir de pantalla completa', exact: true })
   await expect(exit).toBeVisible()
   await palette(page, 'Exit fullscreen')
   await expect(exit).toBeVisible()
   await page.evaluate(() => window.desktopTest.emit('COMMAND_CENTER_WINDOWED')) // native Escape/exit notification
   await expect(enter).toBeVisible()
   await palette(page, 'Enter fullscreen')
-  await page.getByRole('button', { name: 'Return to compact overlay', exact: true }).click()
+  await page.getByRole('button', { name: 'Volver al modo compacto', exact: true }).click()
   await palette(page, 'Return to compact overlay')
   expect(await page.evaluate(() => window.desktopTest.requests)).toEqual([
     'COMMAND_CENTER_FULLSCREEN', 'COMMAND_CENTER_WINDOWED', 'COMMAND_CENTER_FULLSCREEN', 'OVERLAY_COMPACT', 'OVERLAY_COMPACT',
   ])
-  await expect(page.getByRole('button', { name: 'Activate', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Sleep', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Activar', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Dormir', exact: true })).toBeDisabled()
 })
 
 test('stale initial reads and removed listeners cannot override notifications; repeated requests stay bounded', async ({ page }) => {
@@ -207,7 +207,7 @@ test('stale initial reads and removed listeners cannot override notifications; r
     window.desktopTest.retired.forEach((callback) => callback('COMMAND_CENTER_WINDOWED'))
     window.desktopTest.emit('INVALID_MODE')
   })
-  const exit = page.getByRole('button', { name: 'Exit fullscreen', exact: true })
+  const exit = page.getByRole('button', { name: 'Salir de pantalla completa', exact: true })
   await expect(exit).toBeVisible()
   for (let i = 0; i < 10; i++) await exit.click()
   await expect(exit).toBeVisible()
@@ -245,9 +245,9 @@ test('rejected and thrown bridge operations degrade without fake success', async
   await page.goto('/')
   await expect(page.getByText('Desktop mode unavailable. Browser review remains usable.')).toBeVisible()
   await page.evaluate(() => { window.desktopTest.failRequest = true })
-  await page.getByRole('button', { name: 'Enter fullscreen', exact: true }).click()
+  await page.getByRole('button', { name: 'Pantalla completa', exact: true }).click()
   await expect(page.getByText('Desktop mode request failed. Try again.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Exit fullscreen' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Salir de pantalla completa' })).toHaveCount(0)
 })
 
 test('initial timeout ignores late results but permits later native notification', async ({ page }) => {
@@ -255,14 +255,14 @@ test('initial timeout ignores late results but permits later native notification
   await page.goto('/')
   await expect(page.getByText('Desktop mode unavailable. Browser review remains usable.')).toBeVisible()
   await page.evaluate(() => window.desktopTest.resolve('COMMAND_CENTER_FULLSCREEN'))
-  await expect(page.getByRole('button', { name: 'Enter fullscreen', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Pantalla completa', exact: true })).toBeVisible()
   await page.evaluate(() => window.desktopTest.emit('COMMAND_CENTER_FULLSCREEN'))
-  await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Salir de pantalla completa', exact: true })).toBeVisible()
 })
 
 test('browser review keeps navigation and truthfully degrades desktop commands', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('button', { name: 'Return to compact overlay', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Volver al modo compacto', exact: true })).toHaveCount(0)
   await palette(page, 'Enter fullscreen')
   await expect(page.getByText('Desktop controls are unavailable in browser review.')).toBeVisible()
   await palette(page, 'Return to compact overlay')
@@ -279,8 +279,8 @@ for (const minimum of [false, true]) {
       await page.getByRole('button', { name, exact: true }).click()
       await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page')
       await expect(page.getByRole('main')).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Return to compact overlay', exact: true })).toBeInViewport()
-      await expect(page.getByRole('button', { name: 'Enter fullscreen', exact: true })).toBeInViewport()
+      await expect(page.getByRole('button', { name: 'Volver al modo compacto', exact: true })).toBeInViewport()
+      await expect(page.getByRole('button', { name: 'Pantalla completa', exact: true })).toBeInViewport()
       expect(await page.evaluate(() => {
         const main = document.querySelector('main')!
         const nav = document.querySelector('nav')!

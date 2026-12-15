@@ -13,6 +13,7 @@ export function fakeSource(state: VisualState): VisualCoreSource {
     reason: null,
     partial: false,
     startup: 'idle' as const,
+    session: false,
     apps: null,
   }
   const output = state === 'SPEAKING' || state === 'STARTING' ? 0.5 : 0
@@ -36,6 +37,7 @@ export function startupSource(scenario: StartupScenario): VisualCoreSource {
     reason: null,
     partial: false,
     startup: interrupted ? ('cancelled' as const) : ('announcing' as const),
+    session: false,
     apps: interrupted ? null : { ready: 2, failed: 0, pending: 0, total: 2 },
   }
   const output = scenario === 'startup-full' || scenario === 'startup-reduced' || scenario === 'startup-fast' ? 0.5 : 0

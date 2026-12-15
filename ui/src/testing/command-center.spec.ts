@@ -11,7 +11,7 @@ test.describe('Command Center', () => {
     })
 
     await page.goto('/')
-    await expect(page.getByText('Jarvis Command Center')).toBeVisible()
+    await expect(page.getByText('Centro de mando')).toBeVisible()
     expect(consoleErrors).toEqual([])
 
     // Sidebar items are real buttons, reachable by keyboard, not divs with onClick.
@@ -46,7 +46,7 @@ test.describe('Command Center', () => {
   test('narrow desktop window collapses the right rail without clipping content', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 800 })
     await page.goto('/')
-    await expect(page.getByText('Jarvis Command Center')).toBeVisible()
+    await expect(page.getByText('Centro de mando')).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
     expect(overflow).toBe(false)
   })

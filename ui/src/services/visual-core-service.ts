@@ -26,6 +26,7 @@ export interface VisualCoreSemantic {
   readonly reason: Reason | null
   readonly partial: boolean
   readonly startup: StartupPhase
+  readonly session: boolean
   readonly apps: AppSummary | null
 }
 /** Bounded latest values in 0..1. Never announce these as semantic activity. */
@@ -99,7 +100,7 @@ export function createVisualCoreService(options: VisualCoreServiceOptions = {}):
 
   const project = (): VisualCoreSemantic => {
     const v = deriveVisualCore(machine, machine.now)
-    return { state: v.state, label: v.label, detail: v.detail, connection: v.connection, awaitingSnapshot: v.awaitingSnapshot, reason: v.reason, partial: v.partial, startup: v.startup, apps: v.apps }
+    return { state: v.state, label: v.label, detail: v.detail, connection: v.connection, awaitingSnapshot: v.awaitingSnapshot, reason: v.reason, partial: v.partial, startup: v.startup, session: v.session, apps: v.apps }
   }
   let snapshot = project()
 
@@ -116,7 +117,7 @@ export function createVisualCoreService(options: VisualCoreServiceOptions = {}):
   const publish = () => {
     const next = project()
     const same = next.state === snapshot.state && next.label === snapshot.label && next.detail === snapshot.detail && next.connection === snapshot.connection &&
-      next.awaitingSnapshot === snapshot.awaitingSnapshot && next.reason === snapshot.reason && next.partial === snapshot.partial && next.startup === snapshot.startup &&
+      next.awaitingSnapshot === snapshot.awaitingSnapshot && next.reason === snapshot.reason && next.partial === snapshot.partial && next.startup === snapshot.startup && next.session === snapshot.session &&
       sameApps(next.apps, snapshot.apps)
     if (!same) {
       snapshot = Object.freeze(next)

@@ -19,16 +19,16 @@ export function ConfirmationCard({ action, pending, available, error, onCancel, 
       <Dialog.Portal>
         <Dialog.Backdrop className={styles.backdrop} />
         <Dialog.Popup className={styles.card}>
-          <div className={styles.eyebrow}>DAEMON CONTROL · CONFIRMATION</div>
+          <div className={styles.eyebrow}>CONTROL DE JARVIS · CONFIRMACIÓN</div>
           <Dialog.Title className={styles.title}>{copy?.title}</Dialog.Title>
-          <Dialog.Description className={styles.description}>{copy?.consequence} This will send a live request to the daemon.</Dialog.Description>
-          {!available && <p className={styles.error} role="status">Daemon is offline. No request can be sent.</p>}
+          <Dialog.Description className={styles.description}>{copy?.consequence} Se envía una orden real a Jarvis.</Dialog.Description>
+          {!available && <p className={styles.error} role="status">Jarvis Core no está conectado. No se puede enviar la orden.</p>}
           {error && <p className={styles.error} role="status">{error}</p>}
-          {pending && <p className={styles.pending} role="status" aria-live="polite">Sending request…</p>}
+          {pending && <p className={styles.pending} role="status" aria-live="polite">Enviando la orden…</p>}
           <div className={styles.actions}>
-            <button type="button" className={styles.cancel} onClick={onCancel} disabled={pending}>Cancel</button>
+            <button type="button" className={styles.cancel} onClick={onCancel} disabled={pending}>Cancelar</button>
             <button type="button" className={styles.confirm} onClick={onConfirm} disabled={pending || !action || !available}>
-              {pending ? 'Sending…' : `Confirm ${action === 'sleep' ? 'Sleep' : 'Activate'}`}
+              {pending ? 'Enviando…' : `Sí, ${copy?.label.toLowerCase()}`}
             </button>
           </div>
         </Dialog.Popup>

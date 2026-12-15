@@ -24,7 +24,7 @@ export interface VisualCoreProps {
 
 const OFFLINE: VisualCoreSemantic = {
   state: 'DISCONNECTED', label: STATE_SPECS.DISCONNECTED.label, detail: null,
-  connection: 'disconnected', awaitingSnapshot: false, reason: 'disconnected', partial: false, startup: 'idle', apps: null,
+  connection: 'disconnected', awaitingSnapshot: false, reason: 'disconnected', partial: false, startup: 'idle', session: false, apps: null,
 }
 const SILENT = { output: 0, peak: 0, microphone: 0 }
 const noopSubscribe = () => () => {}

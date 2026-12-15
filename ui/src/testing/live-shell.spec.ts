@@ -43,10 +43,10 @@ test.describe('live shell', () => {
   test('connects, hides the token, shows live state and metrics', async ({ page }) => {
     await page.goto(`${origin}/#token=${TOKEN}`)
     const connection = page.getByTestId('connection-status')
-    await expect(connection).toHaveText('Connected')
+    await expect(connection).toHaveText('Conectado')
     expect(page.url()).not.toContain(TOKEN)
     expect(page.url()).not.toContain('token')
-    await expect(page.getByTestId('live-status')).toContainText(/Connected\./)
+    await expect(page.getByTestId('live-status')).toContainText(/Conectado\./)
     await expect(page.locator('[data-variant="command-center"]')).toBeVisible()
     await expect(page.getByRole('region', { name: 'Processor' }).locator('strong')).toHaveText(/^\d+%$/)
     await expect(page.getByRole('region', { name: 'Graphics' }).getByText('Awaiting data')).toHaveCount(0)
@@ -54,7 +54,7 @@ test.describe('live shell', () => {
 
   test('first Tab reaches the skip link and Enter moves focus to main', async ({ page }) => {
     await page.goto(`${origin}/#token=${TOKEN}`)
-    await expect(page.getByTestId('connection-status')).toHaveText('Connected')
+    await expect(page.getByTestId('connection-status')).toHaveText('Conectado')
     await page.keyboard.press('Tab')
     const skip = page.getByRole('link', { name: 'Skip to main content' })
     await expect(skip).toBeFocused()
@@ -77,7 +77,7 @@ test.describe('live shell', () => {
 
   test('has no serious or critical axe violations', async ({ page }) => {
     await page.goto(`${origin}/#token=${TOKEN}`)
-    await expect(page.getByTestId('connection-status')).toHaveText('Connected')
+    await expect(page.getByTestId('connection-status')).toHaveText('Conectado')
     const results = await new AxeBuilder({ page }).analyze()
     const blocking = results.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')
     expect(blocking, JSON.stringify(blocking, null, 2)).toEqual([])
@@ -89,7 +89,7 @@ test.describe('live shell', () => {
       if (msg.type() === 'error') consoleErrors.push(msg.text())
     })
     await page.goto('/')
-    await expect(page.getByTestId('connection-status')).toHaveText('Disconnected — Jarvis Core not running')
+    await expect(page.getByTestId('connection-status')).toHaveText('Sin conexión')
     await expect(page.getByRole('region', { name: 'Graphics' }).getByText('Awaiting data')).toBeVisible()
     expect(consoleErrors).toEqual([])
   })

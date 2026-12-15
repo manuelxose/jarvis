@@ -38,7 +38,7 @@ async function actions(): Promise<string[]> {
 }
 async function connect(page: Page) {
   await page.goto(`${origin}/#token=${token}`)
-  await expect(page.getByTestId('connection-status')).toHaveText('Connected')
+  await expect(page.getByTestId('connection-status')).toHaveText('Conectado')
   expect(page.url()).not.toContain(token)
 }
 function errors(page: Page): string[] {
@@ -52,11 +52,11 @@ test('cancel and Escape do not dispatch; keyboard confirm dispatches once with a
   const consoleErrors = errors(page)
   await connect(page)
   const before = (await actions()).length
-  const activate = page.getByRole('button', { name: 'Activate', exact: true })
+  const activate = page.getByRole('button', { name: 'Activar', exact: true })
   await activate.click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: 'Activate Jarvis' })).toBeVisible()
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog.getByRole('heading', { name: 'Activar a Jarvis' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
   await expect(activate).toBeFocused()
   await activate.click()
   await page.keyboard.press('Escape')
@@ -67,10 +67,10 @@ test('cancel and Escape do not dispatch; keyboard confirm dispatches once with a
   await expect(dialog).toBeVisible()
   const audit = await new AxeBuilder({ page }).include('[role="dialog"]').analyze()
   expect(audit.violations.filter(v => v.impact === 'serious' || v.impact === 'critical')).toEqual([])
-  const confirm = dialog.getByRole('button', { name: 'Confirm Activate' })
+  const confirm = dialog.getByRole('button', { name: 'Sí, activar' })
   await confirm.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('status').filter({ hasText: /Activation request accepted by daemon/ }).first()).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: /Orden de activación aceptada por Jarvis/ }).first()).toBeVisible()
   await expect.poll(async () => (await actions()).length).toBe(before + 1)
   expect((await actions()).at(-1)).toBe('activate')
   expect(consoleErrors).toEqual([])
@@ -79,15 +79,15 @@ test('cancel and Escape do not dispatch; keyboard confirm dispatches once with a
 test('confirmation card remains usable in a short app window', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 200 })
   await connect(page)
-  for (const action of ['Activate', 'Sleep']) {
+  for (const action of ['Activar', 'Dormir']) {
     await page.getByRole('button', { name: action, exact: true }).click()
     const dialog = page.getByRole('dialog')
     const bounds = await dialog.boundingBox()
     expect(bounds).not.toBeNull()
     expect(bounds!.y).toBeGreaterThanOrEqual(0)
     expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(200)
-    await dialog.getByRole('button', { name: `Confirm ${action}` }).focus()
-    await expect(dialog.getByRole('button', { name: `Confirm ${action}` })).toBeInViewport()
+    await dialog.getByRole('button', { name: `Sí, ${action.toLowerCase()}` }).focus()
+    await expect(dialog.getByRole('button', { name: `Sí, ${action.toLowerCase()}` })).toBeInViewport()
     await page.keyboard.press('Escape')
   }
 })
@@ -107,9 +107,9 @@ test('callback failure is announced as denial; repeated confirm does not dispatc
   const before = (await actions()).length
   await request.post(`${probe}/fail`)
   try {
-    await page.getByRole('button', { name: 'Sleep', exact: true }).click()
+    await page.getByRole('button', { name: 'Dormir', exact: true }).click()
     const dialog = page.getByRole('dialog')
-    const confirm = dialog.getByRole('button', { name: 'Confirm Sleep' })
+    const confirm = dialog.getByRole('button', { name: 'Sí, dormir' })
     await confirm.dblclick()
     await expect(dialog.getByRole('status').filter({ hasText: /denied \(503\)/ })).toBeVisible()
     expect(await actions()).toHaveLength(before)
@@ -123,16 +123,15 @@ test('sleep confirmation dispatches once; disconnected stream disables controls'
   const consoleErrors = errors(page)
   await connect(page)
   const before = (await actions()).length
-  await page.getByRole('button', { name: 'Sleep', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Confirm Sleep' }).click()
-  await expect(page.getByRole('status').filter({ hasText: /Sleep request accepted by daemon/ }).first()).toBeVisible()
+  await page.getByRole('button', { name: 'Dormir', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Sí, dormir' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /Orden de dormir aceptada por Jarvis/ }).first()).toBeVisible()
   await expect.poll(async () => (await actions()).length).toBe(before + 1)
   expect((await actions()).at(-1)).toBe('sleep')
   server.kill('SIGTERM') // a real dropped daemon stream, not a mocked browser response
-  // Label follows the S06 typed connection states: disconnected renders "Disconnected — Jarvis Core not running".
-  await expect(page.getByTestId('connection-status')).toContainText('Disconnected — Jarvis Core not running', { timeout: 10000 })
-  await expect(page.getByRole('button', { name: 'Activate', exact: true })).toBeDisabled()
-  await expect(page.getByRole('button', { name: 'Sleep', exact: true })).toBeDisabled()
+    await expect(page.getByTestId('connection-status')).toHaveText('Sin conexión', { timeout: 10000 })
+  await expect(page.getByRole('button', { name: 'Activar', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Dormir', exact: true })).toBeDisabled()
   // The killed server refuses (Linux) or resets (Windows) the connection: both mean it is gone.
   expect(consoleErrors.filter(message => !/Failed to load resource: net::ERR_CONNECTION_(REFUSED|RESET)/.test(message))).toEqual([])
 })

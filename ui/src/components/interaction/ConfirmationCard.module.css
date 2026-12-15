@@ -35,6 +35,8 @@
 .error { color: var(--state-danger); }
 .pending { color: var(--text-secondary); }
 .toolbarControl { min-height: 36px; padding: 0 var(--space-3); background: var(--surface-panel-soft); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text-primary); font: var(--text-md) var(--font-display); cursor: pointer; }
+/* The action the header recommends. No glow: that belongs to the core and to active markers. */
+.toolbarControl[data-primary] { border-color: var(--border-accent); color: var(--accent-primary); letter-spacing: var(--tracking-wide); }
 .toolbarControl:hover:not(:disabled) { background: var(--surface-interactive-hover); }
 .toolbarControl:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .toolbarControl:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }

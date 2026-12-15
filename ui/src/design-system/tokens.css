@@ -133,7 +133,7 @@
   --panel-min-width: 280px;
   --window-padding: var(--space-5);
   --layout-grid-columns: 112px 1fr 300px;
-  --layout-topbar-height: 56px;
+  --layout-topbar-height: 64px;
 
   /* Depth */
   --elevation-0: none;
