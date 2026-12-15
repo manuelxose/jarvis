@@ -31,7 +31,7 @@ export function VoicePanel({ core }: { core: VisualCoreSource }) {
   const { now, trace } = view
   const points = tracePoints(trace, Math.max(0.25, ...trace))
   return (
-    <Panel title="Voice" action={<span className={styles.waiting}>{now.output > 0 ? 'Output' : now.microphone > 0 ? 'Microphone' : 'Silent'}</span>}>
+    <Panel title="Voz" action={<span className={styles.waiting}>{now.output > 0 ? 'Salida' : now.microphone > 0 ? 'Micrófono' : 'Silencio'}</span>}>
       <div className={styles.trace} data-mini="" data-empty={trace.length ? undefined : ''} aria-hidden="true">
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
           {trace.length > 1 ? <polyline points={points} vectorEffect="non-scaling-stroke" /> : null}
@@ -42,9 +42,9 @@ export function VoicePanel({ core }: { core: VisualCoreSource }) {
         {BANDS.map((edge, i) => <span key={edge}><i style={{ transform: `scaleY(${Math.max(0.04, Math.sqrt(now.bands?.[i] ?? 0)).toFixed(2)})` }} /></span>)}
       </div>
       <dl className={styles.facts}>
-        <div className={styles.fact}><dt>Output</dt><dd>{percent(now.output)}</dd></div>
-        <div className={styles.fact}><dt>Microphone</dt><dd>{percent(now.microphone)}</dd></div>
-        <div className={styles.fact}><dt>Device delay</dt><dd>{now.latencyMs === undefined ? '--' : `${now.latencyMs.toFixed(0)} ms`}</dd></div>
+        <div className={styles.fact}><dt>Salida</dt><dd>{percent(now.output)}</dd></div>
+        <div className={styles.fact}><dt>Micrófono</dt><dd>{percent(now.microphone)}</dd></div>
+        <div className={styles.fact}><dt>Retardo del dispositivo</dt><dd>{now.latencyMs === undefined ? '--' : `${now.latencyMs.toFixed(0)} ms`}</dd></div>
       </dl>
     </Panel>
   )

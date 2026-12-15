@@ -15,19 +15,19 @@ import styles from './desk.module.css'
 const clock = (epochSeconds: number) => new Date(epochSeconds * 1000).toLocaleTimeString([], { hour12: false })
 const seconds = (ms: number | null) => (ms === null ? '--' : `${(ms / 1000).toFixed(1)} s`)
 const TONE = { running: 'warning', done: 'success', failed: 'danger' } as const
-const LABEL = { running: 'Running', done: 'Completed', failed: 'Failed' } as const
+const LABEL = { running: 'En curso', done: 'Completada', failed: 'Fallida' } as const
 
 function RunRow({ run }: { run: Run }) {
   return (
     <li className={styles.run} data-status={run.status}>
       <Badge tone={TONE[run.status]}>{LABEL[run.status]}</Badge>
-      <span className={styles.name}>{run.route || 'unrouted'}</span>
+      <span className={styles.name}>{run.route || 'sin ruta'}</span>
       <span className={styles.mono}>{clock(run.startedAt)} · {seconds(run.elapsedMs)}{run.costUsd ? ` · $${run.costUsd.toFixed(4)}` : ''}</span>
       <span className={styles.grow} />
       <span className={styles.mono} title={run.traceId}>{run.traceId.slice(0, 8)}</span>
       {(run.detail || run.tools.length > 0) && (
         <span className={styles.note} style={{ flexBasis: '100%' }}>
-          {run.detail}{run.detail && run.tools.length ? ' · ' : ''}{run.tools.map(tool => `${tool.tool}${tool.ok ? '' : ' (failed)'}`).join(', ')}
+          {run.detail}{run.detail && run.tools.length ? ' · ' : ''}{run.tools.map(tool => `${tool.tool}${tool.ok ? '' : ' (falló)'}`).join(', ')}
         </span>
       )}
     </li>
@@ -45,20 +45,20 @@ export function AgentsModule({ activity, route }: { activity: readonly ActivityE
   const cost = shown.reduce((sum, run) => sum + (run.costUsd ?? 0), 0)
   return (
     <div className={styles.stack}>
-      <Panel title={route === 'hermes' ? 'Hermes runs' : 'Agent runs'} action={<span className={styles.mono}>{count('running')} running · {count('done')} completed · {count('failed')} failed{cost ? ` · $${cost.toFixed(4)}` : ''}</span>}>
+      <Panel title={route === 'hermes' ? 'Ejecuciones de Hermes' : 'Ejecuciones de agentes'} action={<span className={styles.mono}>{count('running')} en curso · {count('done')} completadas · {count('failed')} fallidas{cost ? ` · $${cost.toFixed(4)}` : ''}</span>}>
         {!route && routes.length > 1 && (
-          <div className={styles.row} role="group" aria-label="Route">
-            {['', ...routes].map(option => <Button key={option} variant={picked === option ? 'primary' : 'default'} aria-pressed={picked === option} onClick={() => setPicked(option)}>{option || 'All routes'}</Button>)}
+          <div className={styles.row} role="group" aria-label="Ruta">
+            {['', ...routes].map(option => <Button key={option} variant={picked === option ? 'primary' : 'default'} aria-pressed={picked === option} onClick={() => setPicked(option)}>{option || 'Todas las rutas'}</Button>)}
           </div>
         )}
         {shown.length
           ? <ul className={styles.list}>{shown.map(run => <RunRow key={run.traceId} run={run} />)}</ul>
-          : <EmptyState title={route === 'hermes' ? 'No Hermes run in this session' : 'No turn in this session'} description="A run appears here when Jarvis Core routes a request. Nothing is simulated: without the Core this list stays empty." />}
+          : <EmptyState title={route === 'hermes' ? 'Ninguna ejecución de Hermes en esta sesión' : 'Ningún turno en esta sesión'} description="Aquí aparece una ejecución cuando Jarvis Core enruta una petición. No se simula nada: sin el Core esta lista queda vacía." />}
       </Panel>
       <p className={styles.note}>
         {route === 'hermes'
-          ? 'Hermes runs as a child process of Jarvis Core. This view lists the turns the Core routed to it, their duration, the tools the Core executed and the reported cost. Hermes sessions, memory and skills are not published by the Core yet, so they are not shown.'
-          : 'Read-only. Turns start by voice or from the Core; this panel cannot start, pause or cancel one yet. History covers this desktop session (the last 100 events).'}
+          ? 'Hermes se ejecuta como proceso hijo de Jarvis Core. Esta vista lista los turnos que el Core le enrutó, su duración, las herramientas que ejecutó el Core y el coste comunicado. El Core aún no publica las sesiones, la memoria ni las habilidades de Hermes, así que no se muestran.'
+          : 'Solo lectura. Los turnos empiezan por voz o desde el Core; este panel aún no puede iniciar, pausar ni cancelar ninguno. El historial cubre esta sesión de escritorio (los últimos 100 eventos).'}
       </p>
     </div>
   )
@@ -90,7 +90,7 @@ function PendingApproval({ approval }: { approval: Approval }) {
     sendApproval(action, pending.approval_id).catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false))
   }
   return (
-    <Panel title="Waiting for your confirmation" action={<span className={styles.mono}>{left} s</span>}>
+    <Panel title="Jarvis espera confirmación" action={<span className={styles.mono}>{left} s</span>}>
       <section className={styles.stack} aria-label="Confirmación pendiente">
         <p style={{ margin: 0 }}><strong>Jarvis va a {pending.description}.</strong></p>
         <p className={styles.note}>
@@ -113,28 +113,28 @@ export function ControlModule({ activity, approval }: { activity: readonly Activ
   return (
     <div className={styles.groups}>
       <PendingApproval approval={approval} />
-      <Panel title="Executed tools" action={<span className={styles.mono}>{calls.length} this session</span>}>
+      <Panel title="Herramientas ejecutadas" action={<span className={styles.mono}>{calls.length} en esta sesión</span>}>
         {calls.length
           ? <ul className={styles.list}>{calls.map(call => (
               <li key={`${call.traceId}${call.at}${call.tool}`}>
-                <Badge tone={call.ok ? 'success' : 'danger'}>{call.ok ? 'OK' : 'Failed'}</Badge>
+                <Badge tone={call.ok ? 'success' : 'danger'}>{call.ok ? 'OK' : 'Falló'}</Badge>
                 <span className={styles.name}>{call.tool}</span>
                 <span className={styles.grow} />
-                <span className={styles.mono}>{clock(call.at)} · {call.elapsedMs.toFixed(0)} ms · {call.route || 'unrouted'}</span>
+                <span className={styles.mono}>{clock(call.at)} · {call.elapsedMs.toFixed(0)} ms · {call.route || 'sin ruta'}</span>
               </li>
             ))}</ul>
-          : <EmptyState title="No tool has run in this session" description="Each tool Jarvis Core executes on this computer is listed here with its result." />}
+          : <EmptyState title="Ninguna herramienta se ha ejecutado en esta sesión" description="Cada herramienta que Jarvis Core ejecuta en este equipo aparece aquí con su resultado." />}
       </Panel>
-      <Panel title="How control is authorised">
+      <Panel title="Cómo se autoriza el control">
         <ul className={styles.list}>
-          <li><Badge tone="success">Low</Badge><span className={styles.grow}>Read-only or reversible actions run at once: focus a window, open an application, read a file, take a measurement.</span></li>
-          <li><Badge tone="warning">Medium</Badge><span className={styles.grow}>Runs on its own only inside the folders you authorised; anywhere else Jarvis asks first.</span></li>
-          <li><Badge tone="danger">High</Badge><span className={styles.grow}>Needs your confirmation, spoken or from this window, immediately before every execution. It is never remembered.</span></li>
+          <li><Badge tone="success">Bajo</Badge><span className={styles.grow}>Las acciones de solo lectura o reversibles se ejecutan al momento: enfocar una ventana, abrir una aplicación, leer un archivo, tomar una medida.</span></li>
+          <li><Badge tone="warning">Medio</Badge><span className={styles.grow}>Se ejecuta por sí solo únicamente dentro de las carpetas autorizadas; en cualquier otro sitio Jarvis pregunta antes.</span></li>
+          <li><Badge tone="danger">Alto</Badge><span className={styles.grow}>Necesita confirmación, de viva voz o desde esta ventana, justo antes de cada ejecución. Nunca se recuerda.</span></li>
         </ul>
         <p className={styles.note}>
-          The decisions are made and audited by Jarvis Core (the tool gateway), not by this window. The interface has no
-          channel to run a command, a script or a file operation: it shows what the Core reports and can only answer the
-          confirmation the Core is waiting for, by its one-use id.
+          Las decisiones las toma y las audita Jarvis Core (la pasarela de herramientas), no esta ventana. La interfaz no
+          tiene ningún canal para ejecutar un comando, un script o una operación de archivos: muestra lo que el Core
+          comunica y solo puede responder a la confirmación que el Core espera, con su identificador de un solo uso.
         </p>
       </Panel>
     </div>
@@ -145,7 +145,7 @@ export function ControlModule({ activity, approval }: { activity: readonly Activ
 export function SystemModule({ host }: { host: readonly HostSample[] }) {
   return (
     <div className={styles.groups}>
-      <Panel title="Load history"><LoadChart history={host} /></Panel>
+      <Panel title="Historial de carga"><LoadChart history={host} /></Panel>
       <div style={{ display: 'grid', minHeight: 660 }}><HostPanels history={host} /></div>
       <div className={styles.stack}>
         <ClockPanel sample={host.at(-1)} />

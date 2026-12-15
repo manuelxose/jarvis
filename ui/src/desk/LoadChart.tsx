@@ -6,9 +6,9 @@ import { motion } from './motion'
 import styles from './desk.module.css'
 
 const SERIES = [
-  { name: 'Processor', token: '--accent-primary', read: (s: HostSample) => s.cpu },
-  { name: 'Memory', token: '--accent-processing', read: (s: HostSample) => s.ram },
-  { name: 'Graphics', token: '--accent-speaking', read: (s: HostSample) => s.gpu?.util ?? null },
+  { name: 'Procesador', token: '--accent-primary', read: (s: HostSample) => s.cpu },
+  { name: 'Memoria', token: '--accent-processing', read: (s: HostSample) => s.ram },
+  { name: 'Gráfica', token: '--accent-speaking', read: (s: HostSample) => s.gpu?.util ?? null },
 ] as const
 
 /** A design token as a colour the canvas understands. */
@@ -68,6 +68,6 @@ export function LoadChart({ history, className }: { history: readonly HostSample
   useEffect(() => { chart.current?.setOption(data(history)) }, [history])
 
   const last = history.at(-1)
-  const summary = last ? SERIES.map(s => { const v = s.read(last); return `${s.name} ${v == null ? 'not measured' : `${Math.round(v)}%`}` }).join(', ') : 'no sample yet'
-  return <div ref={box} className={cx(styles.chart, className)} role="img" aria-label={`Load history: ${summary}`} />
+  const summary = last ? SERIES.map(s => { const v = s.read(last); return `${s.name} ${v == null ? 'sin medir' : `${Math.round(v)}%`}` }).join(', ') : 'sin muestras todavía'
+  return <div ref={box} className={cx(styles.chart, className)} role="img" aria-label={`Historial de carga: ${summary}`} />
 }

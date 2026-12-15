@@ -66,11 +66,11 @@ export function CommandPalette({ commands, open, onOpenChange }: CommandPaletteP
     <BaseDialog.Root open={open} onOpenChange={handleOpenChange}>
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={dialogStyles.backdrop} />
-        <BaseDialog.Popup className={styles.popup} aria-label="Command palette">
+        <BaseDialog.Popup className={styles.popup} aria-label="Paleta de órdenes">
           <input
             autoFocus
             className={styles.input}
-            placeholder="Type a command…"
+            placeholder="Escriba una orden…"
             value={query}
             role="combobox"
             aria-expanded="true"
@@ -104,7 +104,7 @@ export function CommandPalette({ commands, open, onOpenChange }: CommandPaletteP
               </li>
             ))}
             {filtered.length === 0 && (
-              <li style={{ padding: 'var(--space-3)', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>No matching commands</li>
+              <li style={{ padding: 'var(--space-3)', color: 'var(--text-secondary)', fontSize: 'var(--text-sm)' }}>Ninguna orden coincide</li>
             )}
           </ul>
         </BaseDialog.Popup>

@@ -23,18 +23,18 @@ test('control dispatch sends one allowlisted POST, token only in header', async 
 test('bad endpoint, unknown action and no endpoint never fetch', async () => {
   let calls = 0
   const fetchImpl = (async () => { calls++; throw Error('unexpected') }) as typeof fetch
-  await assert.rejects(sendControl('sleep', { endpoint: null, fetchImpl }), /unavailable/)
-  await assert.rejects(sendControl('other' as 'sleep', { endpoint, fetchImpl }), /unavailable/)
-  await assert.rejects(sendControl('sleep', { endpoint: { ...endpoint, url: 'http://evil.invalid/events' }, fetchImpl }), /not on this page/)
+  await assert.rejects(sendControl('sleep', { endpoint: null, fetchImpl }), /no está disponible/)
+  await assert.rejects(sendControl('other' as 'sleep', { endpoint, fetchImpl }), /no está disponible/)
+  await assert.rejects(sendControl('sleep', { endpoint: { ...endpoint, url: 'http://evil.invalid/events' }, fetchImpl }), /no pertenece a esta página/)
   assert.equal(calls, 0)
 })
 
 test('denial, malformed acceptance, connection loss and timeout never claim success', async () => {
-  await assert.rejects(sendControl('sleep', { endpoint, fetchImpl: (async () => new Response('{"status":"denied"}', { status: 401 })) as typeof fetch }), /denied \(401\)/)
-  await assert.rejects(sendControl('sleep', { endpoint, fetchImpl: (async () => new Response('oops', { status: 202 })) as typeof fetch }), /Unexpected control response/)
-  await assert.rejects(sendControl('sleep', { endpoint, fetchImpl: (async () => { throw new TypeError('network') }) as typeof fetch }), /connection failed/)
+  await assert.rejects(sendControl('sleep', { endpoint, fetchImpl: (async () => new Response('{"status":"denied"}', { status: 401 })) as typeof fetch }), /rechazada \(401\)/)
+  await assert.rejects(sendControl('sleep', { endpoint, fetchImpl: (async () => new Response('oops', { status: 202 })) as typeof fetch }), /Respuesta de control inesperada/)
+  await assert.rejects(sendControl('sleep', { endpoint, fetchImpl: (async () => { throw new TypeError('network') }) as typeof fetch }), /Falló la conexión/)
   const hanging = ((_: string, init: RequestInit) => new Promise<Response>((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))) as typeof fetch
-  await assert.rejects(sendControl('sleep', { endpoint, fetchImpl: hanging, timeoutMs: 5 }), /timed out/)
+  await assert.rejects(sendControl('sleep', { endpoint, fetchImpl: hanging, timeoutMs: 5 }), /agotó el tiempo/)
 })
 
 test('desktop bridge routes control through IPC and never fetches', async () => {
@@ -48,7 +48,7 @@ test('desktop bridge routes control through IPC and never fetches', async () => 
     assert.deepEqual(sent, ['activate'])
     assert.equal(fetches, 0)
     win.jarvisDesktop = { core: { control: async () => ({ ok: false, error: 'not-connected' }) } }
-    await assert.rejects(sendControl('sleep', { fetchImpl }), /denied \(not-connected\)/)
+    await assert.rejects(sendControl('sleep', { fetchImpl }), /rechazada \(not-connected\)/)
   } finally {
     delete win.jarvisDesktop
   }

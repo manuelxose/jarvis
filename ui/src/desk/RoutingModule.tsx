@@ -14,7 +14,7 @@ export function RoutingModule({ routing }: { routing: RoutingState | null }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   if (!routing) {
-    return <Panel title="Intelligence"><EmptyState title="Sin datos de enrutado" description="Aparecen cuando Jarvis Core está en marcha y esta ventana lo escucha." /></Panel>
+    return <Panel title="Inteligencia"><EmptyState title="Sin datos de enrutado" description="Aparecen cuando Jarvis Core está en marcha y esta ventana lo escucha." /></Panel>
   }
   const choose = (mode: string) => {
     setBusy(true)
@@ -23,7 +23,7 @@ export function RoutingModule({ routing }: { routing: RoutingState | null }) {
   }
   const { last } = routing
   return (
-    <Panel title="Intelligence">
+    <Panel title="Inteligencia">
       <div className={styles.stack}>
       <div role="radiogroup" aria-label="Modo de enrutado" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {routing.modes.map(mode => (

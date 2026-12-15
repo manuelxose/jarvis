@@ -11,7 +11,7 @@ export type AppearanceValues = Record<string, AppearanceValue>
 export interface Control {
   key: string
   label: string
-  group: 'Transparency' | 'Optics' | 'Motion' | 'Reactor'
+  group: 'Transparencia' | 'Óptica' | 'Movimiento' | 'Reactor'
   min: number
   max: number
   step: number
@@ -21,30 +21,30 @@ export interface Control {
 const slider = (group: Control['group'], key: string, label: string, min = 0, max = 1, hint?: string): Control => ({ group, key, label, min, max, step: (max - min) / 100, hint })
 
 export const CONTROLS: readonly Control[] = [
-  slider('Transparency', 'backgroundOpacity', 'Workspace background', 0, 1, 'How much of the desktop the Command Center covers.'),
-  slider('Transparency', 'panelOpacity', 'Panel surfaces', 0, 1, 'The glass behind each panel. Text keeps its own opacity.'),
-  slider('Transparency', 'textOpacity', 'Text', 0.55, 1),
-  slider('Transparency', 'instrumentOpacity', 'Instrumentation'),
-  slider('Transparency', 'readability', 'Readability protection', 0, 1, 'A dark halo behind text, for bright or busy desktops.'),
-  slider('Transparency', 'blur', 'Internal blur', 0, 24, 'Blurs J.A.R.V.I.S. layers behind a panel. Windows applications behind the window are not blurred: that needs a native material.'),
-  slider('Optics', 'borderOpacity', 'Borders'),
-  slider('Optics', 'borderGlow', 'Border luminosity'),
-  slider('Optics', 'glow', 'Holographic glow'),
-  slider('Optics', 'tint', 'Panel tint'),
-  slider('Optics', 'gridOpacity', 'Background grid'),
-  slider('Optics', 'gridDensity', 'Grid density', 0.5, 2),
-  slider('Optics', 'scanlines', 'Scanlines'),
-  slider('Optics', 'noise', 'Projection noise'),
-  slider('Optics', 'density', 'Visual density', 0.75, 1.25, 'Spacing of every panel: lower is denser.'),
-  slider('Motion', 'motionSpeed', 'Animation speed', 0.5, 2),
-  slider('Motion', 'motionIntensity', 'Animation intensity', 0, 1, 'Scan beams, power pulses and sweeps.'),
-  slider('Reactor', 'reactorBrightness', 'Brightness', 0.4, 1.6),
-  slider('Reactor', 'reactorScale', 'Size', 0.5, 1.2),
-  slider('Reactor', 'reactorBacking', 'Dark backing', 0, 1, 'The disc behind the reactor body. At zero only its light is drawn over the desktop.'),
+  slider('Transparencia', 'backgroundOpacity', 'Fondo del espacio de trabajo', 0, 1, 'Cuánto del escritorio cubre el Centro de mando.'),
+  slider('Transparencia', 'panelOpacity', 'Superficie de los paneles', 0, 1, 'El cristal detrás de cada panel. El texto conserva su propia opacidad.'),
+  slider('Transparencia', 'textOpacity', 'Texto', 0.55, 1),
+  slider('Transparencia', 'instrumentOpacity', 'Instrumentación'),
+  slider('Transparencia', 'readability', 'Protección de legibilidad', 0, 1, 'Un halo oscuro detrás del texto, para escritorios claros o recargados.'),
+  slider('Transparencia', 'blur', 'Desenfoque interno', 0, 24, 'Desenfoca las capas de J.A.R.V.I.S. detrás de un panel. Las aplicaciones de Windows que quedan detrás de la ventana no se desenfocan: eso necesita un material nativo.'),
+  slider('Óptica', 'borderOpacity', 'Bordes'),
+  slider('Óptica', 'borderGlow', 'Luminosidad de los bordes'),
+  slider('Óptica', 'glow', 'Resplandor holográfico'),
+  slider('Óptica', 'tint', 'Tinte de los paneles'),
+  slider('Óptica', 'gridOpacity', 'Rejilla de fondo'),
+  slider('Óptica', 'gridDensity', 'Densidad de la rejilla', 0.5, 2),
+  slider('Óptica', 'scanlines', 'Líneas de barrido'),
+  slider('Óptica', 'noise', 'Ruido de proyección'),
+  slider('Óptica', 'density', 'Densidad visual', 0.75, 1.25, 'Espaciado de todos los paneles: más bajo es más denso.'),
+  slider('Movimiento', 'motionSpeed', 'Velocidad de animación', 0.5, 2),
+  slider('Movimiento', 'motionIntensity', 'Intensidad de animación', 0, 1, 'Haces de barrido, pulsos de energía y barridos.'),
+  slider('Reactor', 'reactorBrightness', 'Brillo', 0.4, 1.6),
+  slider('Reactor', 'reactorScale', 'Tamaño', 0.5, 1.2),
+  slider('Reactor', 'reactorBacking', 'Fondo oscuro', 0, 1, 'El disco detrás del cuerpo del reactor. A cero solo se dibuja su luz sobre el escritorio.'),
   slider('Reactor', 'bloom', 'Bloom', 0, 1.5),
-  slider('Reactor', 'scatter', 'Optical scattering'),
-  slider('Reactor', 'distortion', 'Optical distortion'),
-  slider('Reactor', 'audioSensitivity', 'Audio sensitivity', 0.5, 2),
+  slider('Reactor', 'scatter', 'Dispersión óptica'),
+  slider('Reactor', 'distortion', 'Distorsión óptica'),
+  slider('Reactor', 'audioSensitivity', 'Sensibilidad al audio', 0.5, 2),
 ]
 
 export const QUALITY_OPTIONS = ['auto', 'LOW', 'MEDIUM', 'HIGH', 'ULTRA'] as const

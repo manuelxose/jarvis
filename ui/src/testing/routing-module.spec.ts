@@ -32,7 +32,7 @@ test('the Intelligence module shows the tiers and the last decision, and switche
     } })
   }, [STATE, ROUTE])
   await page.goto('/')
-  await page.getByRole('button', { name: 'Intelligence', exact: true }).click()
+  await page.getByRole('button', { name: 'Inteligencia', exact: true }).click()
   const modes = page.getByRole('radiogroup', { name: 'Modo de enrutado' })
   await expect(modes.getByRole('radio', { name: 'automático' })).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText('deepseek-pro', { exact: true })).toBeVisible()

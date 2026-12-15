@@ -111,7 +111,7 @@ test('callback failure is announced as denial; repeated confirm does not dispatc
     const dialog = page.getByRole('dialog')
     const confirm = dialog.getByRole('button', { name: 'Sí, dormir' })
     await confirm.dblclick()
-    await expect(dialog.getByRole('status').filter({ hasText: /denied \(503\)/ })).toBeVisible()
+    await expect(dialog.getByRole('status').filter({ hasText: /Orden rechazada \(503\)/ })).toBeVisible()
     expect(await actions()).toHaveLength(before)
     expect(consoleErrors.filter(message => !message.includes('server responded with a status of 503 (Service Unavailable)'))).toEqual([])
   } finally {

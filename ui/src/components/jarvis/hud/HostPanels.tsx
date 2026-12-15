@@ -40,11 +40,11 @@ export function HostPanels({ history }: { history: readonly HostSample[] }) {
   const diskUsed = now?.diskTotal && now.diskFree !== null ? 1 - now.diskFree / now.diskTotal : null
   const activity = history.map(h => (h.diskRead ?? 0) + (h.diskWrite ?? 0))
   // An older daemon names no volumes: the system disk it does report is the one row.
-  const volumes = now?.volumes.length ? now.volumes : now?.diskTotal && now.diskFree !== null ? [{ mount: 'Disk', free: now.diskFree, total: now.diskTotal }] : []
-  const waiting = now ? null : <span className={styles.waiting}>Awaiting data</span>
+  const volumes = now?.volumes.length ? now.volumes : now?.diskTotal && now.diskFree !== null ? [{ mount: 'Disco', free: now.diskFree, total: now.diskTotal }] : []
+  const waiting = now ? null : <span className={styles.waiting}>Esperando datos</span>
   return (
     <div className={styles.column}>
-      <Panel title="Processor" className={styles.tall} action={waiting ?? <strong className={styles.big}>{now!.cpu.toFixed(0)}%</strong>}>
+      <Panel title="Procesador" className={styles.tall} action={waiting ?? <strong className={styles.big}>{now!.cpu.toFixed(0)}%</strong>}>
         <Trace values={cpu} max={100} at={at} />
         <div className={styles.cores} aria-hidden="true">
           {(now?.cores.length ? now.cores : Array<number>(16).fill(0)).map((load, i) => (
@@ -52,44 +52,44 @@ export function HostPanels({ history }: { history: readonly HostSample[] }) {
           ))}
         </div>
         <dl className={styles.facts}>
-          <Fact name="Clock" value={now?.cpuMhz ? `${(now.cpuMhz / 1000).toFixed(2)} GHz` : '--'} />
-          <Fact name="Processes" value={count(now?.processes)} />
-          <Fact name="Peak" value={cpu.length ? `${Math.max(...cpu).toFixed(0)}%` : '--'} />
+          <Fact name="Frecuencia" value={now?.cpuMhz ? `${(now.cpuMhz / 1000).toFixed(2)} GHz` : '--'} />
+          <Fact name="Procesos" value={count(now?.processes)} />
+          <Fact name="Pico" value={cpu.length ? `${Math.max(...cpu).toFixed(0)}%` : '--'} />
         </dl>
       </Panel>
-      <Panel title="Memory" action={waiting ?? <strong className={styles.big}>{now!.ram.toFixed(0)}%</strong>}>
+      <Panel title="Memoria" action={waiting ?? <strong className={styles.big}>{now!.ram.toFixed(0)}%</strong>}>
         <Trace values={history.map(h => h.ram)} max={100} at={at} mini />
         <div className={styles.segments} data-high={(now?.ram ?? 0) >= 90 || undefined} aria-hidden="true"><i style={bar((now?.ram ?? 0) / 100)} /></div>
         <dl className={styles.facts}>
-          <Fact name="In use" value={formatBytes(now?.ramUsed ?? null)} />
-          <Fact name="Installed" value={formatBytes(now?.ramTotal ?? null)} />
-          <Fact name="Page file" value={formatBytes(now?.swapUsed ?? null)} />
+          <Fact name="En uso" value={formatBytes(now?.ramUsed ?? null)} />
+          <Fact name="Instalada" value={formatBytes(now?.ramTotal ?? null)} />
+          <Fact name="Paginación" value={formatBytes(now?.swapUsed ?? null)} />
         </dl>
       </Panel>
-      <Panel title="Network" className={styles.tall} action={waiting}>
+      <Panel title="Red" className={styles.tall} action={waiting}>
         <Trace values={down} max={peak} at={at} />
         <Trace values={up} max={peak} at={at} flip />
         <dl className={styles.facts}>
-          <Fact name="Down" value={rate(now?.netDown)} />
-          <Fact name="Up" value={rate(now?.netUp)} />
+          <Fact name="Bajada" value={rate(now?.netDown)} />
+          <Fact name="Subida" value={rate(now?.netUp)} />
         </dl>
         <dl className={styles.facts}>
-          <Fact name="Received" value={formatBytes(now?.netDownTotal ?? null)} />
-          <Fact name="Sent" value={formatBytes(now?.netUpTotal ?? null)} />
+          <Fact name="Recibido" value={formatBytes(now?.netDownTotal ?? null)} />
+          <Fact name="Enviado" value={formatBytes(now?.netUpTotal ?? null)} />
         </dl>
       </Panel>
-      <Panel title="Storage" action={waiting ?? <strong className={styles.big}>{diskUsed === null ? '--' : `${Math.floor(diskUsed * 100)}%`}</strong>}>
+      <Panel title="Almacenamiento" action={waiting ?? <strong className={styles.big}>{diskUsed === null ? '--' : `${Math.floor(diskUsed * 100)}%`}</strong>}>
         <Trace values={activity} max={Math.max(1_048_576, ...activity)} at={at} mini />
         {volumes.length ? volumes.map(v => (
           <div key={v.mount} className={styles.volume}>
             <span>{v.mount.replace(/\\$/, '')}</span>
             <div className={styles.segments} data-high={1 - v.free / v.total >= 0.9 || undefined} aria-hidden="true"><i style={bar(1 - v.free / v.total)} /></div>
-            <span>{formatBytes(v.free)} free</span>
+            <span>{formatBytes(v.free)} libres</span>
           </div>
         )) : <div className={styles.segments} aria-hidden="true"><i style={bar(0)} /></div>}
         <dl className={styles.facts}>
-          <Fact name="Read" value={rate(now?.diskRead)} />
-          <Fact name="Write" value={rate(now?.diskWrite)} />
+          <Fact name="Lectura" value={rate(now?.diskRead)} />
+          <Fact name="Escritura" value={rate(now?.diskWrite)} />
         </dl>
       </Panel>
     </div>
@@ -105,15 +105,15 @@ export function ClockPanel({ sample }: { sample?: HostSample }) {
     return () => clearInterval(timer)
   }, [])
   return (
-    <Panel title="Local time">
+    <Panel title="Hora local">
       <div className={styles.clock}>
         {two(now.getHours())}:{two(now.getMinutes())}<span>{two(now.getSeconds())}</span>
       </div>
       <div className={styles.seconds} aria-hidden="true"><i style={bar((now.getSeconds() + 1) / 60)} /></div>
       <dl className={styles.facts}>
-        <Fact name="Date" value={now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} />
-        <Fact name="Uptime" value={formatUptime(sample?.uptimeS ?? null)} />
-        <Fact name="Power" value={sample && sample.batteryPercent !== null ? `${sample.batteryPercent}% ${sample.batteryPlugged ? 'mains' : 'battery'}` : '--'} />
+        <Fact name="Fecha" value={now.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })} />
+        <Fact name="Encendido" value={formatUptime(sample?.uptimeS ?? null)} />
+        <Fact name="Energía" value={sample && sample.batteryPercent !== null ? `${sample.batteryPercent}% ${sample.batteryPlugged ? 'enchufado' : 'batería'}` : '--'} />
       </dl>
     </Panel>
   )
@@ -124,16 +124,16 @@ export function GraphicsPanel({ history }: { history: readonly HostSample[] }) {
   const now = history.at(-1)
   const gpu = now?.gpu ?? null
   const memory = gpu?.memoryUsed !== null && gpu?.memoryUsed !== undefined && gpu.memoryTotal ? gpu.memoryUsed / gpu.memoryTotal : null
-  const status = !now ? 'Awaiting data' : gpu ? null : now.batteryPlugged === false ? 'Not read on battery' : 'No reading'
+  const status = !now ? 'Esperando datos' : gpu ? null : now.batteryPlugged === false ? 'No se lee con batería' : 'Sin lectura'
   return (
-    <Panel title="Graphics" action={status ? <span className={styles.waiting}>{status}</span> : <strong className={styles.big}>{count(gpu?.util, '%')}</strong>}>
+    <Panel title="Gráfica" action={status ? <span className={styles.waiting}>{status}</span> : <strong className={styles.big}>{count(gpu?.util, '%')}</strong>}>
       {gpu?.name ? <p className={styles.device}>{gpu.name.replace(/^NVIDIA (GeForce )?/, '')}</p> : null}
       <Trace values={gpu ? history.map(h => h.gpu?.util ?? 0) : []} max={100} at={now?.at ?? 0} mini />
       <div className={styles.segments} data-high={(memory ?? 0) >= 0.9 || undefined} aria-hidden="true"><i style={bar(memory ?? 0)} /></div>
       <dl className={styles.facts}>
-        <Fact name="Video memory" value={gpu ? `${formatBytes(gpu.memoryUsed)} of ${formatBytes(gpu.memoryTotal)}` : '--'} />
-        <Fact name="Temp" value={now && now.gpuTemperature !== null ? `${now.gpuTemperature.toFixed(0)} °C` : '--'} />
-        <Fact name="Clock" value={count(gpu?.clockMhz, ' MHz')} />
+        <Fact name="Memoria de vídeo" value={gpu ? `${formatBytes(gpu.memoryUsed)} de ${formatBytes(gpu.memoryTotal)}` : '--'} />
+        <Fact name="Temp." value={now && now.gpuTemperature !== null ? `${now.gpuTemperature.toFixed(0)} °C` : '--'} />
+        <Fact name="Frecuencia" value={count(gpu?.clockMhz, ' MHz')} />
       </dl>
     </Panel>
   )

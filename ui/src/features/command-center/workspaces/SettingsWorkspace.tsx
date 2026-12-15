@@ -5,8 +5,8 @@ import { Badge } from '../../../components/foundations/Badge'
 import { Button } from '../../../components/foundations/Button'
 
 const SHORTCUT_LABEL: Record<DesktopSettings['shortcuts'][number]['action'], string> = {
-  toggleOverlay: 'Toggle overlay', toggleCommandCenter: 'Toggle Command Center', toggleHud: 'Toggle ambient HUD',
-  commandPalette: 'Open command palette', recover: 'Recover interface',
+  toggleOverlay: 'Mostrar u ocultar el modo compacto', toggleCommandCenter: 'Mostrar u ocultar el Centro de mando', toggleHud: 'Mostrar u ocultar el HUD ambiental',
+  commandPalette: 'Abrir la paleta de órdenes', recover: 'Recuperar la interfaz',
 }
 
 export function SettingsWorkspace() {
@@ -21,7 +21,7 @@ export function SettingsWorkspace() {
     if (!bridge) return
     active.current = true
     let live = true, notified = false, expired = false
-    const unavailable = () => { if (live && !notified) setMessage('Desktop settings unavailable. Try reopening Settings.') }
+    const unavailable = () => { if (live && !notified) setMessage('Ajustes de escritorio no disponibles. Pruebe a abrir Ajustes de nuevo.') }
     const timer = window.setTimeout(() => { expired = true; if (!notified) unavailable() }, 2000)
     let unsubscribe: (() => void) | undefined
     try {
@@ -49,24 +49,24 @@ export function SettingsWorkspace() {
       if (!active.current) return
       if (result) {
         setSettings(result)
-        setMessage(result.launchAtLogin !== settings.launchAtLogin ? 'Desktop sign-in preference saved.' : 'Sign-in preference unchanged. Check desktop bootstrap logs.')
-      } else setMessage('Desktop sign-in preference unavailable. Try again.')
-    } catch { if (active.current) setMessage('Desktop sign-in preference unavailable. Try again.') }
+        setMessage(result.launchAtLogin !== settings.launchAtLogin ? 'Preferencia de inicio de sesión guardada.' : 'La preferencia de inicio de sesión no ha cambiado. Revise los registros de arranque del escritorio.')
+      } else setMessage('Preferencia de inicio de sesión no disponible. Inténtelo de nuevo.')
+    } catch { if (active.current) setMessage('Preferencia de inicio de sesión no disponible. Inténtelo de nuevo.') }
     finally { window.clearTimeout(timer); busy.current = false; if (active.current) setPending(false) }
   }
 
   return (
     <>
-    {bridge && <Panel title="Desktop">
+    {bridge && <Panel title="Escritorio">
       <Button type="button" role="switch" aria-checked={settings?.launchAtLogin ?? false} disabled={!settings || pending} onClick={() => { void toggleLogin() }}>
-        Launch Jarvis desktop at sign-in
+        Abrir Jarvis al iniciar sesión
       </Button>
-      <p>Default off. When enabled, Jarvis desktop starts hidden in the tray.</p>
+      <p>Desactivado por defecto. Si se activa, Jarvis arranca oculto en la bandeja.</p>
       {settings && <ul>{settings.shortcuts.map(shortcut => <li key={shortcut.action}>
         {SHORTCUT_LABEL[shortcut.action]}: <code>{shortcut.accelerator}</code>{' '}
-        <Badge tone={shortcut.registered ? 'info' : undefined}>{shortcut.registered ? 'Registered' : 'Unavailable'}</Badge>
+        <Badge tone={shortcut.registered ? 'info' : undefined}>{shortcut.registered ? 'Registrado' : 'No disponible'}</Badge>
       </li>)}</ul>}
-      <p>Shortcuts are read-only here. Configure them in <code>window-state.json</code> in the desktop userData directory, then restart the desktop.</p>
+      <p>Aquí los atajos son de solo lectura. Se configuran en <code>window-state.json</code>, en la carpeta userData del escritorio; después hay que reiniciar la aplicación.</p>
       {message && <p role="status">{message}</p>}
     </Panel>}
     </>

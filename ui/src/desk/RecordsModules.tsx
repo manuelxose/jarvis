@@ -26,12 +26,12 @@ const when = (seconds: number | null) => seconds == null ? '—'
   : new Date(seconds * 1000).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 export function MemoryModule({ records }: Props) {
-  if (!records) return <Panel title="Memory"><EmptyState title="Sin datos de memoria" description={WAITING} /></Panel>
+  if (!records) return <Panel title="Memoria"><EmptyState title="Sin datos de memoria" description={WAITING} /></Panel>
   const { memory } = records
-  if (!memory.available) return <Panel title="Memory"><EmptyState title="Memoria no disponible" description="El Core no pudo leer su base de datos de memoria." /></Panel>
+  if (!memory.available) return <Panel title="Memoria"><EmptyState title="Memoria no disponible" description="El Core no pudo leer su base de datos de memoria." /></Panel>
   const counts = Object.entries(memory.counts)
   return (
-    <Panel title="Memory">
+    <Panel title="Memoria">
       <div className={styles.stack}>
         <p className={styles.note} aria-label="Registros por tipo">
           {counts.length ? counts.map(([tier, n]) => `${TIER[tier] ?? tier}: ${n}`).join(' · ') : 'La memoria está vacía.'}
@@ -53,13 +53,13 @@ export function MemoryModule({ records }: Props) {
 }
 
 export function UsageModule({ records }: Props) {
-  if (!records) return <Panel title="Usage"><EmptyState title="Sin datos de gasto" description={WAITING} /></Panel>
+  if (!records) return <Panel title="Gasto"><EmptyState title="Sin datos de gasto" description={WAITING} /></Panel>
   const { usage } = records
   const cap = usage.max_daily_usd
   const share = cap > 0 ? Math.min(1, usage.spent_usd / cap) : 0
   const providers = Object.keys({ ...usage.rates, ...usage.by_provider })
   return (
-    <Panel title="Usage">
+    <Panel title="Gasto">
       <div className={styles.stack}>
         <p className={styles.note} aria-label="Gasto de hoy">
           Hoy ({usage.date}): <strong>{usd(usage.spent_usd)}</strong>
@@ -91,10 +91,10 @@ export function UsageModule({ records }: Props) {
 }
 
 export function AuditModule({ records }: Props) {
-  if (!records) return <Panel title="Audit"><EmptyState title="Sin registro de auditoría" description={WAITING} /></Panel>
+  if (!records) return <Panel title="Auditoría"><EmptyState title="Sin registro de auditoría" description={WAITING} /></Panel>
   const { entries } = records.audit
   return (
-    <Panel title="Audit">
+    <Panel title="Auditoría">
       {entries.length ? (
         <ul className={styles.list} aria-label="Decisiones de herramientas">
           {entries.map((entry, index) => {
@@ -134,10 +134,10 @@ function ProcessList({ label, rows, value }: { label: string; rows: readonly Pro
 }
 
 export function ProcessesModule({ records }: Props) {
-  if (!records) return <Panel title="Processes"><EmptyState title="Sin datos de procesos" description={WAITING} /></Panel>
+  if (!records) return <Panel title="Procesos"><EmptyState title="Sin datos de procesos" description={WAITING} /></Panel>
   const { processes } = records
   return (
-    <Panel title="Processes">
+    <Panel title="Procesos">
       <div className={styles.stack}>
         <p className={styles.note}>{processes.count} procesos · % de toda la máquina ({processes.cores} núcleos lógicos) en los últimos 10 s</p>
         {processes.warming
@@ -168,11 +168,11 @@ function gitSummary(status: GitStatus): { text: string; tone: 'success' | 'warni
 }
 
 export function DevelopmentModule({ records }: Props) {
-  if (!records) return <Panel title="Development"><EmptyState title="Sin datos de desarrollo" description={WAITING} /></Panel>
+  if (!records) return <Panel title="Desarrollo"><EmptyState title="Sin datos de desarrollo" description={WAITING} /></Panel>
   const { development } = records
   const running = development.tools.filter(tool => tool.processes > 0)
   return (
-    <Panel title="Development">
+    <Panel title="Desarrollo">
       <div className={styles.stack}>
         <p className={styles.note} aria-label="Herramientas en marcha">
           {running.length ? `En marcha: ${running.map(tool => tool.name).join(', ')}` : 'Ninguna herramienta de desarrollo en marcha.'}
@@ -205,11 +205,11 @@ export function DevelopmentModule({ records }: Props) {
 }
 
 export function WindowsModule({ records }: Props) {
-  if (!records) return <Panel title="Windows"><EmptyState title="Sin datos de ventanas" description={WAITING} /></Panel>
+  if (!records) return <Panel title="Ventanas"><EmptyState title="Sin datos de ventanas" description={WAITING} /></Panel>
   const { windows } = records
-  if (!windows.available) return <Panel title="Windows"><EmptyState title="No disponible" description="El Core no puede leer las ventanas en este sistema." /></Panel>
+  if (!windows.available) return <Panel title="Ventanas"><EmptyState title="No disponible" description="El Core no puede leer las ventanas en este sistema." /></Panel>
   return (
-    <Panel title="Windows">
+    <Panel title="Ventanas">
       <div className={styles.stack}>
         <p className={styles.note} aria-label="Ventana en primer plano">En primer plano: <strong>{windows.foreground || 'ninguna'}</strong></p>
         <ul className={styles.list} aria-label="Aplicaciones abiertas">
@@ -229,11 +229,11 @@ export function WindowsModule({ records }: Props) {
 const VIA: Record<string, string> = { 'claude-desktop': 'app de escritorio', cli: 'terminal', 'sdk-ts': 'SDK', codex_exec: 'codex exec (sin interacción)', 'Codex Desktop': 'app de escritorio', codex_cli_rs: 'terminal' }
 
 export function CodingAgentsModule({ records }: Props) {
-  if (!records) return <Panel title="Coding agents"><EmptyState title="Sin datos de sesiones" description={WAITING} /></Panel>
+  if (!records) return <Panel title="Agentes de código"><EmptyState title="Sin datos de sesiones" description={WAITING} /></Panel>
   const { agent_sessions: sessions, tools } = records.development
   const running = (name: string) => tools.find(tool => tool.name.startsWith(name))?.processes ?? 0
   return (
-    <Panel title="Coding agents">
+    <Panel title="Agentes de código">
       <div className={styles.stack}>
         {Object.entries(sessions.tools ?? {}).map(([tool, data]) => (
           <section key={tool} className={styles.stack} aria-label={tool}>
@@ -312,11 +312,11 @@ function LiveRuns({ runs }: { runs: readonly CommandRun[] }) {
 }
 
 export function TerminalsModule({ records, runs }: Props & { runs: readonly CommandRun[] }) {
-  if (!records) return <Panel title="Terminals"><div className={styles.stack}><LiveRuns runs={runs} /><EmptyState title="Sin datos de terminales" description={WAITING} /></div></Panel>
+  if (!records) return <Panel title="Terminales"><div className={styles.stack}><LiveRuns runs={runs} /><EmptyState title="Sin datos de terminales" description={WAITING} /></div></Panel>
   const terminals = records.development.terminals
-  if (!terminals) return <Panel title="Terminals"><EmptyState title="No disponible" description="Este Core es anterior al módulo de terminales; reinicia Jarvis." /></Panel>
+  if (!terminals) return <Panel title="Terminales"><EmptyState title="No disponible" description="Este Core es anterior al módulo de terminales; reinicia Jarvis." /></Panel>
   return (
-    <Panel title="Terminals">
+    <Panel title="Terminales">
       <div className={styles.stack}>
         <LiveRuns runs={runs} />
         <section className={styles.stack} aria-label="Comandos de Jarvis">
@@ -359,7 +359,7 @@ const LEVEL: Record<NoticeLevel,{ label: string; tone: 'warning' | 'danger' | 'i
 export function NoticesModule({ connected, tasks, records, pending, halted = false, onOpen }: { connected: boolean; tasks: TasksSnapshot | null; records: RecordsSnapshot | null; pending: ApprovalPending | null; halted?: boolean; onOpen: (module: string) => void }) {
   const list = notices(connected, tasks, records, undefined, pending, halted)
   return (
-    <Panel title="Notices">
+    <Panel title="Avisos">
       {list.length ? (
         <ul className={styles.list} aria-label="Avisos">
           {list.map(notice => (

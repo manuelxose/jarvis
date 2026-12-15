@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 
-const WORKSPACES = ['Overview', 'Conversation', 'Memory', 'System', 'Agents', 'Development', 'Media', 'Settings']
+// [reference image, module name]: the images keep the file names they had.
+const WORKSPACES = [['overview', 'Resumen'], ['conversation', 'Conversación'], ['memory', 'Memoria'], ['system', 'Sistema'], ['agents', 'Agentes'], ['development', 'Desarrollo'], ['media', 'Multimedia'], ['settings', 'Ajustes']] as const
 
 test.describe('Command Center', () => {
   test('renders with zero console errors and a keyboard-reachable nav', async ({ page }) => {
@@ -15,19 +16,19 @@ test.describe('Command Center', () => {
     expect(consoleErrors).toEqual([])
 
     // Sidebar items are real buttons, reachable by keyboard, not divs with onClick.
-    await page.getByRole('button', { name: 'Conversation' }).focus()
-    await expect(page.getByRole('button', { name: 'Conversation' })).toBeFocused()
+    await page.getByRole('button', { name: 'Conversación' }).focus()
+    await expect(page.getByRole('button', { name: 'Conversación' })).toBeFocused()
   })
 
-  for (const workspace of WORKSPACES) {
+  for (const [image, workspace] of WORKSPACES) {
     test(`${workspace} workspace navigates and matches its screenshot`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' }) // the reactor turns even offline
       await page.clock.setFixedTime(new Date('2026-01-01T10:00:00'))
       await page.goto('/')
       await page.getByRole('button', { name: workspace, exact: true }).click()
       await expect(page.getByRole('button', { name: workspace, exact: true })).toHaveAttribute('aria-current', 'page')
-      await expect(page.locator('[data-variant="command-center"]')).toHaveCount(workspace === 'Overview' ? 1 : 0)
-      await expect(page).toHaveScreenshot(`command-center-${workspace.toLowerCase()}.png`, {
+      await expect(page.locator('[data-variant="command-center"]')).toHaveCount(image === 'overview' ? 1 : 0)
+      await expect(page).toHaveScreenshot(`command-center-${image}.png`, {
         maxDiffPixelRatio: 0.01,
       })
     })
@@ -36,11 +37,11 @@ test.describe('Command Center', () => {
   test('command palette opens on Ctrl+K, is searchable, and navigates on Enter', async ({ page }) => {
     await page.goto('/')
     await page.keyboard.press('Control+k')
-    const input = page.getByPlaceholder('Type a command…')
+    const input = page.getByPlaceholder('Escriba una orden…')
     await expect(input).toBeFocused()
-    await input.fill('Memory')
+    await input.fill('Memoria')
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('button', { name: 'Memory', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('button', { name: 'Memoria', exact: true })).toHaveAttribute('aria-current', 'page')
   })
 
   test('narrow desktop window collapses the right rail without clipping content', async ({ page }) => {

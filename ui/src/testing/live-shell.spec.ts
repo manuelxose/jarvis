@@ -48,15 +48,15 @@ test.describe('live shell', () => {
     expect(page.url()).not.toContain('token')
     await expect(page.getByTestId('live-status')).toContainText(/Conectado\./)
     await expect(page.locator('[data-variant="command-center"]')).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Processor' }).locator('strong')).toHaveText(/^\d+%$/)
-    await expect(page.getByRole('region', { name: 'Graphics' }).getByText('Awaiting data')).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Procesador' }).locator('strong')).toHaveText(/^\d+%$/)
+    await expect(page.getByRole('region', { name: 'Gráfica' }).getByText('Esperando datos')).toHaveCount(0)
   })
 
   test('first Tab reaches the skip link and Enter moves focus to main', async ({ page }) => {
     await page.goto(`${origin}/#token=${TOKEN}`)
     await expect(page.getByTestId('connection-status')).toHaveText('Conectado')
     await page.keyboard.press('Tab')
-    const skip = page.getByRole('link', { name: 'Skip to main content' })
+    const skip = page.getByRole('link', { name: 'Saltar al contenido principal' })
     await expect(skip).toBeFocused()
     await expect(skip).toBeInViewport()
     await page.keyboard.press('Enter')
@@ -65,8 +65,8 @@ test.describe('live shell', () => {
 
   test('workspace navigation works by keyboard alone', async ({ page }) => {
     await page.goto(`${origin}/#token=${TOKEN}`)
-    await page.getByRole('navigation', { name: 'Workspaces' }).focus()
-    const system = page.getByRole('button', { name: 'System', exact: true })
+    await page.getByRole('navigation', { name: 'Módulos' }).focus()
+    const system = page.getByRole('button', { name: 'Sistema', exact: true })
     for (let i = 0; i < 8 && !(await system.evaluate((el) => el === document.activeElement)); i++) {
       await page.keyboard.press('Tab')
     }
@@ -90,7 +90,7 @@ test.describe('live shell', () => {
     })
     await page.goto('/')
     await expect(page.getByTestId('connection-status')).toHaveText('Sin conexión')
-    await expect(page.getByRole('region', { name: 'Graphics' }).getByText('Awaiting data')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Gráfica' }).getByText('Esperando datos')).toBeVisible()
     expect(consoleErrors).toEqual([])
   })
 })

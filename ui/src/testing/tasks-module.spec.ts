@@ -36,7 +36,7 @@ test('the Tasks module shows real agent capability and approves a waiting task',
     } })
   }, SNAPSHOT)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Tasks', exact: true }).click()
+  await page.getByRole('button', { name: 'Tareas', exact: true }).click()
   const agents = page.getByRole('region', { name: 'Agentes' })
   await expect(agents.getByText('Claude Code sin sesión iniciada')).toBeVisible()
   await expect(agents.getByText('No disponible')).toBeVisible()

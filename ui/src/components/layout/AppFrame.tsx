@@ -15,21 +15,21 @@ export function AppFrame({ topbar, sidebar, right, liveMessage, children }: AppF
   return (
     <div className={styles.frame}>
       <a className={styles.skipLink} href="#main">
-        Skip to main content
+        Saltar al contenido principal
       </a>
       <div className={styles.srOnly} role="status" aria-live="polite" data-testid="live-status">
         {liveMessage}
       </div>
       {/* data-drag: in a frameless window the top bar is the title bar (index.css). */}
       <header className={styles.topbar} data-drag>{topbar}</header>
-      <nav className={styles.sidebar} aria-label="Workspaces" tabIndex={-1}>
+      <nav className={styles.sidebar} aria-label="Módulos" tabIndex={-1}>
         {sidebar}
       </nav>
       <main id="main" className={styles.center} tabIndex={-1}>
         {children}
       </main>
       {right && (
-        <aside className={styles.right} aria-label="System and activity" tabIndex={0}>
+        <aside className={styles.right} aria-label="Sistema y actividad" tabIndex={0}>
           {right}
         </aside>
       )}

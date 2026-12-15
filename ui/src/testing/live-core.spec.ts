@@ -136,6 +136,7 @@ test('real startup lifecycle reaches Ready', async ({ page }) => {
   await expect(header.getByRole('button', { name: 'Activar', exact: true })).toBeDisabled()
   await step('/cleanup')
   await expect(plate).toContainText('En reposo')
+  await expect(cc.getByRole('status')).toContainText('Idle') // «Ready» belongs to an open session
   await expect(header.getByRole('button', { name: 'Activar', exact: true })).toBeEnabled()
   await expect(header.getByRole('button', { name: 'Dormir', exact: true })).toHaveCount(0)
   expect(consoleErrors).toEqual([])

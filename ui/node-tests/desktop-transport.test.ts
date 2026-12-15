@@ -52,10 +52,10 @@ test('state forwarding, initial state and disposer', async () => {
 
 test('control maps ok:false, rejection and bad action to errors', async () => {
   await sendDesktopControl(fakeCore().core, 'activate')
-  await assert.rejects(sendDesktopControl(fakeCore(async () => ({ ok: false, error: 'not-connected' })).core, 'sleep'), /denied \(not-connected\)/)
-  await assert.rejects(sendDesktopControl(fakeCore(async () => { throw new Error('ipc') }).core, 'sleep'), /connection failed/)
-  await assert.rejects(sendDesktopControl(fakeCore(async () => undefined).core, 'sleep'), /denied/)
+  await assert.rejects(sendDesktopControl(fakeCore(async () => ({ ok: false, error: 'not-connected' })).core, 'sleep'), /rechazada \(not-connected\)/)
+  await assert.rejects(sendDesktopControl(fakeCore(async () => { throw new Error('ipc') }).core, 'sleep'), /Falló la conexión/)
+  await assert.rejects(sendDesktopControl(fakeCore(async () => undefined).core, 'sleep'), /rechazada/)
   let calls = 0
-  await assert.rejects(sendDesktopControl(fakeCore(async () => { calls++; return { ok: true } }).core, 'quit' as 'sleep'), /unavailable/)
+  await assert.rejects(sendDesktopControl(fakeCore(async () => { calls++; return { ok: true } }).core, 'quit' as 'sleep'), /no está disponible/)
   assert.equal(calls, 0)
 })

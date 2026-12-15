@@ -14,11 +14,19 @@ export interface WorkspaceProps {
 }
 
 const LINK: Record<VisualCoreSemantic['connection'], string> = {
-  connected: 'Online', connecting: 'Connecting', disconnected: 'Offline', 'auth-error': 'Access denied', incompatible: 'Version mismatch',
+  connected: 'En línea', connecting: 'Conectando', disconnected: 'Sin conexión', 'auth-error': 'Acceso denegado', incompatible: 'Versión incompatible',
 }
 const STARTUP: Record<VisualCoreSemantic['startup'], string> = {
-  idle: 'Standing by', acknowledged: 'Acknowledged', initializing: 'Initializing', announcing: 'Announcing',
-  ready: 'Complete', degraded: 'Limited', failed: 'Failed', cancelled: 'Cancelled',
+  idle: 'En reposo', acknowledged: 'Activación recibida', initializing: 'Preparando', announcing: 'Bienvenida',
+  ready: 'Completa', degraded: 'Con limitaciones', failed: 'Fallida', cancelled: 'Cancelada',
+}
+
+// The machine's reason codes stay as the reactor specification names them; this is only how the Overview words them.
+const REASON: Record<NonNullable<VisualCoreSemantic['reason']>, string> = {
+  'invalid-input': 'Entrada no válida', 'stale-sequence': 'Secuencia antigua', 'sequence-gap': 'Hueco en la secuencia',
+  'stale-generation/session': 'Sesión o generación antigua', 'terminal-fence': 'Trabajo ya cerrado', 'fence-overflow': 'Demasiados cierres',
+  'awaiting-snapshot': 'Esperando el estado', 'snapshot-timeout': 'Estado sin respuesta', 'stale/unavailable-output': 'Salida sin telemetría',
+  disconnected: 'Sin conexión', 'level-invalid': 'Nivel no válido', 'outcome-unconfirmed': 'Resultado sin confirmar',
 }
 
 function Readout({ name, value, alert }: { name: string; value: string; alert?: boolean }) {
@@ -39,7 +47,7 @@ const ARCS = [
   { name: 'CPU', side: -1, r: 117, read: (s: HostSample) => s.cpu },
   { name: 'MEM', side: -1, r: 108, read: (s: HostSample) => s.ram },
   { name: 'GPU', side: 1, r: 117, read: (s: HostSample) => s.gpu?.util ?? null },
-  { name: 'DISK', side: 1, r: 108, read: (s: HostSample) => (s.diskTotal && s.diskFree != null ? 100 * (1 - s.diskFree / s.diskTotal) : null) },
+  { name: 'DISCO', side: 1, r: 108, read: (s: HostSample) => (s.diskTotal && s.diskFree != null ? 100 * (1 - s.diskFree / s.diskTotal) : null) },
 ] as const
 const polar = (side: number, r: number, degrees: number) => [side * r * Math.cos(degrees * Math.PI / 180), r * Math.sin(degrees * Math.PI / 180)] as const
 
@@ -77,10 +85,10 @@ export function OverviewWorkspace({ core, host }: WorkspaceProps) {
         <div className={styles.projection}>
           <div className={styles.bus} aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</div>
           <dl className={styles.facts}>
-            <Readout name="Core link" value={LINK[connection]} alert={connection !== 'connected'} />
-            <Readout name="Applications" value={apps ? `${apps.ready} of ${apps.total} ready` : 'No report'} alert={!!apps?.failed} />
-            <Readout name="Startup sequence" value={STARTUP[startup]} alert={startup === 'failed' || startup === 'degraded'} />
-            <Readout name="Diagnostic" value={reason ? reason.replaceAll(/[-/]/g, ' ') : 'Nominal'} alert={!!reason} />
+            <Readout name="Enlace con el Core" value={LINK[connection]} alert={connection !== 'connected'} />
+            <Readout name="Aplicaciones" value={apps ? `${apps.ready} de ${apps.total} listas` : 'Sin informe'} alert={!!apps?.failed} />
+            <Readout name="Secuencia de arranque" value={STARTUP[startup]} alert={startup === 'failed' || startup === 'degraded'} />
+            <Readout name="Diagnóstico" value={reason ? REASON[reason] : 'Nominal'} alert={!!reason} />
           </dl>
           <div className={styles.coreWrap} data-assemble>
             {/* The same numbers as the panels on the left, so the drawing is decoration for assistive technology. */}
@@ -91,8 +99,8 @@ export function OverviewWorkspace({ core, host }: WorkspaceProps) {
           </div>
           <Wordmark />
         </div>
-        <section className={styles.deck} data-assemble aria-label="Load history">
-          <h3>Load history</h3>
+        <section className={styles.deck} data-assemble aria-label="Historial de carga">
+          <h3>Historial de carga</h3>
           <LoadChart history={host} className={styles.deckChart} />
         </section>
       </div>

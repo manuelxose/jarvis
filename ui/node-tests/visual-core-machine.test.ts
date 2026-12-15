@@ -240,14 +240,14 @@ describe('identity, ordering and bounded terminal fences', () => {
     assert.equal(view(live()).session, false)
     assert.equal(view(live({ startup: 'announcing' })).session, false)
     let s = live({ startup: 'ready' })
-    assert.equal(view(s).session, true)
+    assert.equal(view(s).session, true); assert.equal(view(s).label, 'Ready')
     assert.equal(view(live({ startup: 'degraded', partial: true })).session, true)
     assert.equal(view(tick(s, LIVENESS_MS + 1)).session, false, 'an unconfirmed session is not shown as open')
     s = event(s, { kind: 'stop' })
     assert.equal(view(s).session, false)
     // CoreSignals.cleaned_up leaves a terminal phase in place: `ready` with the stop fence is a closed session.
     s = step(s, snapshot({ watermark: s.watermark + 1, facts: { ...emptyFacts(), startup: 'ready' }, fences: { ...emptyFences(), stopped: true, cleanedUp: true } }), s.now)
-    assert.equal(state(s), 'IDLE'); assert.equal(view(s).session, false)
+    assert.equal(state(s), 'IDLE'); assert.equal(view(s).session, false); assert.equal(view(s).label, 'Idle')
   })
 
   it('a higher-generation snapshot clears the previous stop fence (new activation after cleanup)', () => {

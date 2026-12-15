@@ -30,10 +30,10 @@ function Dock({ id, layout, context }: { id: string; layout: DeskLayout; context
   const collapsed = layout.collapsed.includes(id)
   const tools = (
     <div className={deskStyles.dockTools}>
-      <button type="button" className={deskStyles.chrome} aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${module.name}`} aria-expanded={!collapsed} onClick={() => desk.act({ type: 'layout', collapsed: collapsed ? layout.collapsed.filter(other => other !== id) : [...layout.collapsed, id] })}>{collapsed ? '▸' : '▾'}</button>
-      <button type="button" className={deskStyles.chrome} aria-label={`Move ${module.name} up`} disabled={index === 0} onClick={() => desk.act({ type: 'layout', rail: rail.map((other, at) => (at === index - 1 ? id : at === index ? rail[index - 1]! : other)) })}>↑</button>
-      {desk.native && canShow(module, 'native') && <button type="button" className={deskStyles.chrome} aria-label={`Open ${module.name} in its own window`} onClick={() => show(id, 'native')}>⧉</button>}
-      <button type="button" className={deskStyles.chrome} data-danger aria-label={`Remove ${module.name} from the rail`} onClick={() => desk.act({ type: 'layout', rail: rail.filter(other => other !== id) })}>✕</button>
+      <button type="button" className={deskStyles.chrome} aria-label={`${collapsed ? 'Expandir' : 'Contraer'} ${module.name}`} aria-expanded={!collapsed} onClick={() => desk.act({ type: 'layout', collapsed: collapsed ? layout.collapsed.filter(other => other !== id) : [...layout.collapsed, id] })}>{collapsed ? '▸' : '▾'}</button>
+      <button type="button" className={deskStyles.chrome} aria-label={`Subir ${module.name}`} disabled={index === 0} onClick={() => desk.act({ type: 'layout', rail: rail.map((other, at) => (at === index - 1 ? id : at === index ? rail[index - 1]! : other)) })}>↑</button>
+      {desk.native && canShow(module, 'native') && <button type="button" className={deskStyles.chrome} aria-label={`Abrir ${module.name} en su propia ventana`} onClick={() => show(id, 'native')}>⧉</button>}
+      <button type="button" className={deskStyles.chrome} data-danger aria-label={`Quitar ${module.name} del carril`} onClick={() => desk.act({ type: 'layout', rail: rail.filter(other => other !== id) })}>✕</button>
     </div>
   )
   return collapsed
@@ -123,7 +123,6 @@ export function CommandCenter() {
   const [desktopMode, setDesktopMode] = useState<DesktopMode | null>(null)
   const [desktopMessage, setDesktopMessage] = useState('')
   const fullscreen = desktopMode === 'COMMAND_CENTER_FULLSCREEN'
-  const fullscreenLabel = fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'
   const fullscreenTitle = fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'
 
   useEffect(() => {
@@ -142,18 +141,18 @@ export function CommandCenter() {
     }
     const timer = window.setTimeout(() => {
       initialExpired = true
-      if (active && !notified) setDesktopMessage('Desktop mode unavailable. Browser review remains usable.')
+      if (active && !notified) setDesktopMessage('Modo de escritorio no disponible. La revisión en el navegador sigue funcionando.')
     }, 2000)
     let unsubscribe: (() => void) | undefined
     try {
       unsubscribe = bridge.onModeChanged((mode) => { if (accept(mode)) notified = true })
       void bridge.getMode().then((mode) => {
-        if (active && !notified && !initialExpired && !accept(mode)) setDesktopMessage('Desktop mode unavailable. Browser review remains usable.')
+        if (active && !notified && !initialExpired && !accept(mode)) setDesktopMessage('Modo de escritorio no disponible. La revisión en el navegador sigue funcionando.')
       }).catch(() => {
-        if (active && !notified && !initialExpired) setDesktopMessage('Desktop mode unavailable. Browser review remains usable.')
+        if (active && !notified && !initialExpired) setDesktopMessage('Modo de escritorio no disponible. La revisión en el navegador sigue funcionando.')
       }).finally(() => window.clearTimeout(timer))
     } catch {
-      queueMicrotask(() => { if (active) setDesktopMessage('Desktop mode unavailable. Browser review remains usable.') })
+      queueMicrotask(() => { if (active) setDesktopMessage('Modo de escritorio no disponible. La revisión en el navegador sigue funcionando.') })
       window.clearTimeout(timer)
     }
     return () => { active = false; window.clearTimeout(timer); unsubscribe?.() }
@@ -168,15 +167,15 @@ export function CommandCenter() {
   function requestDesktopMode(mode: DesktopMode) {
     const bridge = window.jarvisDesktop
     if (!bridge) {
-      setDesktopMessage('Desktop controls are unavailable in browser review.')
+      setDesktopMessage('Los controles de escritorio no están disponibles en el navegador.')
       return
     }
     try {
       bridge.requestMode(mode)
       // Fire-and-forget IPC is not confirmation. Only host notifications change labels.
-      setDesktopMessage('Desktop mode requested; waiting for native confirmation.')
+      setDesktopMessage('Modo de escritorio solicitado; a la espera de la confirmación del sistema.')
     } catch {
-      setDesktopMessage('Desktop mode request failed. Try again.')
+      setDesktopMessage('No se pudo solicitar el modo de escritorio. Inténtelo de nuevo.')
     }
   }
   const [action, setAction] = useState<ControlAction | null>(null)
@@ -245,17 +244,17 @@ export function CommandCenter() {
 
   // Generated from the registry, the workspaces and the presets: a new module or workspace is in the palette without a line here.
   const commands: Command[] = [
-    ...MODULES.filter(module => canShow(module, 'embedded')).map(module => ({ id: module.id, label: `Go to ${module.name}`, run: () => setActiveWorkspace(module.id) })),
-    { id: 'overlay', label: 'Return to compact overlay', run: () => requestDesktopMode('OVERLAY_COMPACT') },
-    { id: 'fullscreen', label: fullscreenLabel, run: () => requestDesktopMode(fullscreen ? 'COMMAND_CENTER_WINDOWED' : 'COMMAND_CENTER_FULLSCREEN') },
+    ...MODULES.filter(module => canShow(module, 'embedded')).map(module => ({ id: module.id, label: `Ir a ${module.name}`, run: () => setActiveWorkspace(module.id) })),
+    { id: 'overlay', label: 'Volver al modo compacto', run: () => requestDesktopMode('OVERLAY_COMPACT') },
+    { id: 'fullscreen', label: fullscreenTitle, run: () => requestDesktopMode(fullscreen ? 'COMMAND_CENTER_WINDOWED' : 'COMMAND_CENTER_FULLSCREEN') },
     ...(desk.native ? [
-      ...MODULES.filter(module => canShow(module, 'native')).map(module => ({ id: `window:${module.id}`, label: `Open ${module.name} in its own window`, run: () => show(module.id, 'native') })),
-      ...builtInWorkspaces().map(({ description: _description, ...workspace }) => ({ id: `mode:${workspace.id}`, label: `Mode: ${workspace.name}`, run: () => desk.act({ type: 'workspace.apply', workspace }) })),
-      ...deskState.workspaces.map(workspace => ({ id: `workspace:${workspace.id}`, label: `Workspace: ${workspace.name}`, run: () => desk.act({ type: 'workspace.apply', id: workspace.id }) })),
-      { id: 'hud', label: deskState.hud.enabled ? 'Hide ambient HUD' : 'Show ambient HUD', run: () => desk.act({ type: 'hud', enabled: !deskState.hud.enabled }) },
-      { id: 'recover', label: 'Recover interface', run: () => desk.act({ type: 'recover' }) },
+      ...MODULES.filter(module => canShow(module, 'native')).map(module => ({ id: `window:${module.id}`, label: `Abrir ${module.name} en su propia ventana`, run: () => show(module.id, 'native') })),
+      ...builtInWorkspaces().map(({ description: _description, ...workspace }) => ({ id: `mode:${workspace.id}`, label: `Modo: ${workspace.name}`, run: () => desk.act({ type: 'workspace.apply', workspace }) })),
+      ...deskState.workspaces.map(workspace => ({ id: `workspace:${workspace.id}`, label: `Espacio de trabajo: ${workspace.name}`, run: () => desk.act({ type: 'workspace.apply', id: workspace.id }) })),
+      { id: 'hud', label: deskState.hud.enabled ? 'Ocultar el HUD ambiental' : 'Mostrar el HUD ambiental', run: () => desk.act({ type: 'hud', enabled: !deskState.hud.enabled }) },
+      { id: 'recover', label: 'Recuperar la interfaz', run: () => desk.act({ type: 'recover' }) },
     ] : []),
-    ...[...Object.keys(PRESETS), ...Object.keys(deskState.presets)].map(preset => ({ id: `preset:${preset}`, label: `Appearance: ${preset}`, run: () => desk.act({ type: 'appearance', preset }) })),
+    ...[...Object.keys(PRESETS), ...Object.keys(deskState.presets)].map(preset => ({ id: `preset:${preset}`, label: `Aspecto: ${preset}`, run: () => desk.act({ type: 'appearance', preset }) })),
   ]
 
   const rail = (layout.rail ?? DEFAULT_RAIL).filter(id => moduleById(id))
@@ -304,8 +303,8 @@ export function CommandCenter() {
           <>
             {rail.map(id => <Dock key={id} id={id} layout={layout} context={context} />)}
             {addable.length > 0 && (
-              <select className={deskStyles.select} aria-label="Add a module to the rail" value="" onChange={event => desk.act({ type: 'layout', rail: [...rail, event.target.value] })}>
-                <option value="">Add to the rail…</option>
+              <select className={deskStyles.select} aria-label="Añadir un módulo al carril" value="" onChange={event => desk.act({ type: 'layout', rail: [...rail, event.target.value] })}>
+                <option value="">Añadir al carril…</option>
                 {addable.map(module => <option key={module.id} value={module.id}>{module.name}</option>)}
               </select>
             )}
@@ -320,7 +319,7 @@ export function CommandCenter() {
             {/* Anything that is not fully real says so where the user is looking. */}
             <span style={{ flex: 1 }}>{activeModule.implementationStatus !== 'FUNCTIONAL' && activeModule.statusNote}</span>
             {desk.native && canShow(activeModule, 'native') && (
-              <button type="button" className={controlStyles.toolbarControl} onClick={() => { show(activeWorkspace, 'native'); setActiveWorkspace('overview') }}>Open in its own window</button>
+              <button type="button" className={controlStyles.toolbarControl} onClick={() => { show(activeWorkspace, 'native'); setActiveWorkspace('overview') }}>Abrir en su propia ventana</button>
             )}
           </div>
         )}

@@ -34,15 +34,15 @@ export function createDesktopTransport(core: JarvisCoreBridge): DesktopTransport
 }
 
 export async function sendDesktopControl(core: JarvisCoreBridge, action: 'activate' | 'sleep'): Promise<void> {
-  if (action !== 'activate' && action !== 'sleep') throw new Error('Control is unavailable.')
+  if (action !== 'activate' && action !== 'sleep') throw new Error('El control no está disponible.')
   let result: Awaited<ReturnType<JarvisCoreBridge['control']>>
   try {
     result = await core.control(action)
   } catch {
-    throw new Error('Control connection failed.')
+    throw new Error('Falló la conexión de control.')
   }
   if (!result || result.ok !== true) {
     const code = result && result.ok === false && typeof result.error === 'string' ? result.error : 'rejected'
-    throw new Error(`Control request denied (${code}).`)
+    throw new Error(`Orden rechazada (${code}).`)
   }
 }

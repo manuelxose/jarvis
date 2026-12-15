@@ -13,31 +13,31 @@ const preset = (name: string) => ({ preset: name, values: {} })
 let cache: readonly (Workspace & { description: string })[] | undefined
 export const builtInWorkspaces = (): readonly (Workspace & { description: string })[] => cache ??= [
   {
-    id: 'command-center', name: 'Command Center', description: 'The immersive main view: the reactor, monitoring, agents and tools in one window.',
+    id: 'command-center', name: 'Centro de mando', description: 'La vista principal inmersiva: el reactor, la monitorización, los agentes y las herramientas en una sola ventana.',
     mode: 'COMMAND_CENTER_WINDOWED', panels: {}, hud: false, appearance: preset('CINEMATIC'), layout: { module: 'overview' },
   },
   {
-    id: 'holographic', name: 'Holographic Workspace', description: 'Independent translucent windows over your real desktop, with the core floating beside them.',
+    id: 'holographic', name: 'Ventanas flotantes', description: 'Ventanas translúcidas independientes sobre el escritorio real, con el reactor flotando a su lado.',
     mode: 'OVERLAY_COMPACT', panels: { ...at('system', 0, 0.1), ...at('agents', 1, 0.1), ...at('activity', 1, 1) }, hud: false, appearance: preset('PURE HOLOGRAM'), layout: { module: 'overview' },
   },
   {
-    id: 'companion', name: 'Companion', description: 'Only the floating core, to talk to J.A.R.V.I.S. while you work in another application.',
+    id: 'companion', name: 'Modo compacto', description: 'Solo el reactor flotante, para hablar con J.A.R.V.I.S. mientras se trabaja en otra aplicación.',
     mode: 'OVERLAY_COMPACT', panels: {}, hud: false, appearance: preset('PURE HOLOGRAM'), layout: { module: 'overview' },
   },
   {
-    id: 'operations', name: 'Operations', description: 'Agents in the centre, executed tools and this computer in their own windows.',
+    id: 'operations', name: 'Operaciones', description: 'Los agentes en el centro; las herramientas ejecutadas y este equipo en sus propias ventanas.',
     mode: 'COMMAND_CENTER_WINDOWED', panels: { ...at('control', 1, 0), ...at('system', 0, 0) }, hud: false, appearance: preset('COMMAND'), layout: { module: 'agents' },
   },
   {
-    id: 'ambient', name: 'Ambient HUD', description: 'Discreet readouts over the desktop. The mouse goes through them to the applications underneath.',
+    id: 'ambient', name: 'HUD ambiental', description: 'Indicadores discretos sobre el escritorio. El ratón los atraviesa hasta las aplicaciones de debajo.',
     mode: 'HIDDEN', panels: {}, hud: true, appearance: preset('GHOST'), layout: { module: 'overview' },
   },
   {
-    id: 'ai-agents', name: 'AI Agents', description: 'Agent and Hermes runs side by side.',
+    id: 'ai-agents', name: 'Agentes de IA', description: 'Las ejecuciones de agentes y de Hermes, una junto a otra.',
     mode: 'COMMAND_CENTER_WINDOWED', panels: { ...at('hermes', 1, 0.2) }, hud: false, appearance: preset('CINEMATIC'), layout: { module: 'agents' },
   },
   {
-    id: 'system-operations', name: 'System Operations', description: 'This computer in the centre, with voice and activity alongside.',
+    id: 'system-operations', name: 'Sistema', description: 'Este equipo en el centro, con la voz y la actividad al lado.',
     mode: 'COMMAND_CENTER_WINDOWED', panels: { ...at('voice', 1, 0), ...at('activity', 1, 1) }, hud: false, appearance: preset('COMMAND'), layout: { module: 'system' },
   },
 ]

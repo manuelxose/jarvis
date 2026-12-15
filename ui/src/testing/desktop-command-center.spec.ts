@@ -50,8 +50,8 @@ async function settingsBridge(page: Page, initial: 'ok' | 'pending' | 'reject' =
 }
 
 async function openSettings(page: Page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  return page.getByRole('switch', { name: 'Launch Jarvis desktop at sign-in' })
+  await page.getByRole('button', { name: 'Ajustes', exact: true }).click()
+  return page.getByRole('switch', { name: 'Abrir Jarvis al iniciar sesión' })
 }
 
 async function bridge(page: Page, initial: 'ready' | 'pending' | 'reject' = 'ready') {
@@ -82,7 +82,7 @@ async function bridge(page: Page, initial: 'ready' | 'pending' | 'reject' = 'rea
 
 async function palette(page: Page, label: string) {
   await page.keyboard.press('Control+k')
-  const input = page.getByPlaceholder('Type a command…')
+  const input = page.getByPlaceholder('Escriba una orden…')
   await expect(input).toBeFocused()
   await input.fill(label)
   await page.keyboard.press('Enter')
@@ -93,22 +93,22 @@ test('tray Settings navigation exposes truthful login preference and read-only s
   await settingsBridge(page)
   await page.goto('/')
   await page.evaluate(() => window.settingsTest.opens.forEach(cb => cb()))
-  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page')
-  const toggle = page.getByRole('switch', { name: 'Launch Jarvis desktop at sign-in' })
+  await expect(page.getByRole('button', { name: 'Ajustes', exact: true })).toHaveAttribute('aria-current', 'page')
+  const toggle = page.getByRole('switch', { name: 'Abrir Jarvis al iniciar sesión' })
   await expect(toggle).toBeEnabled()
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByText('Toggle overlay:').locator('..')).toContainText('Registered')
-  await expect(page.getByText('Toggle Command Center:').locator('..')).toContainText('Unavailable')
-  await expect(page.getByText(/Shortcuts are read-only here/)).toBeVisible()
+  await expect(page.getByText('Mostrar u ocultar el modo compacto:').locator('..')).toContainText('Registrado')
+  await expect(page.getByText('Mostrar u ocultar el Centro de mando:').locator('..')).toContainText('No disponible')
+  await expect(page.getByText(/Aquí los atajos son de solo lectura/)).toBeVisible()
   await toggle.focus(); await page.keyboard.press('Space')
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
-  await expect(page.getByText('Desktop sign-in preference saved.')).toBeVisible()
+  await expect(page.getByText('Preferencia de inicio de sesión guardada.')).toBeVisible()
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   expect(await page.evaluate(() => window.settingsTest.calls)).toEqual([true, false])
   await page.evaluate(() => { const h = window.settingsTest; h.value = { ...h.value, launchAtLogin: true }; h.changed.forEach(cb => cb(h.value)) })
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
-  await page.getByRole('button', { name: 'Overview', exact: true }).click()
+  await page.getByRole('button', { name: 'Resumen', exact: true }).click()
   expect(await page.evaluate(() => ({ changed: window.settingsTest.changed.size, opens: window.settingsTest.opens.size }))).toEqual({ changed: 0, opens: 1 })
 })
 
@@ -119,15 +119,15 @@ test('desktop settings write rejection, unchanged OS state and timeout never imp
   await expect(toggle).toBeEnabled()
   await page.evaluate(() => { window.settingsTest.write = 'unchanged' })
   await toggle.click()
-  await expect(page.getByText('Sign-in preference unchanged. Check desktop bootstrap logs.')).toBeVisible()
+  await expect(page.getByText('La preferencia de inicio de sesión no ha cambiado. Revise los registros de arranque del escritorio.')).toBeVisible()
   await page.evaluate(() => { window.settingsTest.write = 'reject' })
   await toggle.click()
-  await expect(page.getByText('Desktop sign-in preference unavailable. Try again.')).toBeVisible()
+  await expect(page.getByText('Preferencia de inicio de sesión no disponible. Inténtelo de nuevo.')).toBeVisible()
   await page.evaluate(() => { window.settingsTest.write = 'pending' })
   await toggle.click()
   await expect(toggle).toBeDisabled()
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByText('Desktop sign-in preference unavailable. Try again.')).toBeVisible()
+  await expect(page.getByText('Preferencia de inicio de sesión no disponible. Inténtelo de nuevo.')).toBeVisible()
   await expect(toggle).toBeEnabled()
   expect(await page.evaluate(() => window.settingsTest.calls)).toEqual([true, true, true])
   await page.evaluate(() => { const h = window.settingsTest; h.resolve?.({ ...h.value, launchAtLogin: true }) })
@@ -140,7 +140,7 @@ for (const initial of ['pending', 'reject'] as const) {
     await page.goto('/')
     const toggle = await openSettings(page)
     await expect(toggle).toBeDisabled()
-    await expect(page.getByText('Desktop settings unavailable. Try reopening Settings.')).toBeVisible()
+    await expect(page.getByText('Ajustes de escritorio no disponibles. Pruebe a abrir Ajustes de nuevo.')).toBeVisible()
     await page.evaluate(() => {
       const h = window.settingsTest
       h.value = { ...h.value, launchAtLogin: true }
@@ -154,12 +154,12 @@ for (const initial of ['pending', 'reject'] as const) {
 
 test('browser Settings has no desktop section', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Ajustes', exact: true }).click()
   await expect(page.getByRole('switch')).toHaveCount(0)
-  await expect(page.getByText('Appearance', { exact: true })).toBeVisible()
+  await expect(page.getByText('Aspecto', { exact: true })).toBeVisible()
 })
 
-const workspaces = ['Overview', 'Conversation', 'Memory', 'System', 'Agents', 'Development', 'Media', 'Settings']
+const workspaces = ['Resumen', 'Conversación', 'Memoria', 'Sistema', 'Agentes', 'Desarrollo', 'Multimedia', 'Ajustes']
 
 test.beforeEach(async ({ page }) => {
   // No production connection is simulated. Capture actual JS failures separately
@@ -180,17 +180,17 @@ test('visible controls and keyboard palette request only confirmed native modes'
   await enter.focus()
   await page.keyboard.press('Enter')
   await expect(enter).toBeVisible() // no optimistic fullscreen
-  await expect(page.getByText('Desktop mode requested; waiting for native confirmation.')).toBeVisible()
+  await expect(page.getByText('Modo de escritorio solicitado; a la espera de la confirmación del sistema.')).toBeVisible()
   await page.evaluate(() => window.desktopTest.emit('COMMAND_CENTER_FULLSCREEN'))
   const exit = page.getByRole('button', { name: 'Salir de pantalla completa', exact: true })
   await expect(exit).toBeVisible()
-  await palette(page, 'Exit fullscreen')
+  await palette(page, 'Salir de pantalla completa')
   await expect(exit).toBeVisible()
   await page.evaluate(() => window.desktopTest.emit('COMMAND_CENTER_WINDOWED')) // native Escape/exit notification
   await expect(enter).toBeVisible()
-  await palette(page, 'Enter fullscreen')
+  await palette(page, 'Pantalla completa')
   await page.getByRole('button', { name: 'Volver al modo compacto', exact: true }).click()
-  await palette(page, 'Return to compact overlay')
+  await palette(page, 'Volver al modo compacto')
   expect(await page.evaluate(() => window.desktopTest.requests)).toEqual([
     'COMMAND_CENTER_FULLSCREEN', 'COMMAND_CENTER_WINDOWED', 'COMMAND_CENTER_FULLSCREEN', 'OVERLAY_COMPACT', 'OVERLAY_COMPACT',
   ])
@@ -243,17 +243,17 @@ test('unmount removes mode and settings-open subscriptions', async ({ page }) =>
 test('rejected and thrown bridge operations degrade without fake success', async ({ page }) => {
   await bridge(page, 'reject')
   await page.goto('/')
-  await expect(page.getByText('Desktop mode unavailable. Browser review remains usable.')).toBeVisible()
+  await expect(page.getByText('Modo de escritorio no disponible. La revisión en el navegador sigue funcionando.')).toBeVisible()
   await page.evaluate(() => { window.desktopTest.failRequest = true })
   await page.getByRole('button', { name: 'Pantalla completa', exact: true }).click()
-  await expect(page.getByText('Desktop mode request failed. Try again.')).toBeVisible()
+  await expect(page.getByText('No se pudo solicitar el modo de escritorio. Inténtelo de nuevo.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Salir de pantalla completa' })).toHaveCount(0)
 })
 
 test('initial timeout ignores late results but permits later native notification', async ({ page }) => {
   await bridge(page, 'pending')
   await page.goto('/')
-  await expect(page.getByText('Desktop mode unavailable. Browser review remains usable.')).toBeVisible()
+  await expect(page.getByText('Modo de escritorio no disponible. La revisión en el navegador sigue funcionando.')).toBeVisible()
   await page.evaluate(() => window.desktopTest.resolve('COMMAND_CENTER_FULLSCREEN'))
   await expect(page.getByRole('button', { name: 'Pantalla completa', exact: true })).toBeVisible()
   await page.evaluate(() => window.desktopTest.emit('COMMAND_CENTER_FULLSCREEN'))
@@ -263,11 +263,11 @@ test('initial timeout ignores late results but permits later native notification
 test('browser review keeps navigation and truthfully degrades desktop commands', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Volver al modo compacto', exact: true })).toHaveCount(0)
-  await palette(page, 'Enter fullscreen')
-  await expect(page.getByText('Desktop controls are unavailable in browser review.')).toBeVisible()
-  await palette(page, 'Return to compact overlay')
-  await palette(page, 'Go to Memory')
-  await expect(page.getByRole('button', { name: 'Memory', exact: true })).toHaveAttribute('aria-current', 'page')
+  await palette(page, 'Pantalla completa')
+  await expect(page.getByText('Los controles de escritorio no están disponibles en el navegador.')).toBeVisible()
+  await palette(page, 'Volver al modo compacto')
+  await palette(page, 'Ir a Memoria')
+  await expect(page.getByRole('button', { name: 'Memoria', exact: true })).toHaveAttribute('aria-current', 'page')
 })
 
 for (const minimum of [false, true]) {
