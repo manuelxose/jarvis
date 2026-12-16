@@ -28,11 +28,16 @@ process with the model loaded (`python -m jarvis.setup.demo narrate`) and
 returns the audio. If there is no cloned voice, or it fails, the screen falls
 back to the Windows voice.
 
-Measured on the development computer (2026-12-14, profile `owner-icl`): 89 s
-for the first sentence after a restart of the computer (model load included),
-3.7 s for the next one (5.9 s of audio). The screen says the voice is loading.
-The narrator holds about 2.5 GB of VRAM; it leaves after three idle minutes and
-whenever an audition, a benchmark or a check starts.
+Measured on the development computer with the installed copy (2026-12-16,
+profile `owner-1.7b`): 112 s for the first sentence, model load included, and
+4.4 s for the next one (4.8 s of audio). The screen says the voice is loading.
+
+The narrator loads its own copy of the voice model: about 4.7 GB of VRAM for
+the 1.7B model, about 2.5 GB for the 0.6B in x-vector mode. It leaves after
+three idle minutes and whenever an audition, a benchmark or a check starts.
+Known limit: it does not check whether Jarvis is running. Two copies of the
+1.7B do not fit in 8 GB, so opening the guide while Jarvis is speaking can make
+either of them slow or fail.
 
 ## Trust boundary
 

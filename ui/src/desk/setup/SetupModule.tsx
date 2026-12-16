@@ -13,7 +13,7 @@ import { call, hush, inDesktop, speak, useSetupEvent, type Field, type SetupStat
 import styles from './setup.module.css'
 import { Widgets } from './widgets'
 
-const LOADING_VOICE = 'Estoy preparando mi voz. La primera vez puede tardar un minuto; después respondo enseguida.'
+const LOADING_VOICE = 'Estoy preparando mi voz. La primera vez puede tardar un par de minutos; después respondo en unos segundos.'
 const QUESTIONS = ['¿Qué significa esto?', '¿Por qué lo recomiendas?', '¿Cuánto cuesta?', '¿Qué pasa si digo que no?', '¿Puedo cambiarlo después?']
 type Values = Record<string, unknown>
 const valuesOf = (view: StageView): Values => Object.fromEntries(view.fields.filter(f => f.visible).map(f => [f.id, f.value]))

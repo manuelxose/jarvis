@@ -342,7 +342,7 @@ class Service:
                 child = self._children.get("voice.say")
                 if child is None or child.poll() is not None or self._say_profile != str(profile):
                     self._hush()
-                    self.emit("voice.say.loading", id=ident)  # loading the model takes from seconds to over a minute: the screen says so
+                    self.emit("voice.say.loading", id=ident)  # loading the model takes from seconds to two minutes: the screen says so
                     child = self._children["voice.say"] = subprocess.Popen(
                         [self._python(), "-m", "jarvis.setup.demo", "narrate", "--config", str(self._config()), "--profile-dir", str(profile)],
                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=_NO_WINDOW, cwd=str(store.data_dir()),
@@ -355,7 +355,7 @@ class Service:
                 chunks = self._line(child, 120)["chunks"]
                 if self._say_idle is not None:
                     self._say_idle.cancel()
-                # shortcut: the narrator holds ~2.5 GB of VRAM while it is loaded, so it leaves after 3 idle minutes; upgrade if it ever shares a small GPU with a busy daemon.
+                # shortcut: the narrator holds the voice model in VRAM (~4.7 GB for the 1.7B) while it is loaded, so it leaves after 3 idle minutes; upgrade if it ever shares a small GPU with a busy daemon.
                 self._say_idle = threading.Timer(180, self._hush)
                 self._say_idle.daemon = True
                 self._say_idle.start()
